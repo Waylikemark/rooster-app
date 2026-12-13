@@ -19,6 +19,7 @@ panel_icon: mdi:calendar-clock
 panel_title: Rooster
 options:
   log_level: info
+  tenant: ""
   gebruikersnaam: ""
   wachtwoord: ""
   sync_uren: 4
@@ -26,6 +27,7 @@ options:
   verlof_vanaf: "2026-10-01"
 schema:
   log_level: list(trace|debug|info|notice|warning|error|fatal)
+  tenant: str?
   gebruikersnaam: str?
   wachtwoord: password?
   sync_uren: int(1,168)
