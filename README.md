@@ -9,15 +9,24 @@ alleen. Er wordt niets teruggeschreven naar het rooster.
 
 ## Toevoegen aan Home Assistant
 
-[![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fstsanders06%2Frooster-app)
+[![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FWaylikemark%2Frooster-app)
 
 Of handmatig:
 
 1. **Instellingen → Add-ons → Add-on Store**
 2. Rechtsboven de drie puntjes → **Repositories**
-3. Plak `https://github.com/stsanders06/rooster-app` en klik **Toevoegen**
+3. Plak `https://github.com/Waylikemark/rooster-app` en klik **Toevoegen**
 4. Installeer de add-on **Rooster** en start hem
 5. Zet **Show in sidebar** aan. Het rooster open je via de zijbalk.
+
+## Tenant instellen
+
+Vul vóór het inloggen bij **Configuratie** de `tenant` in: het stuk na
+`server.manus.plus/` in het adres van jouw MyManus-omgeving. Herstart daarna de
+add-on.
+
+Deze repository is een aangepaste versie van
+[stsanders06/rooster-app](https://github.com/stsanders06/rooster-app).
 
 ## Add-ons in deze repository
 
