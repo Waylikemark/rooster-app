@@ -11,8 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API_BASIS = "https://server.manus.plus/intergamma/api/"
-TOKEN_URL = "https://server.manus.plus/intergamma/app/token"
+API_BASIS = "https://server.manus.plus/tmobile/api/"
+TOKEN_URL = "https://server.manus.plus/tmobile/app/token"
 ACCEPTEER = "application/vnd.manusplus+json"
 
 
