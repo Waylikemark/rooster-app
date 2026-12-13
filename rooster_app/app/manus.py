@@ -10,9 +10,11 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+import opslag
 
-API_BASIS = "https://server.manus.plus/tmobile/api/"
-TOKEN_URL = "https://server.manus.plus/tmobile/app/token"
+TENANT = str(opslag.lees_opties().get("tenant", "")).strip()
+API_BASIS = f"https://server.manus.plus/{TENANT}/api/"
+TOKEN_URL = f"https://server.manus.plus/{TENANT}/app/token"
 ACCEPTEER = "application/vnd.manusplus+json"
 
 
