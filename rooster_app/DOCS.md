@@ -12,10 +12,10 @@ doet hij niet.
 
 1. Ga naar **Instellingen → Add-ons → Add-on Store**.
 2. Klik rechtsboven op de drie puntjes → **Repositories**.
-3. Voeg toe: `https://github.com/stsanders06/rooster-app`
+3. Voeg toe: `https://github.com/Waylikemark/rooster-app`
 4. De add-on **Rooster** verschijnt in de store. Klik erop en kies **Installeren**.
    De eerste keer duurt dit een paar minuten, omdat het image lokaal gebouwd wordt.
-5. Vul onder **Configuratie** je MyManus-gebruikersnaam en wachtwoord in, of laat
+5. Vul onder **Configuratie** je `tenant` in, en je MyManus-gebruikersnaam en wachtwoord in, of laat
    ze leeg en vul ze straks in de app in. Zet **Start on boot** aan als je dat wilt.
 6. Klik **Starten** en zet **Show in sidebar** aan.
 7. Open **Rooster** in de zijbalk en tik op **Vernieuwen**.
@@ -26,6 +26,7 @@ Het rooster open je alleen via de zijbalk. De add-on zet geen poort open.
 
 | Optie | Standaard | Betekenis |
 | --- | --- | --- |
+| `tenant` | leeg | Het stuk na `server.manus.plus/` in je MyManus-adres. Verplicht. |
 | `gebruikersnaam` | leeg | MyManus-gebruikersnaam. Leeg = invullen in de app. |
 | `wachtwoord` | leeg | MyManus-wachtwoord. Het veld is afgeschermd. |
 | `sync_uren` | `4` | Uren tussen twee automatische keer ophalen. Minimum 1, maximum 168. |
