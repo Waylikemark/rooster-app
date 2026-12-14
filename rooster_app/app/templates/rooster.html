@@ -1,0 +1,79 @@
+{% extends "_layout.html" %}
+{% block title %}{{ o.titel|capitalize }} · Rooster{% endblock %}
+{% block inhoud %}
+<style>
+.volgende { display: block; color: var(--op-accent); background: var(--accent); }
+a.volgende:hover { text-decoration: none; }
+.volgende strong { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.kalender b { font-size: .75rem; color: var(--zacht); }
+.dag { min-height: 58px; border-radius: 10px; padding: 4px 0; font-size: .85rem; color: var(--zacht); font-variant-numeric: tabular-nums; }
+a.dag:hover { text-decoration: none; }
+.dag small { display: block; font-size: .68rem; line-height: 1.25; }
+.dag.werk { background: var(--accent-zacht); color: var(--accent-donker); font-weight: 700; }
+.dag.vrij { background: var(--ok-zacht); color: var(--ok); }
+.dag.nu { box-shadow: inset 0 0 0 2px var(--accent); }
+.lijst .dienst { scroll-margin-top: calc(120px + env(safe-area-inset-top, 0px)); }
+.lijst .dienst:target { background: var(--accent-zacht); }
+.lijst .geweest { opacity: .55; }
+</style>
+
+<div class="maandkop">
+  <a class="rond" href="{{ url_for('rooster', maand=o.vorige) }}" aria-label="Vorige maand">‹</a>
+  <div>
+    <h1>{{ o.titel }}</h1>
+    <div style="text-align:center"><span class="badge {{ o.badge_klasse }}">{{ o.badge }}</span></div>
+  </div>
+  <a class="rond" href="{{ url_for('rooster', maand=o.volgende) }}" aria-label="Volgende maand">›</a>
+</div>
+
+{% if bron == 'geen' %}
+<div class="oproep"><strong>Nog geen MyManus-gegevens</strong>Vul ze in bij <a href="{{ url_for('instellingen') }}">Instellingen</a>.</div>
+{% endif %}
+{% if laatste_fout %}<p class="melding fout">{{ laatste_fout }}</p>{% endif %}
+
+{% if o.eerstvolgende %}
+{% set v = o.eerstvolgende[0] %}
+<a class="kaart volgende" href="{{ url_for('rooster', maand='%04d-%02d'|format(v.datum.year, v.datum.month), _anchor='dag-%d'|format(v.datum.day)) }}">
+  {% if v.vandaag %}Vandaag{% else %}Volgende dienst: {{ v.weekdag }} {{ v.datum.day }} {{ maandnaam(v.datum.year, v.datum.month).split()[0] }}{% endif %}
+  <strong>{{ v.van }}–{{ v.tot }}</strong>
+  {{ v.afdeling or v.winkel }}
+</a>
+{% endif %}
+
+<section class="kaart">
+  <div class="kalender">
+    {% for d in ['ma','di','wo','do','vr','za','zo'] %}<b>{{ d }}</b>{% endfor %}
+    {% for week in weken %}{% for dag in week %}
+      {% if not dag.nummer %}<span></span>
+      {% elif dag.diensten %}
+      <a class="dag werk {% if dag.vandaag %}nu{% endif %}" href="#dag-{{ dag.nummer }}">{{ dag.nummer }}
+        <small>{{ dag.diensten[0].van }}<br>{{ dag.diensten[-1].tot }}</small></a>
+      {% else %}
+      <div class="dag {% if dag.vrij %}vrij{% endif %} {% if dag.vandaag %}nu{% endif %}">{{ dag.nummer }}{% if dag.vrij %}<small>vrij</small>{% endif %}</div>
+      {% endif %}
+    {% endfor %}{% endfor %}
+  </div>
+</section>
+
+<section class="kaart lijst">
+  <h2>Diensten</h2>
+  {% for dienst in o.diensten %}
+  <div class="dienst {% if dienst.vandaag %}vandaag{% elif dienst.datum < nu_datum %}geweest{% endif %}" {% if loop.changed(dienst.datum) %}id="dag-{{ dienst.datum.day }}"{% endif %}>
+    <div>
+      <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }}</div>
+      <div class="zacht" style="margin:0">{{ dienst.afdeling or "Dienst" }}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
+    </div>
+    <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}<small style="display:block;color:var(--zacht)">{{ dienst.uren|uren }} uur</small></div>
+  </div>
+  {% else %}
+  <p class="leeg">Deze maand staan er nog geen diensten in het rooster.</p>
+  {% endfor %}
+</section>
+
+<form method="post" action="{{ url_for('vernieuwen') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="secundair">Vernieuwen</button>
+</form>
+<p class="zacht">Laatst gelukt: {{ laatste_sync }}.</p>
+{% endblock %}
