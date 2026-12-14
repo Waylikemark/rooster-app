@@ -391,6 +391,49 @@ def geen_toegang(_fout):
     return render_template("geen_toegang.html"), 403
 
 
+def _zonder_verlof(diensten: list[dict], verlof: list[dict]) -> list[dict]:
+    """Haal goedgekeurd verlof van de diensten af. Alleen voor het tabje Rooster."""
+    uit = []
+    for dienst in diensten:
+        datum = dienst["datum"]
+        start, eind = dienst["start_minuten"], dienst["eind_minuten"]
+        if eind < start:
+            eind += 24 * 60
+        stukken = [(start, eind)]
+        for v in verlof:
+            if v.get("aangevraagd") or not v["van"] <= datum <= v["tot"]:
+                continue
+            weg_van, weg_tot = 0, 48 * 60  # hele dag
+            if v.get("gedeeltelijk"):
+                if datum == v["van"]:
+                    weg_van = v["van_minuten"]
+                if datum == v["tot"]:
+                    weg_tot = v["tot_minuten"]
+            stukken = [
+                (a, b)
+                for s, e in stukken
+                for a, b in ((s, min(e, weg_van)), (max(s, weg_tot), e))
+                if b > a
+            ]
+        if stukken == [(start, eind)]:
+            uit.append(dienst)
+            continue
+        for a, b in stukken:
+            pauze = sum(
+                max(0, min(b, tot) - max(a, van)) for van, tot in dienst.get("pauzes") or []
+            )
+            if b - a <= pauze:
+                continue
+            uit.append({
+                **dienst,
+                "start_minuten": a % (24 * 60),
+                "eind_minuten": b % (24 * 60),
+                "pauze_minuten": pauze,
+                "totaal_minuten": b - a - pauze,
+            })
+    return uit
+
+
 @app.route("/")
 def rooster():
     gekozen = parse_maand(request.args.get("maand") or "")
@@ -401,7 +444,7 @@ def rooster():
     overzicht = bouw_maand(
         jaar,
         maand,
-        opslag.alle_diensten(),
+        _zonder_verlof(opslag.alle_diensten(), verlof),
         verlof,
         opslag.perioden_dicts(),
         opslag.alle_samenvattingen(),
@@ -418,7 +461,7 @@ def rooster():
                 "nummer": d.day if d.month == maand else 0,
                 "vandaag": d == dag,
                 "diensten": [x for x in overzicht["diensten"] if x["datum"] == d],
-                "vrij": any(v["van"] <= d <= v["tot"] for v in verlof),
+                "verlof": [v for v in verlof if v["van"] <= d <= v["tot"]],
             }
             for d in week
         ])
@@ -428,6 +471,7 @@ def rooster():
         o=overzicht,
         weken=weken,
         nu_datum=dag,
+        eigen_filiaal=(opslag.meta_get("winkel") or "").strip().lower(),
         bron=bron,
         laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
         laatste_fout=opslag.meta_get("laatste_fout") or "",
