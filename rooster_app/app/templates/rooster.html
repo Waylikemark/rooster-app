@@ -1,6 +1,13 @@
 {% extends "_layout.html" %}
 {% block title %}{{ o.titel|capitalize }} · Rooster{% endblock %}
 {% block inhoud %}
+{#- Filiaal - Afdeling. Leeg of letterlijk "Afdeling" telt niet mee. -#}
+{%- macro plek(d) -%}
+  {%- set filiaal = (d.winkel or "")|trim -%}
+  {%- set afdeling = (d.afdeling or "")|trim -%}
+  {%- if afdeling.rstrip(": ")|lower in ["afdeling", filiaal|lower] -%}{%- set afdeling = "" -%}{%- endif -%}
+  {{- [filiaal, afdeling]|select|join(" - ") -}}
+{%- endmacro %}
 <style>
 .volgende { display: block; color: var(--op-accent); background: var(--accent); }
 a.volgende:hover { text-decoration: none; }
@@ -15,7 +22,8 @@ a.dag:hover { text-decoration: none; }
 .dag.nu { box-shadow: inset 0 0 0 2px var(--accent); }
 .lijst .dienst { scroll-margin-top: calc(120px + env(safe-area-inset-top, 0px)); }
 .lijst .dienst:target { background: var(--accent-zacht); }
-.lijst .geweest { opacity: .55; }
+/* Geweest: verborgen, tot je de dag in de kalender aantikt. */
+.lijst .geweest:not(:target) { display: none; }
 </style>
 
 <div class="maandkop">
@@ -37,7 +45,7 @@ a.dag:hover { text-decoration: none; }
 <a class="kaart volgende" href="{{ url_for('rooster', maand='%04d-%02d'|format(v.datum.year, v.datum.month), _anchor='dag-%d'|format(v.datum.day)) }}">
   {% if v.vandaag %}Vandaag{% else %}Volgende dienst: {{ v.weekdag }} {{ v.datum.day }} {{ maandnaam(v.datum.year, v.datum.month).split()[0] }}{% endif %}
   <strong>{{ v.van }}–{{ v.tot }}</strong>
-  {{ v.afdeling or v.winkel }}
+  {{ plek(v) }}
 </a>
 {% endif %}
 
@@ -58,11 +66,16 @@ a.dag:hover { text-decoration: none; }
 
 <section class="kaart lijst">
   <h2>Diensten</h2>
+  {% set deze_maand = o.jaar == nu_datum.year and o.maand == nu_datum.month %}
+  {% if deze_maand and o.diensten and not o.diensten|selectattr("datum", "ge", nu_datum)|list %}
+  <p class="leeg">Geen diensten meer deze maand.</p>
+  {% endif %}
   {% for dienst in o.diensten %}
-  <div class="dienst {% if dienst.vandaag %}vandaag{% elif dienst.datum < nu_datum %}geweest{% endif %}" {% if loop.changed(dienst.datum) %}id="dag-{{ dienst.datum.day }}"{% endif %}>
+  <div class="dienst {% if dienst.vandaag %}vandaag{% elif deze_maand and dienst.datum < nu_datum %}geweest{% endif %}" {% if loop.changed(dienst.datum) %}id="dag-{{ dienst.datum.day }}"{% endif %}>
     <div>
       <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or "Dienst" }}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
+      {% set info = [plek(dienst)|string, "pauze %d min"|format(dienst.pauze) if dienst.pauze else ""]|select|join(" · ") %}
+      {% if info %}<div class="zacht" style="margin:0">{{ info }}</div>{% endif %}
     </div>
     <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}<small style="display:block;color:var(--zacht)">{{ dienst.uren|uren }} uur</small></div>
   </div>
