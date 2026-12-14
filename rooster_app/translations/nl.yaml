@@ -2,30 +2,34 @@
 configuration:
   log_level:
     name: Logniveau
-    description: Hoeveel detail er in het add-onlog komt. Gebruik debug bij problemen.
+    description: Hoe uitgebreid het logboek is. Kies debug als iets niet werkt.
+  tenant:
+    name: Bedrijfsnaam (uit het MyManus-adres)
+    description: >-
+      Verplicht. Log je in op ess.manus.plus/voorbeeld, vul dan voorbeeld in.
+      Neem het precies over, ook als je bedrijf nu anders heet.
   gebruikersnaam:
     name: MyManus-gebruikersnaam
     description: >-
-      De gebruikersnaam waarmee je op MyManus inlogt. Laat leeg als je hem
-      liever in de app zelf invult.
+      Waarmee je inlogt op MyManus. Je kunt dit ook leeg laten en in de app
+      invullen.
   wachtwoord:
     name: MyManus-wachtwoord
     description: >-
-      Het wachtwoord van MyManus. Dit veld is afgeschermd. Laat leeg als je
-      het liever in de app invult.
+      Je wachtwoord voor MyManus, afgeschermd weergegeven. Je kunt dit ook
+      leeg laten en in de app invullen.
   sync_uren:
-    name: Synchronisatie (uren)
+    name: Automatisch vernieuwen (uren)
     description: >-
-      Hoeveel uur er tussen twee automatische keer ophalen zit. Standaard 4.
-      Handmatig vernieuwen kan altijd.
+      Om de hoeveel uur je rooster wordt opgehaald. Standaard is dat elke
+      4 uur. Zelf vernieuwen kan altijd.
   verlof_opbouw_uren:
-    name: Verlofopbouw (uur per jaar)
+    name: Verlofopbouw (uren per jaar)
     description: >-
-      Hoeveel uur verlof een vol kalenderjaar oplevert. Standaard 144: 24
-      werkdagen bij 38 uur, naar rato van 30/38. De app deelt dit per dag
-      door 365 of 366.
+      Het aantal verlofuren dat je in een vol jaar opbouwt. De standaard van
+      144 hoort bij een contract van 30 uur, dus pas dit aan jouw contract aan.
   verlof_vanaf:
-    name: Verlof vanaf
+    name: Verlof berekenen vanaf
     description: >-
-      Datum waarop de verlofopbouw begint, als JJJJ-MM-DD. Standaard
-      2026-10-01. Vóór die datum is er geen saldo.
+      Startdatum van je verlofsaldo, als JJJJ-MM-DD (standaard 2026-10-01).
+      Over de tijd daarvoor wordt niets berekend.
