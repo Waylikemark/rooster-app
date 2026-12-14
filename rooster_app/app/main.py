@@ -7,6 +7,7 @@ elke geslaagde sync als dat aan staat.
 """
 from __future__ import annotations
 
+import calendar
 import hashlib
 import hmac
 import ipaddress
@@ -391,6 +392,49 @@ def geen_toegang(_fout):
 
 
 @app.route("/")
+def rooster():
+    gekozen = parse_maand(request.args.get("maand") or "")
+    dag = vandaag()
+    jaar, maand = gekozen or (dag.year, dag.month)
+    moment = nu()
+    verlof = opslag.alle_verlof()
+    overzicht = bouw_maand(
+        jaar,
+        maand,
+        opslag.alle_diensten(),
+        verlof,
+        opslag.perioden_dicts(),
+        opslag.alle_samenvattingen(),
+        opslag.lees_verlofsaldo(),
+        moment.date(),
+        moment.hour * 60 + moment.minute,
+        geboortedatum=_geboortedatum(),
+        loonschaal=opslag.meta_get("loonschaal") or "",
+    )
+    weken = []
+    for week in calendar.Calendar().monthdatescalendar(jaar, maand):
+        weken.append([
+            {
+                "nummer": d.day if d.month == maand else 0,
+                "vandaag": d == dag,
+                "diensten": [x for x in overzicht["diensten"] if x["datum"] == d],
+                "vrij": any(v["van"] <= d <= v["tot"] for v in verlof),
+            }
+            for d in week
+        ])
+    _naam, _wachtwoord, bron = opslag.inloggegevens()
+    return render_template(
+        "rooster.html",
+        o=overzicht,
+        weken=weken,
+        nu_datum=dag,
+        bron=bron,
+        laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
+        laatste_fout=opslag.meta_get("laatste_fout") or "",
+    )
+
+
+@app.route("/maand")
 def index():
     gekozen = parse_maand(request.args.get("maand") or "")
     if gekozen is None:
