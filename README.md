@@ -19,11 +19,11 @@ Of handmatig:
 4. Installeer de add-on **Rooster** en start hem
 5. Zet **Show in sidebar** aan. Het rooster open je via de zijbalk.
 
-## Tenant instellen
+## Bedrijfsnaam instellen
 
-Vul vóór het inloggen bij **Configuratie** de `tenant` in: het stuk na
-`server.manus.plus/` in het adres van jouw MyManus-omgeving. Herstart daarna de
-add-on.
+Vul vóór het inloggen bij **Configuratie** je **Bedrijfsnaam** in. Dat is het
+stuk na `ess.manus.plus/` in het adres waarop je inlogt. Neem het precies over,
+ook als je bedrijf nu anders heet. Herstart daarna de add-on.
 
 Deze repository is een aangepaste versie van
 [stsanders06/rooster-app](https://github.com/stsanders06/rooster-app).
