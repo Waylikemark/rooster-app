@@ -26,10 +26,10 @@ details.iset > .binnen { padding-top: 4px; }
 </details>
 
 <details class="iset" open>
-  <summary>Agenda</summary>
+  <summary>iCloud</summary>
   <div class="binnen">
     <section class="kaart">
-      <h2>Wat naar de agenda gaat</h2>
+      <h2>Synchronisatie instellingen</h2>
       <form method="post" action="{{ url_for('agenda_opslaan') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="vink"><input type="checkbox" name="verlof" {% if verlof_agenda %}checked{% endif %}><span>Verlof ook in de iCloud-agenda zetten</span></label>
