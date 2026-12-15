@@ -25,6 +25,21 @@ details.iset > .binnen { padding-top: 4px; }
   </div>
 </details>
 
+<details class="iset" open>
+  <summary>Agenda</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Wat naar de agenda gaat</h2>
+      <form method="post" action="{{ url_for('agenda_opslaan') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="vink"><input type="checkbox" name="verlof" {% if verlof_agenda %}checked{% endif %}><span>Verlof ook in de iCloud-agenda zetten</span></label>
+        <p class="zacht">Standaard staat alleen je rooster in de agenda. Verlof blijft wel in de kalender van de app. Zet je dit uit, dan verdwijnt het verlof bij de volgende synchronisatie uit je agenda.</p>
+        <button type="submit">Opslaan</button>
+      </form>
+    </section>
+  </div>
+</details>
+
 <details class="iset">
   <summary>Geavanceerd</summary>
   <div class="binnen">
