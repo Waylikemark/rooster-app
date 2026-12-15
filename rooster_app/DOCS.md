@@ -45,6 +45,24 @@ Het wachtwoord van MyManus blijft een gewoon wachtwoord. De sessie die de app
 daarmee krijgt is dezelfde als in de browser en verloopt na een tot veertien
 dagen. Bij een verlopen sessie logt de app zelf opnieuw in.
 
+## Tabblad Rooster
+
+Dit is het startscherm.
+
+- Bovenaan staat je volgende dienst, daaronder een maandkalender.
+- Blauw is je eigen filiaal, groen een ander filiaal, oranje is verlof.
+  `verlof?` is nog niet goedgekeurd; een oranje streep is deels verlof.
+- Een feestdag staat grijs in de kalender. Werk je die dag, dan zie je je dienst
+  met een ★. MyManus geeft geen naam van de feestdag mee.
+- Bij een dienst staat `Filiaal - Afdeling`. Zonder echte afdeling zie je
+  alleen het filiaal.
+- In de huidige maand zijn voorbije diensten verborgen. Tik op de dag in de
+  kalender om er een te zien.
+- Goedgekeurd verlof gaat van je dienst af. Dit geldt alleen op dit tabblad:
+  Maand en de iCloud-agenda tonen de dienst nog wel.
+
+Het vorige startscherm staat onder **Maand**.
+
 ## Uurcodes
 
 Elke dienst heeft in MyManus een uurcode, bijvoorbeeld 99 (Gewerkt) of 77
@@ -74,7 +92,8 @@ Eens per paar uur, en als je op **Vernieuwen** tikt:
   rekent daar zelf een saldo uit; zie hieronder.
 
 Staat de gedeelde iCloud-agenda aan, dan schrijft de add-on daarna de
-diensten en het verlof van datzelfde venster naar die agenda.
+diensten van datzelfde venster naar die agenda. Verlof gaat alleen mee als je
+dat aanzet onder **Instellingen → Agenda**.
 
 Oudere weken die MyManus niet meer teruggeeft, blijven in `/data` staan.
 Een week die wél opnieuw binnenkomt, vervangt die hele week, ongeacht de
