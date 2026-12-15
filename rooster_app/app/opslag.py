@@ -1180,13 +1180,29 @@ def uurcode_markeren() -> bool:
 def zichtbare_diensten(diensten: list[dict]) -> list[dict]:
     """Verberg diensten waarvan de uurcode niet als aanwezig geldt, tenzij je ze zelf aanzet.
 
-    Een dienst zonder bekende code blijft altijd staan.
+    Alleen de code beslist. De standaard komt uit de lijst `presenceCodes` van
+    MyManus, met jouw eigen keuze erboven. Een dienst zonder code, of met een
+    code die niet in de lijst staat, blijft zichtbaar.
     """
     keuzes = uurcode_keuzes()
+    with verbinding() as conn:
+        standaard = {r["id"]: bool(r["aanwezig"]) for r in conn.execute("SELECT id, aanwezig FROM uurcodes")}
     uit = []
     for d in diensten:
-        keuze = keuzes.get(d.get("uurcode_id"))
-        tonen = keuze if keuze is not None else d.get("aanwezig") != 0
+        cid = d.get("uurcode_id")
+        if cid is None:
+            tonen = True
+        elif cid in keuzes:
+            tonen = keuzes[cid]
+        else:
+            # Een code die MyManus niet (meer) noemt blijft zichtbaar.
+            tonen = standaard.get(cid, True)
         if tonen:
             uit.append(d)
     return uit
+
+
+def afwijkende_uurcodes() -> set[int]:
+    """Codes die MyManus niet als aanwezigheid ziet. Getoond krijgen ze een markering."""
+    with verbinding() as conn:
+        return {r["id"] for r in conn.execute("SELECT id FROM uurcodes WHERE aanwezig = 0")}
