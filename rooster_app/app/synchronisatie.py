@@ -79,6 +79,9 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
         maandag, zondag = iso_week_dagen(jaar, week)
         diensten = diensten_uit_rooster(payload, wie["winkel"])
         opslag.vervang_week(maandag, zondag, diensten)
+        codes = uurcodes_uit_rooster(payload)
+        if codes:
+            opslag.zet_uurcodes(codes)
         verslag["weken"] += 1
         verslag["diensten"] += len(diensten)
         laatste_gelukt = (jaar, week)
@@ -480,7 +483,24 @@ def _dienst_uit_entry(
         "afdeling_id": int(afdeling_id) if afdeling_id not in (None, "") else None,
         "pauzes": _pauze_lijst(entry),
         "uniek": uid_dienst(datum, bron_id, volgorde),
+        "uurcode_id": int(entry["hourCodeId"]) if str(entry.get("hourCodeId") or "").isdigit() else None,
+        "aanwezig": None if entry.get("isPresence") is None else int(bool(entry.get("isPresence"))),
     }
+
+
+def uurcodes_uit_rooster(payload) -> list[dict]:
+    """De codes met omschrijving uit MyManus, en of ze als aanwezigheid gelden."""
+    if not isinstance(payload, dict):
+        return []
+    aanwezig = {int(x) for x in payload.get("presenceCodes") or [] if str(x).isdigit()}
+    uit = []
+    for sleutel, c in (payload.get("hourCodes") or {}).items():
+        if isinstance(c, dict) and str(sleutel).isdigit():
+            uit.append({
+                "id": int(sleutel), "code": str(c.get("code") or ""),
+                "naam": str(c.get("name") or ""), "aanwezig": int(sleutel) in aanwezig,
+            })
+    return uit
 
 
 def diensten_uit_rooster(payload, winkel_fallback: str = "") -> list[dict]:
