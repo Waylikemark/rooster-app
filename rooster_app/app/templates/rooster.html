@@ -21,6 +21,8 @@ a.dag:hover { text-decoration: none; }
 .dag.elders { background: var(--ok-zacht); color: var(--ok); }
 .dag.afwijkend { border-top: 4px solid var(--fout); }
 .lijst .code { color: var(--fout); }
+.dag.feest { background: var(--lijn); color: var(--zacht); }
+.dag .ster { color: var(--waarschuwing); font-size: .7rem; }
 .dag.deels { border-bottom: 4px solid var(--waarschuwing); }
 .dag.verlof { background: var(--waarschuwing-zacht); color: var(--waarschuwing); }
 .dag.aanvraag { border: 1px dashed currentColor; }
@@ -65,17 +67,18 @@ a.dag:hover { text-decoration: none; }
       {% elif dag.diensten %}
 {% set vlag = namespace(elders=false) %}
       {% if eigen_filiaal %}{% for d in dag.diensten %}{% if d.winkel and d.winkel|trim|lower != eigen_filiaal %}{% set vlag.elders = true %}{% endif %}{% endfor %}{% endif %}
-      <a class="dag werk {% if dag.verlof %}deels{% endif %} {% if dag.afwijkend %}afwijkend{% endif %} {% if vlag.elders %}elders{% endif %} {% if dag.vandaag %}nu{% endif %}" href="#dag-{{ dag.nummer }}">{{ dag.nummer }}
+      <a class="dag werk {% if dag.verlof %}deels{% endif %} {% if dag.afwijkend %}afwijkend{% endif %} {% if vlag.elders %}elders{% endif %} {% if dag.vandaag %}nu{% endif %}" href="#dag-{{ dag.nummer }}">{{ dag.nummer }}{% if dag.feestdag %} <span class="ster" aria-label="feestdag">★</span>{% endif %}
         <small>{{ dag.diensten[0].van }}<br>{{ dag.diensten[-1].tot }}</small></a>
       {% else %}
       {% set aanvraag = dag.verlof and dag.verlof|selectattr("aangevraagd")|list|length == dag.verlof|length %}
-      <div class="dag {% if dag.verlof %}verlof{% endif %} {% if aanvraag %}aanvraag{% endif %} {% if dag.vandaag %}nu{% endif %}">{{ dag.nummer }}{% if dag.verlof %}<small>{{ "verlof?" if aanvraag else "verlof" }}</small>{% endif %}</div>
+      <div class="dag {% if dag.feestdag %}feest{% elif dag.verlof %}verlof{% endif %} {% if aanvraag %}aanvraag{% endif %} {% if dag.vandaag %}nu{% endif %}">{{ dag.nummer }}{% if dag.feestdag %}<small>feestdag</small>{% elif dag.verlof %}<small>{{ "verlof?" if aanvraag else "verlof" }}</small>{% endif %}</div>
       {% endif %}
     {% endfor %}{% endfor %}
   </div>
   <div class="legenda">
     <span><i style="background:var(--accent)"></i>Eigen filiaal</span>
     <span><i style="background:var(--ok)"></i>Ander filiaal</span>
+    <span><i style="background:var(--lijn)"></i>Feestdag (★ = gewerkt)</span>
     {% if markeren %}<span><i style="background:var(--fout)"></i>Andere uurcode</span>{% endif %}
     <span><i style="background:var(--waarschuwing)"></i>Verlof (streep = deels, ? = aangevraagd)</span>
   </div>
@@ -91,7 +94,7 @@ a.dag:hover { text-decoration: none; }
   <div class="dienst {% if dienst.vandaag %}vandaag{% elif deze_maand and dienst.datum < nu_datum %}geweest{% endif %}" {% if loop.changed(dienst.datum) %}id="dag-{{ dienst.datum.day }}"{% endif %}>
     <div>
       <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }}</div>
-      {% set info = [plek(dienst)|string, "pauze %d min"|format(dienst.pauze) if dienst.pauze else ""]|select|join(" · ") %}
+      {% set info = [plek(dienst)|string, "pauze %d min"|format(dienst.pauze) if dienst.pauze else "", "feestdag" if dienst.datum in feestdagen else ""]|select|join(" · ") %}
       {% if info %}<div class="zacht" style="margin:0">{{ info }}</div>{% endif %}
       {% if markeren and dienst.uurcode_id in afwijkend_ids and dienst.uurcode_id in uurcode_namen %}<div class="code" style="font-size:.82rem">{{ uurcode_namen[dienst.uurcode_id] }}</div>{% endif %}
     </div>
