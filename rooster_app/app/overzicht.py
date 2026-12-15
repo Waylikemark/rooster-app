@@ -323,6 +323,8 @@ def bouw_maand(
             "pauze": int(dienst.get("pauze_minuten") or 0),
             "uren": _minuten_naar_uren(dienst.get("totaal_minuten") or 0),
             "vandaag": dienst["datum"] == vandaag,
+            "uurcode_id": dienst.get("uurcode_id"),
+            "aanwezig": dienst.get("aanwezig"),
         }
 
     komende = []
