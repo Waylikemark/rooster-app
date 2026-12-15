@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.8
+
+- Uurcodes uit MyManus worden bewaard. Diensten die MyManus niet als aanwezigheid ziet, zoals opname plus/min, zijn op Rooster standaard verborgen.
+- Instellingen heeft kopjes: Rooster, Geavanceerd en Legacy (de eerdere instellingen).
+
 ## 1.8.1
 
 - Of de toeslag wordt uitbetaald of naar je saldo gaat, stel je nu per
