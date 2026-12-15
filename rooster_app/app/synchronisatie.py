@@ -79,6 +79,7 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
         maandag, zondag = iso_week_dagen(jaar, week)
         diensten = diensten_uit_rooster(payload, wie["winkel"])
         opslag.vervang_week(maandag, zondag, diensten)
+        opslag.vervang_feestdagen(maandag, zondag, feestdagen_uit_rooster(payload))
         codes = uurcodes_uit_rooster(payload)
         if codes:
             opslag.zet_uurcodes(codes)
@@ -500,6 +501,19 @@ def uurcodes_uit_rooster(payload) -> list[dict]:
                 "id": int(sleutel), "code": str(c.get("code") or ""),
                 "naam": str(c.get("name") or ""), "aanwezig": int(sleutel) in aanwezig,
             })
+    return uit
+
+
+def feestdagen_uit_rooster(payload) -> list[date]:
+    """Dagen waarop MyManus een feestdag meegeeft. Een naam stuurt MyManus niet mee."""
+    if not isinstance(payload, dict):
+        return []
+    uit = []
+    for dag in payload.get("schedule") or []:
+        if isinstance(dag, dict) and dag.get("holiday"):
+            datum = excel_naar_datum(dag.get("date"))
+            if datum is not None:
+                uit.append(datum)
     return uit
 
 
