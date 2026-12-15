@@ -37,6 +37,16 @@ def init_db() -> None:
                 sleutel TEXT PRIMARY KEY,
                 waarde TEXT
             );
+            CREATE TABLE IF NOT EXISTS uurcodes (
+                id INTEGER PRIMARY KEY,
+                code TEXT,
+                naam TEXT,
+                aanwezig INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS uurcode_keuze (
+                id INTEGER PRIMARY KEY,
+                tonen INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS diensten (
                 id INTEGER PRIMARY KEY,
                 datum TEXT NOT NULL,
@@ -214,6 +224,11 @@ def init_db() -> None:
             conn.execute("ALTER TABLE diensten ADD COLUMN winkel_code TEXT")
         if "afdeling_code" not in dienst_kolommen:
             conn.execute("ALTER TABLE diensten ADD COLUMN afdeling_code TEXT")
+        # Uurcode en isPresence uit MyManus. Leeg bij oudere rijen.
+        if "uurcode_id" not in dienst_kolommen:
+            conn.execute("ALTER TABLE diensten ADD COLUMN uurcode_id INTEGER")
+        if "aanwezig" not in dienst_kolommen:
+            conn.execute("ALTER TABLE diensten ADD COLUMN aanwezig INTEGER")
         # Begin- en eindsaldo uit MyManus, los van onze telling. Een
         # installatie van vóór 1.5.0 heeft de kolommen nog niet.
         periode_kolommen = {rij[1] for rij in conn.execute("PRAGMA table_info(periodesamenvatting)")}
@@ -308,7 +323,7 @@ def _neem_codes_over(conn: sqlite3.Connection, dienst: dict) -> dict:
     """Upcoming heeft vaak geen winkel- of afdelingscode. Die van de week blijft."""
     rij = conn.execute(
         """
-        SELECT winkel_code, afdeling_code FROM diensten
+        SELECT winkel_code, afdeling_code, uurcode_id, aanwezig FROM diensten
         WHERE datum = ? AND start_minuten = ? AND eind_minuten = ? AND uniek != ?
         """,
         (
@@ -325,6 +340,10 @@ def _neem_codes_over(conn: sqlite3.Connection, dienst: dict) -> dict:
         bijgewerkt["winkel_code"] = rij["winkel_code"]
     if not bijgewerkt.get("afdeling_code") and rij["afdeling_code"]:
         bijgewerkt["afdeling_code"] = rij["afdeling_code"]
+    if bijgewerkt.get("uurcode_id") is None:
+        bijgewerkt["uurcode_id"] = rij["uurcode_id"]
+    if bijgewerkt.get("aanwezig") is None:
+        bijgewerkt["aanwezig"] = rij["aanwezig"]
     return bijgewerkt
 
 
@@ -384,8 +403,8 @@ def _schrijf_diensten(conn: sqlite3.Connection, diensten: list[dict]) -> None:
             """
             INSERT INTO diensten (
                 datum, start_minuten, eind_minuten, pauze_minuten, totaal_minuten,
-                winkel, winkel_code, afdeling, afdeling_code, afdeling_id, pauzes_json, uniek
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                winkel, winkel_code, afdeling, afdeling_code, afdeling_id, pauzes_json, uniek, uurcode_id, aanwezig
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(uniek) DO UPDATE SET
                 datum = excluded.datum,
                 start_minuten = excluded.start_minuten,
@@ -403,7 +422,9 @@ def _schrijf_diensten(conn: sqlite3.Connection, diensten: list[dict]) -> None:
                     ELSE diensten.afdeling_code
                 END,
                 afdeling_id = excluded.afdeling_id,
-                pauzes_json = excluded.pauzes_json
+                pauzes_json = excluded.pauzes_json,
+                uurcode_id = COALESCE(excluded.uurcode_id, diensten.uurcode_id),
+                aanwezig = COALESCE(excluded.aanwezig, diensten.aanwezig)
             """,
             (
                 dienst["datum"].isoformat(),
@@ -418,6 +439,8 @@ def _schrijf_diensten(conn: sqlite3.Connection, diensten: list[dict]) -> None:
                 dienst.get("afdeling_id"),
                 json.dumps(pauzes),
                 dienst["uniek"],
+                dienst.get("uurcode_id"),
+                dienst.get("aanwezig"),
             ),
         )
 
@@ -464,6 +487,8 @@ def _dienst_dict(rij: sqlite3.Row) -> dict:
         "afdeling_id": rij["afdeling_id"],
         "pauzes": _pauzes(rij["pauzes_json"]),
         "uniek": rij["uniek"],
+        "uurcode_id": rij["uurcode_id"],
+        "aanwezig": rij["aanwezig"],
     }
 
 
@@ -1096,3 +1121,72 @@ def lees_vorige_voorbeeld() -> dict | None:
 
 def nu_iso(nu: datetime) -> str:
     return nu.replace(microsecond=0).isoformat()
+
+
+# --- Uurcodes -------------------------------------------------------------
+
+def zet_uurcodes(codes: list[dict]) -> None:
+    """De lijst uit MyManus. Eerdere codes die er niet meer in staan blijven."""
+    with verbinding() as conn:
+        for c in codes:
+            conn.execute(
+                "INSERT OR REPLACE INTO uurcodes (id, code, naam, aanwezig) VALUES (?, ?, ?, ?)",
+                (int(c["id"]), c.get("code") or "", c.get("naam") or "", 1 if c.get("aanwezig") else 0),
+            )
+
+
+def uurcode_keuzes() -> dict[int, bool]:
+    with verbinding() as conn:
+        return {r["id"]: bool(r["tonen"]) for r in conn.execute("SELECT id, tonen FROM uurcode_keuze")}
+
+
+def lees_uurcodes() -> list[dict]:
+    """Alle codes, met of de dienst standaard getoond wordt, de eigen keuze en of je ze gebruikt."""
+    with verbinding() as conn:
+        rijen = conn.execute("SELECT id, code, naam, aanwezig FROM uurcodes ORDER BY code, id").fetchall()
+        gebruikt = {r[0] for r in conn.execute("SELECT DISTINCT uurcode_id FROM diensten WHERE uurcode_id IS NOT NULL")}
+    keuzes = uurcode_keuzes()
+    uit = []
+    for r in rijen:
+        standaard = bool(r["aanwezig"])
+        tonen = keuzes.get(r["id"], standaard)
+        uit.append({
+            "id": r["id"], "code": r["code"], "naam": r["naam"],
+            "standaard": standaard, "tonen": tonen, "gebruikt": r["id"] in gebruikt,
+        })
+    return uit
+
+
+def zet_uurcode_keuzes(keuzes: dict[int, bool]) -> None:
+    """Bewaar alleen wat afwijkt van de standaard uit MyManus."""
+    with verbinding() as conn:
+        standaard = {r["id"]: bool(r["aanwezig"]) for r in conn.execute("SELECT id, aanwezig FROM uurcodes")}
+        for code_id, tonen in keuzes.items():
+            if code_id in standaard and standaard[code_id] != tonen:
+                conn.execute("INSERT OR REPLACE INTO uurcode_keuze (id, tonen) VALUES (?, ?)", (code_id, 1 if tonen else 0))
+            else:
+                conn.execute("DELETE FROM uurcode_keuze WHERE id = ?", (code_id,))
+
+
+def wis_uurcode_keuzes() -> None:
+    with verbinding() as conn:
+        conn.execute("DELETE FROM uurcode_keuze")
+
+
+def uurcode_markeren() -> bool:
+    return (meta_get("uurcode_markeren") or "1") != "0"
+
+
+def zichtbare_diensten(diensten: list[dict]) -> list[dict]:
+    """Verberg diensten waarvan de uurcode niet als aanwezig geldt, tenzij je ze zelf aanzet.
+
+    Een dienst zonder bekende code blijft altijd staan.
+    """
+    keuzes = uurcode_keuzes()
+    uit = []
+    for d in diensten:
+        keuze = keuzes.get(d.get("uurcode_id"))
+        tonen = keuze if keuze is not None else d.get("aanwezig") != 0
+        if tonen:
+            uit.append(d)
+    return uit
