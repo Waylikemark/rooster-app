@@ -42,7 +42,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.8.8"
+VERSIE = "1.8.9"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -443,6 +443,7 @@ def rooster():
     verlof = opslag.alle_verlof()
     zichtbaar = opslag.zichtbare_diensten(opslag.alle_diensten())
     markeren = opslag.uurcode_markeren()
+    afwijkend_ids = opslag.afwijkende_uurcodes()
     namen = {c["id"]: f"{c['code']} {c['naam']}".strip() for c in opslag.lees_uurcodes()}
     overzicht = bouw_maand(
         jaar,
@@ -466,7 +467,7 @@ def rooster():
                 "diensten": [x for x in overzicht["diensten"] if x["datum"] == d],
                 "verlof": [v for v in verlof if v["van"] <= d <= v["tot"]],
                 "afwijkend": markeren and any(
-                    x["datum"] == d and x.get("aanwezig") == 0 for x in overzicht["diensten"]
+                    x["datum"] == d and x.get("uurcode_id") in afwijkend_ids for x in overzicht["diensten"]
                 ),
             }
             for d in week
@@ -478,6 +479,7 @@ def rooster():
         weken=weken,
         nu_datum=dag,
         markeren=markeren,
+        afwijkend_ids=afwijkend_ids,
         uurcode_namen=namen,
         eigen_filiaal=(opslag.meta_get("winkel") or "").strip().lower(),
         bron=bron,
