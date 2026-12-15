@@ -1,6 +1,67 @@
 {% extends "_layout.html" %}
 {% block title %}Instellingen · Rooster{% endblock %}
 {% block inhoud %}
+<style>
+details.iset { margin: 0 0 12px; }
+details.iset > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 10px 4px; }
+details.iset > .binnen { padding-top: 4px; }
+.regel { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0; font-size: .92rem; }
+.regel input { flex: none; }
+.regel small { color: var(--zacht); }
+</style>
+
+<details class="iset" open>
+  <summary>Rooster</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Weergave</h2>
+      <form method="post" action="{{ url_for('rooster_opslaan') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="regel"><input type="checkbox" name="markeren" {% if uurcode_markeren %}checked{% endif %}> Markeer diensten met een andere uurcode</label>
+        <p class="zacht">Alleen voor diensten die je zelf hebt aangezet bij Geavanceerd. Ze krijgen een rode streep en de naam van de code.</p>
+        <button type="submit">Opslaan</button>
+      </form>
+    </section>
+  </div>
+</details>
+
+<details class="iset">
+  <summary>Geavanceerd</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Uurcodes</h2>
+      <p class="zacht">Elke dienst heeft een uurcode. Diensten die MyManus niet als aanwezigheid ziet, bijvoorbeeld opname plus/min, zijn standaard verborgen. De standaard klopt meestal; pas dit alleen aan als je weet wat je doet. Dit geldt nu alleen op het tabblad Rooster.</p>
+      {% if not uurcodes %}
+      <p>Er zijn nog geen uurcodes opgehaald. Vernieuw eerst je rooster.</p>
+      {% else %}
+      <form method="post" action="{{ url_for('uurcodes_opslaan') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for c in uurcodes %}<input type="hidden" name="alle" value="{{ c.id }}">{% endfor %}
+        <h3>Gebruikt in je rooster</h3>
+        {% for c in uurcodes if c.gebruikt %}
+        <label class="regel"><input type="checkbox" name="tonen" value="{{ c.id }}" {% if c.tonen %}checked{% endif %}><span>{{ c.code }} {{ c.naam }}<br><small>Standaard: {{ "tonen" if c.standaard else "verbergen" }}</small></span></label>
+        {% else %}<p class="zacht">Nog geen diensten met een uurcode.</p>{% endfor %}
+        <details style="margin-top:12px">
+          <summary>Alle andere codes</summary>
+          {% for c in uurcodes if not c.gebruikt %}
+          <label class="regel"><input type="checkbox" name="tonen" value="{{ c.id }}" {% if c.tonen %}checked{% endif %}><span>{{ c.code }} {{ c.naam }}<br><small>Standaard: {{ "tonen" if c.standaard else "verbergen" }}</small></span></label>
+          {% endfor %}
+        </details>
+        <button type="submit">Opslaan</button>
+      </form>
+      <form method="post" action="{{ url_for('uurcodes_herstellen') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="secundair">Standaard herstellen</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+</details>
+
+<details class="iset">
+  <summary>Legacy</summary>
+  <div class="binnen">
+    <p class="zacht">De eerdere instellingen, ongewijzigd.</p>
 <section class="kaart">
   <h2>MyManus</h2>
   {% if zelfstandig and bron == 'addon' %}
@@ -309,4 +370,6 @@
   </form>
 </section>
 {% endif %}
+  </div>
+</details>
 {% endblock %}
