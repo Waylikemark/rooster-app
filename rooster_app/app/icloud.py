@@ -862,7 +862,7 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
     dienst erbinnen altijd wel.
     """
     uit = {}
-    for dienst in opslag.diensten_tussen(van, tot):
+    for dienst in opslag.zichtbare_diensten(opslag.diensten_tussen(van, tot)):
         uid, ics = ics_voor_icloud(dienst, None, kenmerk, alarm_uren=opslag.alarm_uren())
         uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
     for verlof in opslag.alle_verlof():
