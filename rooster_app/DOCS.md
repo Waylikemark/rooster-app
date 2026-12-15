@@ -53,8 +53,9 @@ Diensten waarvan dat niet zo is, zoals opname plus/min, zijn standaard
 verborgen op het tabblad Rooster. Onder **Instellingen → Geavanceerd** kies je
 per code of je ze toch wilt zien. Staat de markering aan (**Instellingen →
 Rooster**), dan krijgt zo'n dienst een rode streep en de naam van de code.
-Een dienst zonder bekende code is altijd zichtbaar. Het tabblad Maand, Saldo en
-de iCloud-agenda houden hier nog geen rekening mee.
+Een dienst zonder bekende code is altijd zichtbaar. Dezelfde keuze bepaalt wat
+naar je iCloud-agenda gaat; verborgen diensten verdwijnen daar bij de volgende
+synchronisatie. Het tabblad Maand en Saldo houden hier nog geen rekening mee.
 
 ## Wat er wordt opgehaald
 
