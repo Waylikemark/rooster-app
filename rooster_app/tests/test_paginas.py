@@ -49,6 +49,99 @@ def _oktober_dienst():
     }])
 
 
+def test_kalender_standaard_maand_en_wisselen_met_geselecteerde_datum(client, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "vandaag", lambda: date(2026, 10, 10))
+    html = client.get("/", headers=INGRESS).get_data(as_text=True)
+    assert 'aria-label="Vorige maand"' in html
+    assert 'class="kalender"' in html
+    assert 'aria-current="page">Maand</a>' in html
+    assert 'weergave=week&amp;datum=2026-10-10' in html
+    assert 'weergave=dag&amp;datum=2026-10-10' in html
+
+    html = client.get("/?maand=2026-09", headers=INGRESS).get_data(as_text=True)
+    assert "weergave=week&amp;datum=2026-09-01" in html
+    html = client.get("/?datum=2026-09-21&maand=2026-09", headers=INGRESS).get_data(as_text=True)
+    assert "weergave=dag&amp;datum=2026-09-21" in html
+    html = client.get("/?datum=2026-10-10&maand=2026-09", headers=INGRESS).get_data(as_text=True)
+    assert "weergave=dag&amp;datum=2026-09-01" in html
+
+
+def test_week_en_dag_tonen_diensten_over_jaargrens_en_navigeren(client, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "vandaag", lambda: date(2027, 1, 1))
+    opslag.bewaar_diensten([
+        {
+            "datum": datum, "start_minuten": start, "eind_minuten": start + 120,
+            "pauze_minuten": 0, "totaal_minuten": 120,
+            "winkel": "Voorbeeld", "afdeling": "Verkoop", "pauzes": [],
+            "uniek": f"dienst-{datum}",
+        }
+        for datum, start in [
+            (date(2026, 12, 31), 9 * 60),
+            (date(2027, 1, 1), 13 * 60),
+            (date(2027, 1, 4), 17 * 60),
+        ]
+    ])
+    opslag.vervang_feestdagen(date(2027, 1, 1), date(2027, 1, 1), [date(2027, 1, 1)])
+    html = client.get("/?weergave=week&datum=2027-01-01", headers=INGRESS).get_data(as_text=True)
+    assert "28 december 2026 – 3 januari 2027" in html
+    assert html.count('class="kaart dagkaart ') == 7
+    assert "09:00–11:00" in html and "13:00–15:00" in html
+    assert "17:00–19:00" not in html
+    assert "Feestdag" in html
+    assert 'aria-current="page">Week</a>' in html
+    assert 'weergave=week&amp;datum=2026-12-25' in html
+    assert 'weergave=week&amp;datum=2027-01-08' in html
+    assert 'weergave=dag&amp;datum=2026-12-31' in html
+
+    html = client.get("/?weergave=dag&datum=2026-12-31", headers=INGRESS).get_data(as_text=True)
+    assert "donderdag 31 december 2026" in html
+    assert "09:00–11:00" in html and "13:00–15:00" not in html
+    assert 'weergave=dag&amp;datum=2027-01-01' in html
+    assert 'maand=2026-12&amp;datum=2026-12-31' in html
+    assert 'aria-current="page">Dag</a>' in html
+
+
+def test_dagweergave_toont_verlof_en_verbergt_weggevallen_dienst(client):
+    _oktober_dienst()
+    opslag.vervang_verlof_van_jaren([2026], [{
+        "van": date(2026, 10, 11), "tot": date(2026, 10, 11),
+        "code": "V", "omschrijving": "", "memo": "", "soort": "Vakantie",
+        "gedeeltelijk": False, "uniek": "verlof-voorbeeld",
+    }])
+    html = client.get("/?weergave=dag&datum=2026-10-11", headers=INGRESS).get_data(as_text=True)
+    assert ">Verlof</p>" in html
+    assert "Geen diensten op deze dag." in html
+    assert "10:00–16:00" not in html
+
+
+def test_weekweergave_toont_aangevraagd_en_gedeeltelijk_verlof(client):
+    _oktober_dienst()
+    opslag.vervang_verlof_van_jaren([2026], [
+        {
+            "van": date(2026, 10, 11), "tot": date(2026, 10, 11),
+            "gedeeltelijk": True, "van_minuten": 12 * 60, "tot_minuten": 23 * 60 + 59,
+            "uniek": "verlof-deel",
+        },
+        {
+            "van": date(2026, 10, 10), "tot": date(2026, 10, 10),
+            "aangevraagd": True, "uniek": "verlof-aanvraag",
+        },
+    ])
+    html = client.get("/?weergave=week&datum=2026-10-11", headers=INGRESS).get_data(as_text=True)
+    assert "Vrij vanaf 12:00" in html
+    assert "10:00–12:00" in html
+    assert "Verlof aangevraagd" in html
+
+
+def test_kalender_weigert_ongeldige_weergave_of_datum(client):
+    for query in ("weergave=jaar", "weergave=dag&datum=2026-02-30", "weergave=week&datum=0001-01-01"):
+        assert client.get("/?" + query, headers=INGRESS).status_code == 400
+
+
 def test_zonder_ingress_geen_dashboard(client):
     antwoord = client.get("/")
     assert antwoord.status_code == 403

@@ -1,5 +1,9 @@
 # Changelog
 
+## Nog niet uitgebracht
+
+- Wissel in Rooster tussen de bestaande maandkalender en een week- of dagweergave.
+
 ## 1.9.0
 
 - Feestdagen in de kalender op Rooster.
