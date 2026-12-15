@@ -42,7 +42,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.8.1"
+VERSIE = "1.8.8"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -441,10 +441,13 @@ def rooster():
     jaar, maand = gekozen or (dag.year, dag.month)
     moment = nu()
     verlof = opslag.alle_verlof()
+    zichtbaar = opslag.zichtbare_diensten(opslag.alle_diensten())
+    markeren = opslag.uurcode_markeren()
+    namen = {c["id"]: f"{c['code']} {c['naam']}".strip() for c in opslag.lees_uurcodes()}
     overzicht = bouw_maand(
         jaar,
         maand,
-        _zonder_verlof(opslag.alle_diensten(), verlof),
+        _zonder_verlof(zichtbaar, verlof),
         verlof,
         opslag.perioden_dicts(),
         opslag.alle_samenvattingen(),
@@ -462,6 +465,9 @@ def rooster():
                 "vandaag": d == dag,
                 "diensten": [x for x in overzicht["diensten"] if x["datum"] == d],
                 "verlof": [v for v in verlof if v["van"] <= d <= v["tot"]],
+                "afwijkend": markeren and any(
+                    x["datum"] == d and x.get("aanwezig") == 0 for x in overzicht["diensten"]
+                ),
             }
             for d in week
         ])
@@ -471,6 +477,8 @@ def rooster():
         o=overzicht,
         weken=weken,
         nu_datum=dag,
+        markeren=markeren,
+        uurcode_namen=namen,
         eigen_filiaal=(opslag.meta_get("winkel") or "").strip().lower(),
         bron=bron,
         laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
@@ -618,6 +626,8 @@ def _instellingen_context():
         "loonschaal_voorstel": _loonschaal_voorstel(),
         "bronnen": _bronnen(),
         "icloud": _icloud_context(),
+        "uurcodes": opslag.lees_uurcodes(),
+        "uurcode_markeren": opslag.uurcode_markeren(),
     }
 
 
@@ -689,6 +699,29 @@ def gegevens_opslaan():
     opslag.meta_set("access_token", None)
     opslag.meta_set("token_geldig_tot", None)
     flash("Inloggegevens opgeslagen. Tik op Vernieuwen om ze te proberen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/rooster", methods=["POST"])
+def rooster_opslaan():
+    opslag.meta_set("uurcode_markeren", "1" if request.form.get("markeren") else "0")
+    flash("Opgeslagen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/uurcodes", methods=["POST"])
+def uurcodes_opslaan():
+    alle = [int(x) for x in request.form.getlist("alle") if x.isdigit()]
+    aan = {int(x) for x in request.form.getlist("tonen") if x.isdigit()}
+    opslag.zet_uurcode_keuzes({i: i in aan for i in alle})
+    flash("Uurcodes opgeslagen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/uurcodes/herstel", methods=["POST"])
+def uurcodes_herstellen():
+    opslag.wis_uurcode_keuzes()
+    flash("Uurcodes staan weer op de standaard van MyManus.", "gelukt")
     return redirect(url_for("instellingen"))
 
 
