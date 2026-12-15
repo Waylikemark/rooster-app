@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0
+
+- Feestdagen in de kalender op Rooster.
+- Verlof gaat niet meer naar de iCloud-agenda, tenzij je dat aanzet onder Instellingen → Agenda.
+
 ## 1.8.9
 
 - Uurcodes: een dienst met een gewone code (zoals 99) blijft altijd zichtbaar.
