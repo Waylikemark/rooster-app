@@ -45,6 +45,17 @@ Het wachtwoord van MyManus blijft een gewoon wachtwoord. De sessie die de app
 daarmee krijgt is dezelfde als in de browser en verloopt na een tot veertien
 dagen. Bij een verlopen sessie logt de app zelf opnieuw in.
 
+## Uurcodes
+
+Elke dienst heeft in MyManus een uurcode, bijvoorbeeld 99 (Gewerkt) of 77
+(Teamoverleg). MyManus zegt er ook bij of de code als aanwezigheid geldt.
+Diensten waarvan dat niet zo is, zoals opname plus/min, zijn standaard
+verborgen op het tabblad Rooster. Onder **Instellingen → Geavanceerd** kies je
+per code of je ze toch wilt zien. Staat de markering aan (**Instellingen →
+Rooster**), dan krijgt zo'n dienst een rode streep en de naam van de code.
+Een dienst zonder bekende code is altijd zichtbaar. Het tabblad Maand, Saldo en
+de iCloud-agenda houden hier nog geen rekening mee.
+
 ## Wat er wordt opgehaald
 
 Eens per paar uur, en als je op **Vernieuwen** tikt:
