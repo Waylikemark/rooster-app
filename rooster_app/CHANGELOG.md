@@ -1,8 +1,14 @@
 # Changelog
 
+## 1.8.9
+
+- Uurcodes: een dienst met een gewone code (zoals 99) blijft altijd zichtbaar.
+- Instellingen: de keuzevakjes passen weer op het scherm.
+
 ## 1.8.8
 
 - Uurcodes uit MyManus worden bewaard. Diensten die MyManus niet als aanwezigheid ziet, zoals opname plus/min, zijn op Rooster standaard verborgen.
+- Verborgen uurcodes gaan ook niet naar de iCloud-agenda.
 - Instellingen heeft kopjes: Rooster, Geavanceerd en Legacy (de eerdere instellingen).
 
 ## 1.8.1
