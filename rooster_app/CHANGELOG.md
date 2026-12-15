@@ -1,6 +1,6 @@
 # Changelog
 
-## Nog niet uitgebracht
+## 1.9.2
 
 - Wissel in Rooster tussen de bestaande maandkalender en een week- of dagweergave.
 
