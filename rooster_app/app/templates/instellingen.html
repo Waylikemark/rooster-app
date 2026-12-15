@@ -18,7 +18,7 @@ details.iset > .binnen { padding-top: 4px; }
       <form method="post" action="{{ url_for('rooster_opslaan') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="vink"><input type="checkbox" name="markeren" {% if uurcode_markeren %}checked{% endif %}><span>Markeer diensten met een andere uurcode</span></label>
-        <p class="zacht">Alleen voor diensten die je zelf hebt aangezet bij Geavanceerd. Ze krijgen een rode streep en de naam van de code.</p>
+        <p class="zacht">Alleen voor uurcodes die je zelf hebt aangezet bij Geavanceerd. Deze uren krijgen dan een rode streep en de naam van de uurcode wordt weergegeven.</p>
         <button type="submit">Opslaan</button>
       </form>
     </section>
@@ -33,7 +33,7 @@ details.iset > .binnen { padding-top: 4px; }
       <form method="post" action="{{ url_for('agenda_opslaan') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="vink"><input type="checkbox" name="verlof" {% if verlof_agenda %}checked{% endif %}><span>Verlof ook in de iCloud-agenda zetten</span></label>
-        <p class="zacht">Standaard staat alleen je rooster in de agenda. Verlof blijft wel in de kalender van de app. Zet je dit uit, dan verdwijnt het verlof bij de volgende synchronisatie uit je agenda.</p>
+        <p class="zacht">Standaard staat wordt alleen je rooster naar de iCloud agenda gesynchroniseerd en verlof niet. Zet je dit aan, dan wordt je verlof ook in je iCloud agenda gezet.</p>
         <button type="submit">Opslaan</button>
       </form>
     </section>
