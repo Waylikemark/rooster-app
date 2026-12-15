@@ -42,7 +42,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.8.9"
+VERSIE = "1.9.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -444,6 +444,7 @@ def rooster():
     zichtbaar = opslag.zichtbare_diensten(opslag.alle_diensten())
     markeren = opslag.uurcode_markeren()
     afwijkend_ids = opslag.afwijkende_uurcodes()
+    feestdagen = opslag.alle_feestdagen()
     namen = {c["id"]: f"{c['code']} {c['naam']}".strip() for c in opslag.lees_uurcodes()}
     overzicht = bouw_maand(
         jaar,
@@ -465,6 +466,7 @@ def rooster():
                 "nummer": d.day if d.month == maand else 0,
                 "vandaag": d == dag,
                 "diensten": [x for x in overzicht["diensten"] if x["datum"] == d],
+                "feestdag": d in feestdagen,
                 "verlof": [v for v in verlof if v["van"] <= d <= v["tot"]],
                 "afwijkend": markeren and any(
                     x["datum"] == d and x.get("uurcode_id") in afwijkend_ids for x in overzicht["diensten"]
@@ -480,6 +482,7 @@ def rooster():
         nu_datum=dag,
         markeren=markeren,
         afwijkend_ids=afwijkend_ids,
+        feestdagen=feestdagen,
         uurcode_namen=namen,
         eigen_filiaal=(opslag.meta_get("winkel") or "").strip().lower(),
         bron=bron,
@@ -630,6 +633,7 @@ def _instellingen_context():
         "icloud": _icloud_context(),
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
+        "verlof_agenda": opslag.verlof_naar_agenda(),
     }
 
 
@@ -708,6 +712,13 @@ def gegevens_opslaan():
 def rooster_opslaan():
     opslag.meta_set("uurcode_markeren", "1" if request.form.get("markeren") else "0")
     flash("Opgeslagen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/agenda", methods=["POST"])
+def agenda_opslaan():
+    opslag.meta_set("verlof_naar_agenda", "1" if request.form.get("verlof") else "0")
+    flash("Opgeslagen. De agenda wordt bij de volgende synchronisatie bijgewerkt.", "gelukt")
     return redirect(url_for("instellingen"))
 
 
