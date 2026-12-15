@@ -36,13 +36,13 @@ from icloud import (
     voorbeeld_vorige_agenda,
 )
 from manus import ManusClient, ManusFout
-from overzicht import bouw_maand, perioden_uit_rijen
+from overzicht import bouw_maand, dienst_kaart, perioden_uit_rijen
 from salaris import standaard_periode_dicts
 from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.9.0"
+VERSIE = "1.9.2"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -438,10 +438,28 @@ def _zonder_verlof(diensten: list[dict], verlof: list[dict]) -> list[dict]:
 def rooster():
     gekozen = parse_maand(request.args.get("maand") or "")
     dag = vandaag()
+    weergave = request.args.get("weergave", "maand")
+    if weergave not in {"maand", "week", "dag"}:
+        abort(400, "Onbekende kalenderweergave.")
+    datum_tekst = request.args.get("datum")
+    if datum_tekst:
+        try:
+            anker = date.fromisoformat(datum_tekst)
+        except ValueError:
+            abort(400, "Ongeldige datum.")
+        if not 2 <= anker.year <= 9998:
+            abort(400, "Datum buiten het bereik van de kalender.")
+        if weergave != "maand" or gekozen is None:
+            gekozen = (anker.year, anker.month)
+        elif gekozen != (anker.year, anker.month):
+            anker = date(*gekozen, 1)
+    else:
+        anker = dag if not gekozen or gekozen == (dag.year, dag.month) else date(*gekozen, 1)
     jaar, maand = gekozen or (dag.year, dag.month)
     moment = nu()
     verlof = opslag.alle_verlof()
     zichtbaar = opslag.zichtbare_diensten(opslag.alle_diensten())
+    diensten = _zonder_verlof(zichtbaar, verlof)
     markeren = opslag.uurcode_markeren()
     afwijkend_ids = opslag.afwijkende_uurcodes()
     feestdagen = opslag.alle_feestdagen()
@@ -449,7 +467,7 @@ def rooster():
     overzicht = bouw_maand(
         jaar,
         maand,
-        _zonder_verlof(zichtbaar, verlof),
+        diensten,
         verlof,
         opslag.perioden_dicts(),
         opslag.alle_samenvattingen(),
@@ -474,11 +492,42 @@ def rooster():
             }
             for d in week
         ])
+    dagen = []
+    titel = overzicht["titel"]
+    vorige = overzicht["vorige"]
+    volgende = overzicht["volgende"]
+    if weergave != "maand":
+        begin = anker - timedelta(days=anker.weekday()) if weergave == "week" else anker
+        aantal = 7 if weergave == "week" else 1
+        eind = begin + timedelta(days=aantal - 1)
+        vorige = (anker - timedelta(days=aantal)).isoformat()
+        volgende = (anker + timedelta(days=aantal)).isoformat()
+        if weergave == "week":
+            titel = f"{begin.day} {maandnaam(begin.year, begin.month)} – {eind.day} {maandnaam(eind.year, eind.month)}"
+        else:
+            titel = f"{WEEKDAGEN[anker.weekday()]} {anker.day} {maandnaam(anker.year, anker.month)}"
+        kaarten = [dienst_kaart(d, dag) for d in sorted(diensten, key=lambda d: (d["datum"], d["start_minuten"]))]
+        for i in range(aantal):
+            datum = begin + timedelta(days=i)
+            dagen.append({
+                "datum": datum,
+                "weekdag": WEEKDAGEN[datum.weekday()],
+                "vandaag": datum == dag,
+                "diensten": [d for d in kaarten if d["datum"] == datum],
+                "feestdag": datum in feestdagen,
+                "verlof": [v for v in verlof if v["van"] <= datum <= v["tot"]],
+            })
     _naam, _wachtwoord, bron = opslag.inloggegevens()
     return render_template(
         "rooster.html",
         o=overzicht,
         weken=weken,
+        dagen=dagen,
+        weergave=weergave,
+        anker=anker,
+        titel=titel,
+        vorige=vorige,
+        volgende=volgende,
         nu_datum=dag,
         markeren=markeren,
         afwijkend_ids=afwijkend_ids,

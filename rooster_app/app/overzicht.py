@@ -283,6 +283,22 @@ def _badge(werk: list[Deel]) -> tuple[str, str]:
     return "gepland/geschat", "geschat"
 
 
+def dienst_kaart(dienst: dict, vandaag: date) -> dict:
+    return {
+        "datum": dienst["datum"],
+        "weekdag": WEEKDAGEN[dienst["datum"].weekday()],
+        "van": minuten_naar_klok(dienst["start_minuten"]),
+        "tot": minuten_naar_klok(dienst["eind_minuten"]),
+        "winkel": dienst.get("winkel") or "",
+        "afdeling": dienst.get("afdeling") or "",
+        "pauze": int(dienst.get("pauze_minuten") or 0),
+        "uren": _minuten_naar_uren(dienst.get("totaal_minuten") or 0),
+        "vandaag": dienst["datum"] == vandaag,
+        "uurcode_id": dienst.get("uurcode_id"),
+        "aanwezig": dienst.get("aanwezig"),
+    }
+
+
 def bouw_maand(
     jaar: int,
     maand: int,
@@ -312,21 +328,6 @@ def bouw_maand(
     vorige = verschuif_maand(jaar, maand, -1)
     volgende = verschuif_maand(jaar, maand, 1)
 
-    def _dienst_kaart(dienst: dict) -> dict:
-        return {
-            "datum": dienst["datum"],
-            "weekdag": WEEKDAGEN[dienst["datum"].weekday()],
-            "van": minuten_naar_klok(dienst["start_minuten"]),
-            "tot": minuten_naar_klok(dienst["eind_minuten"]),
-            "winkel": dienst.get("winkel") or "",
-            "afdeling": dienst.get("afdeling") or "",
-            "pauze": int(dienst.get("pauze_minuten") or 0),
-            "uren": _minuten_naar_uren(dienst.get("totaal_minuten") or 0),
-            "vandaag": dienst["datum"] == vandaag,
-            "uurcode_id": dienst.get("uurcode_id"),
-            "aanwezig": dienst.get("aanwezig"),
-        }
-
     komende = []
     for dienst in diensten:
         if dienst["datum"] < vandaag:
@@ -354,8 +355,8 @@ def bouw_maand(
         "volgende": f"{volgende[0]:04d}-{volgende[1]:02d}",
         "werk": werk,
         "onvolledig": any(deel.onvolledig for deel in werk),
-        "diensten": [_dienst_kaart(d) for d in van_maand(diensten, jaar, maand)],
-        "eerstvolgende": [_dienst_kaart(d) for d in komende[:4]],
+        "diensten": [dienst_kaart(d, vandaag) for d in van_maand(diensten, jaar, maand)],
+        "eerstvolgende": [dienst_kaart(d, vandaag) for d in komende[:4]],
         "verlof_komt": vrije[:3],
         "verlof_nu": _verlof_uren("nu_minuten"),
         "verlof_einde": _verlof_uren("einde_minuten"),
