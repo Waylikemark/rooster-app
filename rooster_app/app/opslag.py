@@ -37,6 +37,9 @@ def init_db() -> None:
                 sleutel TEXT PRIMARY KEY,
                 waarde TEXT
             );
+            CREATE TABLE IF NOT EXISTS feestdagen (
+                datum TEXT PRIMARY KEY
+            );
             CREATE TABLE IF NOT EXISTS uurcodes (
                 id INTEGER PRIMARY KEY,
                 code TEXT,
@@ -1173,6 +1176,11 @@ def wis_uurcode_keuzes() -> None:
         conn.execute("DELETE FROM uurcode_keuze")
 
 
+def verlof_naar_agenda() -> bool:
+    """Standaard niet: verlof staat wel in de kalender van de app, niet in de iCloud-agenda."""
+    return (meta_get("verlof_naar_agenda") or "0") == "1"
+
+
 def uurcode_markeren() -> bool:
     return (meta_get("uurcode_markeren") or "1") != "0"
 
@@ -1206,3 +1214,18 @@ def afwijkende_uurcodes() -> set[int]:
     """Codes die MyManus niet als aanwezigheid ziet. Getoond krijgen ze een markering."""
     with verbinding() as conn:
         return {r["id"] for r in conn.execute("SELECT id FROM uurcodes WHERE aanwezig = 0")}
+
+
+# --- Feestdagen -----------------------------------------------------------
+
+def vervang_feestdagen(van: date, tot: date, datums: list[date]) -> None:
+    """De feestdagen van deze opgehaalde week zijn de hele verzameling voor die dagen."""
+    with verbinding() as conn:
+        conn.execute("DELETE FROM feestdagen WHERE datum >= ? AND datum <= ?", (van.isoformat(), tot.isoformat()))
+        for d in datums:
+            conn.execute("INSERT OR IGNORE INTO feestdagen (datum) VALUES (?)", (d.isoformat(),))
+
+
+def alle_feestdagen() -> set[date]:
+    with verbinding() as conn:
+        return {date.fromisoformat(r["datum"]) for r in conn.execute("SELECT datum FROM feestdagen")}
