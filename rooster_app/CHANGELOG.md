@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- Nieuw: de titel van een dienst in je iCloud-agenda is instelbaar, met velden zoals `{filiaal}` en `{uurcode}`. Bestaande afspraken worden bijgewerkt.
+
 ## 1.9.4
 
 - Opruiming: de logica van het tabblad Rooster staat nu in `rooster_pagina.py` in plaats van in `main.py`. Niets werkt anders.
