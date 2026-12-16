@@ -1,13 +1,14 @@
-{% extends "_layout.html" %}
+l{% extends "_layout.html" %}
 {% block title %}Instellingen · Rooster{% endblock %}
 {% block inhoud %}
 <style>
 details.iset { margin: 0 0 12px; }
 details.iset > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 10px 4px; }
 details.iset > .binnen { padding-top: 4px; }
+.voorbeeld { margin: 8px 0 4px; }
+#voorbeeld.fout { color: var(--fout); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .chips button { width: auto; padding: 6px 12px; font-size: .88rem; }
-.uitleg { font-size: .85rem; padding-left: 18px; margin: 6px 0; }
 .binnen h3 { font-size: .85rem; font-weight: 680; color: var(--zacht); margin: 16px 0 4px; }
 .binnen label.vink { padding: 9px 0; border-top: 1px solid var(--lijn, rgba(128,128,128,.25)); }
 .binnen label.vink small { display: block; font-weight: 500; color: var(--zacht); }
@@ -47,29 +48,56 @@ details.iset > .binnen { padding-top: 4px; }
         <label class="veld">Titel van een dienst in je agenda
           <input id="titel" name="titel" maxlength="100" autocomplete="off" autocapitalize="off" value="{{ titel_sjabloon or titel_standaard }}">
         </label>
+        <p class="voorbeeld">{% if titel_voorbeeld[1] %}Je volgende dienst{% else %}Voorbeeld{% endif %}: <strong id="voorbeeld">{{ titel_voorbeeld[0] }}</strong></p>
         <p class="zacht">Tik op een veld om het toe te voegen, of typ er zelf tekst bij, bijvoorbeeld <b>Werken &#123;filiaal&#125;</b>.</p>
         <div class="chips">
           {% for naam, uitleg in titel_velden %}<button type="button" class="secundair" data-voeg="&#123;{{ naam }}&#125;" title="{{ uitleg }}">{{ naam }}</button>{% endfor %}
         </div>
-        <ul class="zacht uitleg">
-          {% for naam, uitleg in titel_velden %}<li>&#123;{{ naam }}&#125;: {{ uitleg }}</li>{% endfor %}
-        </ul>
-        <p>{% if titel_voorbeeld[1] %}Je volgende dienst{% else %}Een voorbeeld{% endif %}: <strong>{{ titel_voorbeeld[0] }}</strong></p>
         <p class="zacht">Na het opslaan worden de afspraken die al in je agenda staan bijgewerkt. Er komen er geen nieuwe bij.</p>
         <button type="submit">Opslaan en agenda bijwerken</button>
         <button type="submit" name="herstel" value="1" class="secundair">Standaard herstellen</button>
       </form>
       <script>
-        document.querySelectorAll("[data-voeg]").forEach(function (knop) {
-          knop.addEventListener("click", function () {
-            var veld = document.getElementById("titel");
-            var van = veld.selectionStart == null ? veld.value.length : veld.selectionStart;
-            var tot = veld.selectionEnd == null ? van : veld.selectionEnd;
-            veld.value = veld.value.slice(0, van) + knop.dataset.voeg + veld.value.slice(tot);
-            veld.focus();
-            veld.setSelectionRange(van + knop.dataset.voeg.length, van + knop.dataset.voeg.length);
+        (function () {
+          var veld = document.getElementById("titel");
+          var uit = document.getElementById("voorbeeld");
+          var waarden = {{ titel_voorbeeld[2]|tojson }};
+          var namen = Object.keys(waarden);
+          var veldRegel = /\{([^{}]*)\}/g;
+          // Dezelfde regels als de add-on zelf: leeg veld, scheidingstekens, "Dienst" als er niets overblijft.
+          function titel(tekst) {
+            tekst = tekst.trim();
+            if (!tekst) return { fout: "Vul een titel in." };
+            var onbekend = null;
+            tekst.replace(veldRegel, function (_, naam) {
+              if (onbekend === null && namen.indexOf(naam.trim().toLowerCase()) < 0) onbekend = naam;
+              return "";
+            });
+            if (onbekend !== null) return { fout: "Onbekend veld {" + onbekend + "}" };
+            if (/[{}]/.test(tekst.replace(veldRegel, ""))) return { fout: "Gebruik accolades alleen om een veld om heen." };
+            var uitkomst = tekst.replace(veldRegel, function (_, naam) { return waarden[naam.trim().toLowerCase()] || ""; });
+            uitkomst = uitkomst.replace(/\s+/g, " ").replace(/(?:\s*[-\u2013\u2014\u00b7|]\s*){2,}/g, " - ");
+            uitkomst = uitkomst.replace(/^[-\u2013\u2014\u00b7|:,\/ ]+|[-\u2013\u2014\u00b7|:,\/ ]+$/g, "");
+            return { tekst: uitkomst || "Dienst" };
+          }
+          function bijwerken() {
+            var r = titel(veld.value);
+            uit.textContent = r.fout || r.tekst;
+            uit.className = r.fout ? "fout" : "";
+          }
+          document.querySelectorAll("[data-voeg]").forEach(function (knop) {
+            knop.addEventListener("click", function () {
+              var van = veld.selectionStart == null ? veld.value.length : veld.selectionStart;
+              var tot = veld.selectionEnd == null ? van : veld.selectionEnd;
+              veld.value = veld.value.slice(0, van) + knop.dataset.voeg + veld.value.slice(tot);
+              veld.focus();
+              veld.setSelectionRange(van + knop.dataset.voeg.length, van + knop.dataset.voeg.length);
+              bijwerken();
+            });
           });
-        });
+          veld.addEventListener("input", bijwerken);
+          bijwerken();
+        })();
       </script>
     </section>
   </div>
