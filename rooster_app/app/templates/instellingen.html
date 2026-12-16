@@ -5,6 +5,9 @@
 details.iset { margin: 0 0 12px; }
 details.iset > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 10px 4px; }
 details.iset > .binnen { padding-top: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips button { width: auto; padding: 6px 12px; font-size: .88rem; }
+.uitleg { font-size: .85rem; padding-left: 18px; margin: 6px 0; }
 .binnen h3 { font-size: .85rem; font-weight: 680; color: var(--zacht); margin: 16px 0 4px; }
 .binnen label.vink { padding: 9px 0; border-top: 1px solid var(--lijn, rgba(128,128,128,.25)); }
 .binnen label.vink small { display: block; font-weight: 500; color: var(--zacht); }
@@ -36,6 +39,38 @@ details.iset > .binnen { padding-top: 4px; }
         <p class="zacht">Standaard staat wordt alleen je rooster naar de iCloud agenda gesynchroniseerd en verlof niet. Zet je dit aan, dan wordt je verlof ook in je iCloud agenda gezet.</p>
         <button type="submit">Opslaan</button>
       </form>
+    </section>
+    <section class="kaart">
+      <h2>Titel van afspraken</h2>
+      <form method="post" action="{{ url_for('icloud_titel_opslaan') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="veld">Titel van een dienst in je agenda
+          <input id="titel" name="titel" maxlength="100" autocomplete="off" autocapitalize="off" value="{{ titel_sjabloon or titel_standaard }}">
+        </label>
+        <p class="zacht">Tik op een veld om het toe te voegen, of typ er zelf tekst bij, bijvoorbeeld <b>Werken &#123;filiaal&#125;</b>.</p>
+        <div class="chips">
+          {% for naam, uitleg in titel_velden %}<button type="button" class="secundair" data-voeg="&#123;{{ naam }}&#125;" title="{{ uitleg }}">{{ naam }}</button>{% endfor %}
+        </div>
+        <ul class="zacht uitleg">
+          {% for naam, uitleg in titel_velden %}<li>&#123;{{ naam }}&#125;: {{ uitleg }}</li>{% endfor %}
+        </ul>
+        <p>{% if titel_voorbeeld[1] %}Je volgende dienst{% else %}Een voorbeeld{% endif %}: <strong>{{ titel_voorbeeld[0] }}</strong></p>
+        <p class="zacht">Na het opslaan worden de afspraken die al in je agenda staan bijgewerkt. Er komen er geen nieuwe bij.</p>
+        <button type="submit">Opslaan en agenda bijwerken</button>
+        <button type="submit" name="herstel" value="1" class="secundair">Standaard herstellen</button>
+      </form>
+      <script>
+        document.querySelectorAll("[data-voeg]").forEach(function (knop) {
+          knop.addEventListener("click", function () {
+            var veld = document.getElementById("titel");
+            var van = veld.selectionStart == null ? veld.value.length : veld.selectionStart;
+            var tot = veld.selectionEnd == null ? van : veld.selectionEnd;
+            veld.value = veld.value.slice(0, van) + knop.dataset.voeg + veld.value.slice(tot);
+            veld.focus();
+            veld.setSelectionRange(van + knop.dataset.voeg.length, van + knop.dataset.voeg.length);
+          });
+        });
+      </script>
     </section>
   </div>
 </details>
