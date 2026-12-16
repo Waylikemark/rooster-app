@@ -42,7 +42,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.9.2"
+VERSIE = "1.9.3"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -503,7 +503,12 @@ def rooster():
         vorige = (anker - timedelta(days=aantal)).isoformat()
         volgende = (anker + timedelta(days=aantal)).isoformat()
         if weergave == "week":
-            titel = f"{begin.day} {maandnaam(begin.year, begin.month)} – {eind.day} {maandnaam(eind.year, eind.month)}"
+            if (begin.year, begin.month) == (eind.year, eind.month):
+                titel = f"{begin.day} – {eind.day} {maandnaam(eind.year, eind.month)}"
+            elif begin.year == eind.year:
+                titel = f"{begin.day} {maandnaam(begin.year, begin.month).split()[0]} – {eind.day} {maandnaam(eind.year, eind.month)}"
+            else:
+                titel = f"{begin.day} {maandnaam(begin.year, begin.month)} – {eind.day} {maandnaam(eind.year, eind.month)}"
         else:
             titel = f"{WEEKDAGEN[anker.weekday()]} {anker.day} {maandnaam(anker.year, anker.month)}"
         kaarten = [dienst_kaart(d, dag) for d in sorted(diensten, key=lambda d: (d["datum"], d["start_minuten"]))]
