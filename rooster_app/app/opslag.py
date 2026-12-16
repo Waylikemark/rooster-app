@@ -948,6 +948,15 @@ def alarm_uren() -> int:
     return min(48, max(0, uren))
 
 
+def icloud_titel() -> str | None:
+    """Het sjabloon voor de titel van een dienst in de agenda. Leeg: de oude titel."""
+    return (meta_get("icloud_titel") or "").strip() or None
+
+
+def zet_icloud_titel(sjabloon: str | None) -> None:
+    meta_set("icloud_titel", (sjabloon or "").strip())
+
+
 def zet_alarm_uren(uren: int) -> None:
     meta_set("alarm_uren", str(int(uren)))
 
