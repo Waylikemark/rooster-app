@@ -44,7 +44,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.10.0"
+VERSIE = "1.10.1"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -558,8 +558,8 @@ def _instellingen_context():
     }
 
 
-def _titel_voorbeeld() -> tuple[str, bool]:
-    """Zo ziet de titel van je eerstvolgende dienst eruit, en of dat een echte dienst is."""
+def _titel_voorbeeld() -> tuple[str, bool, dict]:
+    """De titel van je eerstvolgende dienst, of dat een echte dienst is, en de velden daarvan (voor de live weergave)."""
     dag = vandaag()
     diensten = opslag.zichtbare_diensten(opslag.diensten_tussen(dag, dag + timedelta(days=90)))
     echt = bool(diensten)
@@ -567,11 +567,12 @@ def _titel_voorbeeld() -> tuple[str, bool]:
         "datum": dag, "start_minuten": 540, "eind_minuten": 1050, "winkel": "Sittard",
         "afdeling": "Verkoop", "pauze_minuten": 30, "totaal_minuten": 450, "uurcode_id": None,
     }
+    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
+    waarden = agenda_titel.waarden(dienst, codes)
     sjabloon = opslag.icloud_titel()
     if not sjabloon:
-        return titel_dienst(int(dienst["eind_minuten"]), dienst.get("winkel") or ""), echt
-    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
-    return agenda_titel.maak_titel(sjabloon, dienst, codes), echt
+        return titel_dienst(int(dienst["eind_minuten"]), dienst.get("winkel") or ""), echt, waarden
+    return agenda_titel.maak_titel(sjabloon, dienst, codes), echt, waarden
 
 
 def _icloud_context() -> dict:
