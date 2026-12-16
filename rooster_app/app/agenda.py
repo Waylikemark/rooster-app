@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
+from agenda_titel import maak_titel
 from datums import minuten_naar_klok
 
 # Dezelfde slotregel als de afspraken die er al stonden. Eigen afspraken
@@ -254,6 +255,8 @@ def ics_voor_icloud(
     kenmerk: str,
     nu: datetime | None = None,
     alarm_uren: int = 2,
+    titel_sjabloon: str | None = None,
+    uurcodes: dict | None = None,
 ) -> tuple[str, str]:
     """Eén VEVENT in een VCALENDAR, met de titel en de notitie voor de agenda.
 
@@ -271,7 +274,10 @@ def ics_voor_icloud(
         start = int(dienst["start_minuten"])
         eind = int(dienst["eind_minuten"])
         eind_datum, eind_klok = _einde(dienst["datum"], start, eind)
-        titel = titel_dienst(eind, dienst.get("winkel") or "")
+        if titel_sjabloon:
+            titel = maak_titel(titel_sjabloon, dienst, uurcodes)
+        else:
+            titel = titel_dienst(eind, dienst.get("winkel") or "")
         tekst = omschrijving_dienst(dienst)
         blok = [
             "BEGIN:VEVENT",
