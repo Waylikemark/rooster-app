@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- Titel van afspraken: het voorbeeld staat onder het invoerveld en verandert terwijl je typt. De uitleg van de velden staat in de documentatie.
+
 ## 1.10.0
 
 - Nieuw: de titel van een dienst in je iCloud-agenda is instelbaar, met velden zoals `{filiaal}` en `{uurcode}`. Bestaande afspraken worden bijgewerkt.
