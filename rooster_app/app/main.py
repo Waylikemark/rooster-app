@@ -24,8 +24,10 @@ from zoneinfo import ZoneInfo
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import agenda_titel
 import opslag
 import rooster_pagina
+from agenda import titel_dienst
 from datums import maandnaam, parse_maand, WEEKDAGEN
 from icloud import (
     IcloudClient,
@@ -42,7 +44,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.9.4"
+VERSIE = "1.10.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -549,7 +551,27 @@ def _instellingen_context():
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
         "verlof_agenda": opslag.verlof_naar_agenda(),
+        "titel_sjabloon": opslag.icloud_titel() or "",
+        "titel_standaard": "{eindtijd} - {filiaal}",
+        "titel_velden": agenda_titel.VELDEN,
+        "titel_voorbeeld": _titel_voorbeeld(),
     }
+
+
+def _titel_voorbeeld() -> tuple[str, bool]:
+    """Zo ziet de titel van je eerstvolgende dienst eruit, en of dat een echte dienst is."""
+    dag = vandaag()
+    diensten = opslag.zichtbare_diensten(opslag.diensten_tussen(dag, dag + timedelta(days=90)))
+    echt = bool(diensten)
+    dienst = diensten[0] if diensten else {
+        "datum": dag, "start_minuten": 540, "eind_minuten": 1050, "winkel": "Sittard",
+        "afdeling": "Verkoop", "pauze_minuten": 30, "totaal_minuten": 450, "uurcode_id": None,
+    }
+    sjabloon = opslag.icloud_titel()
+    if not sjabloon:
+        return titel_dienst(int(dienst["eind_minuten"]), dienst.get("winkel") or ""), echt
+    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
+    return agenda_titel.maak_titel(sjabloon, dienst, codes), echt
 
 
 def _icloud_context() -> dict:
@@ -634,6 +656,42 @@ def rooster_opslaan():
 def agenda_opslaan():
     opslag.meta_set("verlof_naar_agenda", "1" if request.form.get("verlof") else "0")
     flash("Opgeslagen. De agenda wordt bij de volgende synchronisatie bijgewerkt.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/icloud/titel", methods=["POST"])
+def icloud_titel_opslaan():
+    if request.form.get("herstel"):
+        opslag.zet_icloud_titel(None)
+        melding = "De titel staat weer op de standaard."
+    else:
+        tekst = (request.form.get("titel") or "").strip()
+        fout = agenda_titel.controleer(tekst)
+        if fout:
+            flash(fout, "fout")
+            return redirect(url_for("instellingen"))
+        opslag.zet_icloud_titel(tekst)
+        melding = "Titel opgeslagen."
+    inst = opslag.lees_icloud()
+    if not inst["aan"] or not inst["agenda_url"] or not inst["wachtwoord"]:
+        flash(melding + " Hij wordt gebruikt zodra de agenda aanstaat.", "gelukt")
+        return redirect(url_for("instellingen"))
+    # De bestaande afspraken worden bijgewerkt, er komen geen nieuwe bij.
+    if not _SYNC.acquire(blocking=False):
+        flash(melding + " Er loopt al een synchronisatie; de agenda wordt bij de volgende bijgewerkt.", "gelukt")
+        return redirect(url_for("instellingen"))
+    try:
+        verslag = spiegel_naar_icloud(opslag, nu().date())
+    except Exception:
+        log.exception("Agenda bijwerken na een nieuwe titel liep vast")
+        flash(melding + " De agenda bij Apple is niet bijgewerkt.", "fout")
+        return redirect(url_for("instellingen"))
+    finally:
+        _SYNC.release()
+    if not verslag.get("gedaan"):
+        flash(melding + " " + (verslag.get("fout") or "De agenda bij Apple is niet bijgewerkt."), "fout")
+    else:
+        flash(melding + " " + tekst_van_verslag(verslag) + ".", "gelukt")
     return redirect(url_for("instellingen"))
 
 
