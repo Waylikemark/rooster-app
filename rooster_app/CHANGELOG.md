@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.4
+
+- Opruiming: de logica van het tabblad Rooster staat nu in `rooster_pagina.py` in plaats van in `main.py`. Niets werkt anders.
+
 ## 1.9.3
 
 - Week en dag tonen het filiaal in kleur, verlof in oranje en een feestdag met een ★.
