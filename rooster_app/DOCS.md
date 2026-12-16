@@ -61,6 +61,12 @@ Dit is het startscherm.
 - Goedgekeurd verlof gaat van je dienst af. Dit geldt alleen op dit tabblad:
   Maand en de iCloud-agenda tonen de dienst nog wel.
 
+Met de knoppen bovenaan wissel je tussen **Maand**, **Week** en **Dag**. De
+maandweergave is hierboven beschreven. Week en dag tonen per dag je diensten
+met filiaal, afdeling, pauze en uren, ook voorbije dagen. Een dienst in een
+ander filiaal heeft groene tijden, verlof is oranje en een feestdag heeft een ★.
+De pijltjes bladeren per week of per dag.
+
 Het vorige startscherm staat onder **Maand**.
 
 ## Uurcodes
