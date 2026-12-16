@@ -103,9 +103,22 @@ dat aanzet onder **Instellingen → Agenda**.
 
 De titel van een dienst in de agenda stel je in onder **Instellingen → iCloud →
 Titel van afspraken**. Je schrijft gewone tekst met velden tussen accolades,
-bijvoorbeeld `Werken {filiaal}`. Beschikbaar zijn `{begintijd}`, `{eindtijd}`,
-`{filiaal}`, `{afdeling}`, `{uurcode}`, `{uurcodenaam}`, `{uren}` en `{pauze}`.
-Een leeg veld laat zijn scheidingsteken weg. Standaard blijft de titel
+bijvoorbeeld `Werken {filiaal}`. De beschikbare velden staan in de tabel hieronder.
+Een leeg veld laat zijn scheidingsteken weg. Onder het invoerveld zie je meteen
+hoe de titel van je volgende dienst wordt.
+
+| Veld | Betekenis |
+|---|---|
+| `{begintijd}` | Begintijd van de dienst |
+| `{eindtijd}` | Eindtijd van de dienst |
+| `{filiaal}` | Filiaal |
+| `{afdeling}` | Afdeling, leeg als er geen echte afdeling is |
+| `{uurcode}` | Uurcode, bijvoorbeeld 99 |
+| `{uurcodenaam}` | Naam van de uurcode, bijvoorbeeld Gewerkt |
+| `{uren}` | Aantal uren, bijvoorbeeld 7,5 |
+| `{pauze}` | Pauze in minuten |
+
+ Standaard blijft de titel
 `{eindtijd} - {filiaal}`. Na het opslaan worden de afspraken die al in de agenda
 staan bijgewerkt; er komen geen nieuwe bij.
 
