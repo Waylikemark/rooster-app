@@ -101,6 +101,14 @@ Staat de gedeelde iCloud-agenda aan, dan schrijft de add-on daarna de
 diensten van datzelfde venster naar die agenda. Verlof gaat alleen mee als je
 dat aanzet onder **Instellingen → Agenda**.
 
+De titel van een dienst in de agenda stel je in onder **Instellingen → iCloud →
+Titel van afspraken**. Je schrijft gewone tekst met velden tussen accolades,
+bijvoorbeeld `Werken {filiaal}`. Beschikbaar zijn `{begintijd}`, `{eindtijd}`,
+`{filiaal}`, `{afdeling}`, `{uurcode}`, `{uurcodenaam}`, `{uren}` en `{pauze}`.
+Een leeg veld laat zijn scheidingsteken weg. Standaard blijft de titel
+`{eindtijd} - {filiaal}`. Na het opslaan worden de afspraken die al in de agenda
+staan bijgewerkt; er komen geen nieuwe bij.
+
 Oudere weken die MyManus niet meer teruggeeft, blijven in `/data` staan.
 Een week die wél opnieuw binnenkomt, vervangt die hele week, ongeacht de
 oude sleutel. Dezelfde dag met dezelfde begin- en eindtijd telt één keer,
