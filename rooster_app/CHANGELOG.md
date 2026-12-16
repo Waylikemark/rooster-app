@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.3
+
+- Week en dag tonen het filiaal in kleur, verlof in oranje en een feestdag met een ★.
+- De titel van een week is korter.
+
 ## 1.9.2
 
 - Wissel in Rooster tussen de bestaande maandkalender en een week- of dagweergave.
