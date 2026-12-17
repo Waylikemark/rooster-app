@@ -109,16 +109,61 @@ class IcloudClient:
         self._opener = opener or standaard_opener
         self._timeout = timeout
 
-    def agenda_lijst(self) -> list[dict]:
-        """Agendanamen, inclusief agenda's die met dit account gedeeld zijn."""
+    def _agenda_home(self) -> str:
         principal = self._eigenschap(BASIS, "current-user-principal", diepte="0", caldav=False)
         if not principal:
             raise IcloudFout("Apple gaf geen account terug.")
         home = self._eigenschap(principal, "calendar-home-set", diepte="0", caldav=True)
         if not home:
             raise IcloudFout("Apple gaf geen agenda's terug.")
+        return home
+
+    def agenda_lijst(self) -> list[dict]:
+        """Agendanamen, inclusief agenda's die met dit account gedeeld zijn."""
+        home = self._agenda_home()
         antwoorden, eind = self._propfind(home, _AGENDA_VRAAG, diepte="1")
         return _agenda_namen(antwoorden, eind)
+
+    def maak_agenda(self, naam: str) -> dict:
+        """Een nieuwe, lege agenda voor afspraken (CalDAV MKCALENDAR).
+
+        Geeft naam en adres terug zoals Apple ze daarna zelf noemt.
+        """
+        import secrets
+        from xml.sax.saxutils import escape
+
+        naam = (naam or "").strip()
+        if not naam:
+            raise IcloudFout("Geef de nieuwe agenda een naam.")
+        if any(a["naam"].lower() == naam.lower() for a in self.agenda_lijst()):
+            raise IcloudFout(f"Er is al een agenda met de naam {naam}.")
+        home = self._agenda_home()
+        url = urllib.parse.urljoin(home if home.endswith("/") else home + "/", secrets.token_hex(16).upper() + "/")
+        vraag = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop>'
+            f"<d:displayname>{escape(naam)}</d:displayname>"
+            '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>'
+            "</d:prop></d:set></c:mkcalendar>"
+        )
+        self._eis_icloud(url)
+        status, _koppen, _ruw, _eind = self._verzoek(
+            "MKCALENDAR",
+            url,
+            self._koppen_met({"Content-Type": "application/xml; charset=utf-8"}),
+            vraag.encode("utf-8"),
+        )
+        if status == 405 or status == 501:
+            raise IcloudFout(
+                "Apple laat het aanmaken van een agenda hier niet toe. "
+                "Maak de agenda in de Agenda-app en haal de lijst opnieuw op.",
+                status,
+            )
+        self._eis_ok(status, (201, 200))
+        for agenda in self.agenda_lijst():
+            if _zelfde_agenda(agenda["url"], url) or agenda["naam"] == naam:
+                return {"naam": agenda["naam"], "url": agenda["url"]}
+        raise IcloudFout("De agenda is aangemaakt, maar staat nog niet in de lijst van Apple. Haal de lijst zo opnieuw op.")
 
     def agenda_info(self, agenda_url: str) -> dict:
         """Naam en adres van deze ene agenda. 404: de keuze bestaat niet meer."""
@@ -618,7 +663,7 @@ def href_voor(agenda_url: str, uid: str) -> str:
     return basis + urllib.parse.quote(uid, safe="") + ".ics"
 
 
-def spiegel_naar_icloud(opslag, vandaag: date, client=None, opnieuw: bool = False) -> dict:
+def spiegel_naar_icloud(opslag, vandaag: date, client=None, opnieuw: bool = False, voortgang=None) -> dict:
     """Maak de gekozen agenda gelijk aan het rooster in het sync-venster.
 
     Uit staat: er gaat niets naar Apple. Een fout hier mag het MyManus-rooster
@@ -640,7 +685,7 @@ def spiegel_naar_icloud(opslag, vandaag: date, client=None, opnieuw: bool = Fals
     van, tot = bereik_rond(vandaag)
     try:
         inst = _agenda_vastzetten(opslag, client, inst)
-        return _spiegel(opslag, client, inst, van, tot, inst["agenda_url"], opnieuw)
+        return _spiegel(opslag, client, inst, van, tot, inst["agenda_url"], opnieuw, voortgang)
     except IcloudFout as fout:
         log.info("iCloud-agenda mislukt (%s)", fout.status or "netwerk")
         return _mislukt(opslag, str(fout))
@@ -702,7 +747,7 @@ def _mislukt(opslag, bericht: str) -> dict:
     return {"gedaan": False, "fout": bericht}
 
 
-def _spiegel(opslag, client, inst: dict, van: date, tot: date, agenda_url: str, opnieuw: bool = False) -> dict:
+def _spiegel(opslag, client, inst: dict, van: date, tot: date, agenda_url: str, opnieuw: bool = False, voortgang=None) -> dict:
     try:
         gevonden = client.afspraken(agenda_url, van, tot)
     except IcloudFout:
@@ -732,8 +777,16 @@ def _spiegel(opslag, client, inst: dict, van: date, tot: date, agenda_url: str, 
 
     aangemaakt = bijgewerkt = verwijderd = 0
     fouten = []
+    # Voor de voortgangsbalk: elke afspraak die we langs gaan is een stap.
+    totaal = len(gewenst) + sum(1 for uid in van_deze_app if uid not in gewenst)
+    klaar = 0
+    if voortgang:
+        voortgang(0, totaal)
     for uid, nieuw in gewenst.items():
         bestaand = van_deze_app.get(uid)
+        if voortgang:
+            voortgang(klaar, totaal)
+        klaar += 1
         try:
             if bestaand is None:
                 client.schrijf(nieuw["href"], nieuw["ics"], None, inst["kenmerk"])
@@ -754,6 +807,9 @@ def _spiegel(opslag, client, inst: dict, van: date, tot: date, agenda_url: str, 
     for uid, bestaand in van_deze_app.items():
         if uid in gewenst:
             continue
+        if voortgang:
+            voortgang(klaar, totaal)
+        klaar += 1
         try:
             client.verwijder(bestaand["href"], bestaand.get("etag"), inst["kenmerk"])
             verwijderd += 1
@@ -762,6 +818,8 @@ def _spiegel(opslag, client, inst: dict, van: date, tot: date, agenda_url: str, 
                 raise
             fouten.append(str(fout))
 
+    if voortgang:
+        voortgang(totaal, totaal)
     gevonden_aantal = len(van_deze_app)
     gewenst_aantal = len(gewenst)
     naam = inst.get("agenda_naam") or ""
@@ -876,6 +934,43 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
         uid, ics = ics_voor_icloud(None, verlof, kenmerk, alarm_uren=opslag.alarm_uren())
         uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
     return uit
+
+
+def verwijder_eigen_afspraken(opslag, agenda_url: str, kenmerk: str, client=None, voortgang=None) -> dict:
+    """Haal alle afspraken van deze installatie uit één agenda, in alle jaren.
+
+    Alleen afspraken met ons eigen kenmerk. Afspraken van anderen, ook van
+    een andere installatie van deze add-on, blijven staan. Een fout bij één
+    afspraak stopt het wissen niet; ze worden geteld en teruggegeven.
+    """
+    inst = opslag.lees_icloud()
+    if not kenmerk:
+        return {"gevonden": 0, "verwijderd": 0, "fouten": []}
+    if client is None:
+        client = IcloudClient(inst["email"], inst["wachtwoord"])
+    dag = date.today()
+    van = date(dag.year - 5, 1, 1)
+    tot = date(dag.year + 3, 12, 31)
+    doel = [
+        a for a in client.afspraken(agenda_url, van, tot)
+        if van_ons(a["ics"], kenmerk) and _href_in_agenda(a["href"], agenda_url)
+    ]
+    totaal = len(doel)
+    verwijderd = 0
+    fouten: list[str] = []
+    if voortgang:
+        voortgang(0, totaal)
+    for i, afspraak in enumerate(doel):
+        try:
+            client.verwijder(afspraak["href"], afspraak.get("etag"), kenmerk)
+            verwijderd += 1
+        except IcloudFout as fout:
+            if fout.status == 401:
+                raise
+            fouten.append(str(fout))
+        if voortgang:
+            voortgang(i + 1, totaal)
+    return {"gevonden": totaal, "verwijderd": verwijderd, "fouten": fouten}
 
 
 def voorbeeld_vorige_agenda(opslag, vandaag: date | None = None, client=None) -> dict:
