@@ -1,0 +1,222 @@
+{# De hele iCloud-groep op Instellingen. Staat: uit (inloggen), instellen (flow) of actief. #}
+{% macro titelveld(actie, flow=false) %}
+<label class="veld">Titel van een dienst in je agenda
+  <input id="titel" name="titel" maxlength="100" autocomplete="off" autocapitalize="off" value="{{ titel_sjabloon or titel_standaard }}">
+</label>
+<p class="voorbeeld">{% if titel_voorbeeld[1] %}Je volgende dienst{% else %}Voorbeeld{% endif %}: <strong id="voorbeeld">{{ titel_voorbeeld[0] }}</strong></p>
+<p class="zacht">Tik op een veld om het toe te voegen, of typ er zelf tekst bij, bijvoorbeeld <b>Werken &#123;filiaal&#125;</b>.</p>
+<div class="chips">
+  {% for naam, uitleg in titel_velden %}<button type="button" class="secundair" data-voeg="&#123;{{ naam }}&#125;" title="{{ uitleg }}">{{ naam }}</button>{% endfor %}
+</div>
+<script>
+  (function () {
+    var veld = document.getElementById("titel");
+    var uit = document.getElementById("voorbeeld");
+    var waarden = {{ titel_voorbeeld[2]|tojson }};
+    var namen = Object.keys(waarden);
+    var veldRegel = /\{([^{}]*)\}/g;
+    // Dezelfde regels als de add-on zelf: leeg veld, scheidingstekens, "Dienst" als er niets overblijft.
+    function titel(tekst) {
+      tekst = tekst.trim();
+      if (!tekst) return { fout: "Vul een titel in." };
+      var onbekend = null;
+      tekst.replace(veldRegel, function (_, naam) {
+        if (onbekend === null && namen.indexOf(naam.trim().toLowerCase()) < 0) onbekend = naam;
+        return "";
+      });
+      if (onbekend !== null) return { fout: "Onbekend veld {" + onbekend + "}" };
+      if (/[{}]/.test(tekst.replace(veldRegel, ""))) return { fout: "Gebruik accolades alleen om een veld om heen." };
+      var uitkomst = tekst.replace(veldRegel, function (_, naam) { return waarden[naam.trim().toLowerCase()] || ""; });
+      uitkomst = uitkomst.replace(/\s+/g, " ").replace(/(?:\s*[-\u2013\u2014\u00b7|]\s*){2,}/g, " - ");
+      uitkomst = uitkomst.replace(/^[-\u2013\u2014\u00b7|:,\/ ]+|[-\u2013\u2014\u00b7|:,\/ ]+$/g, "");
+      return { tekst: uitkomst || "Dienst" };
+    }
+    function bijwerken() {
+      var r = titel(veld.value);
+      uit.textContent = r.fout || r.tekst;
+      uit.className = r.fout ? "fout" : "";
+    }
+    document.querySelectorAll("[data-voeg]").forEach(function (knop) {
+      knop.addEventListener("click", function () {
+        var van = veld.selectionStart == null ? veld.value.length : veld.selectionStart;
+        var tot = veld.selectionEnd == null ? van : veld.selectionEnd;
+        veld.value = veld.value.slice(0, van) + knop.dataset.voeg + veld.value.slice(tot);
+        veld.focus();
+        veld.setSelectionRange(van + knop.dataset.voeg.length, van + knop.dataset.voeg.length);
+        bijwerken();
+      });
+    });
+    veld.addEventListener("input", bijwerken);
+    bijwerken();
+  })();
+</script>
+{% endmacro %}
+
+{% macro knoppen(volgende, terug=true, annuleren=false) %}
+<button type="submit" name="actie" value="volgende">{{ volgende }}</button>
+{% if terug %}<button type="submit" name="actie" value="terug" class="secundair">Terug</button>{% endif %}
+{% if annuleren %}<button type="submit" name="actie" value="annuleren" class="secundair">Annuleren</button>{% endif %}
+{% endmacro %}
+
+{% set taak = icloud_taak %}
+{% set bezig = taak and taak.status == 'bezig' %}
+
+{% if taak %}
+<section class="kaart">
+  <h2>{{ taak.titel }}</h2>
+  {% if taak.status == 'bezig' %}
+    {% if taak.fase %}<p>{{ taak.fase }}</p>{% endif %}
+    <progress id="balk" max="{{ taak.totaal or 1 }}" {% if taak.totaal %}value="{{ taak.klaar }}"{% endif %} style="width:100%"></progress>
+    <p class="zacht" id="balktekst">{% if taak.totaal %}{{ taak.klaar }} van {{ taak.totaal }}{% else %}Bezig…{% endif %}</p>
+    <p class="zacht">Je kunt deze pagina verlaten. Het werk gaat door.</p>
+    <script>
+      (function () {
+        var balk = document.getElementById("balk"), tekst = document.getElementById("balktekst");
+        function peil() {
+          fetch({{ url_for('icloud.voortgang')|tojson }}, { cache: "no-store" })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d.status !== "bezig") { location.reload(); return; }
+              if (d.totaal) { balk.max = d.totaal; balk.value = d.klaar; tekst.textContent = d.klaar + " van " + d.totaal; }
+              setTimeout(peil, 1000);
+            })
+            .catch(function () { setTimeout(peil, 3000); });
+        }
+        setTimeout(peil, 800);
+      })();
+    </script>
+  {% elif taak.status == 'klaar' %}
+    <p>{{ taak.bericht }}</p>
+    <form method="post" action="{{ url_for('icloud.taak_actie', actie='sluiten') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="secundair">Sluiten</button>
+    </form>
+  {% else %}
+    <p class="melding fout">{{ taak.bericht }}</p>
+    {% for naam in taak.acties %}
+    <form method="post" action="{{ url_for('icloud.taak_actie', actie=naam) }}" style="margin-top:8px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="{% if naam == 'ontkoppel_zonder_wissen' or naam == 'oude_laten_staan' %}gevaar{% elif naam == 'opnieuw' %}{% else %}secundair{% endif %}">{{ {'opnieuw': 'Opnieuw proberen', 'sluiten': 'Sluiten', 'ontkoppel_zonder_wissen': 'Toch ontkoppelen zonder afspraken te wissen', 'oude_laten_staan': 'Oude afspraken laten staan'}[naam] }}</button>
+    </form>
+    {% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if not bezig %}
+{% if icloud_staat == 'uit' %}
+<section class="kaart">
+  <h2>Inloggen bij iCloud</h2>
+  <p>Log in met je Apple-id en een app-wachtwoord. Daarna kies je in welke agenda je diensten komen.</p>
+  <form method="post" action="{{ url_for('icloud.inloggen') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="veld">Apple-id (e-mail)
+      <input name="email" type="email" autocomplete="username" required>
+    </label>
+    <label class="veld">App-wachtwoord
+      <input name="wachtwoord" type="password" autocomplete="current-password" required>
+    </label>
+    <p class="zacht">Geen gewoon Apple-wachtwoord. Een app-wachtwoord maak je op <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>, onder Inloggen en beveiliging. Het staat in de gegevensmap van de add-on. Die map zit in een back-up van Home Assistant, tot je ontkoppelt.</p>
+    <button type="submit">Inloggen</button>
+  </form>
+</section>
+
+{% elif flow %}
+<section class="kaart">
+  <h2>{% if flow.modus == 'wisselen' %}Van agenda wisselen{% else %}iCloud instellen{% endif %} · stap {{ flow.stap }} van {{ flow_stappen }}</h2>
+  <form method="post" action="{{ url_for('icloud.stap') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if flow.stap == 1 %}
+      <p>Kies de agenda waarin je diensten komen. Afspraken van anderen in die agenda blijven staan.</p>
+      {% for a in flow_agendas %}
+      <label class="vink"><input type="radio" name="agenda" value="{{ loop.index0 }}" {% if a.url == flow.agenda_url %}checked{% endif %}><span>{{ a.label }}</span></label>
+      {% endfor %}
+      <label class="vink"><input type="radio" name="agenda" value="nieuw" {% if not flow.agenda_url and not flow_agendas %}checked{% endif %}><span>Nieuwe agenda maken</span></label>
+      <label class="veld">Naam van de nieuwe agenda
+        <input name="nieuwe_naam" maxlength="50" value="Werk">
+      </label>
+      <button type="submit" name="actie" value="volgende">Volgende</button>
+      <button type="submit" name="actie" value="vernieuwen" class="secundair">Agenda's vernieuwen</button>
+      {% if flow.modus == 'wisselen' %}<button type="submit" name="actie" value="annuleren" class="secundair">Annuleren</button>{% endif %}
+    {% elif flow.modus == 'wisselen' %}
+      <p>Je rooster gaat naar <b>{{ flow.agenda_naam }}</b>. Alle afspraken die deze app in <b>{{ icloud_info.agenda_naam }}</b> heeft gezet, worden daaruit gewist. Afspraken van anderen blijven staan.</p>
+      <p class="zacht">Eerst wordt de nieuwe agenda gevuld, pas daarna wordt de oude opgeruimd.</p>
+      {{ knoppen('Agenda wisselen') }}
+      <button type="submit" name="actie" value="annuleren" class="secundair">Annuleren</button>
+    {% elif flow.stap == 2 %}
+      <label class="veld">Herinnering, uren voor de dienst
+        <input name="alarm_uren" type="number" min="0" max="48" value="{{ flow.alarm }}">
+      </label>
+      <p class="zacht">0 zet de herinnering uit. Standaard 2 uur.</p>
+      {{ knoppen('Volgende') }}
+    {% elif flow.stap == 3 %}
+      {{ titelveld('', true) }}
+      {{ knoppen('Volgende') }}
+    {% elif flow.stap == 4 %}
+      <label class="vink"><input type="checkbox" name="verlof" {% if flow.verlof %}checked{% endif %}><span>Verlof ook in de agenda zetten</span></label>
+      <p class="zacht">Standaard staat alleen je rooster in de agenda. Verlof blijft wel in de kalender van de app.</p>
+      {{ knoppen('Volgende') }}
+    {% else %}
+      <p>Controleer je keuzes. Daarna worden je diensten in de agenda gezet.</p>
+      <ul>
+        <li>Agenda: <b>{{ flow.agenda_naam }}</b></li>
+        <li>Herinnering: <b>{% if flow.alarm %}{{ flow.alarm }} uur voor de dienst{% else %}uit{% endif %}</b></li>
+        <li>Titel: <b>{{ flow.titel or titel_standaard }}</b></li>
+        <li>Verlof in de agenda: <b>{% if flow.verlof %}ja{% else %}nee{% endif %}</b></li>
+      </ul>
+      <p class="zacht">De uurcodes staan onder Geavanceerd.</p>
+      {{ knoppen('Opslaan en synchroniseren') }}
+    {% endif %}
+  </form>
+  {% if flow.modus == 'instellen' %}
+  <p style="margin-top:12px"><a href="{{ url_for('icloud.ontkoppelen_vraag') }}">Uitloggen bij iCloud</a></p>
+  {% endif %}
+</section>
+
+{% else %}
+<section class="kaart">
+  <h2>iCloud-agenda</h2>
+  <p>Gekoppeld aan <b>{{ icloud_info.email }}</b>. Je rooster staat in de agenda <b>{{ icloud_info.agenda_naam }}</b>.</p>
+  <p class="zacht">Laatste keer: {{ icloud_info.laatste or 'nog niet' }}{% if icloud_info.verslag %}. {{ icloud_info.verslag }}{% endif %}.</p>
+  {% if icloud_info.fout %}<p class="melding fout">{{ icloud_info.fout }}</p>{% endif %}
+  <form method="post" action="{{ url_for('icloud.wisselen') }}" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secundair">Andere agenda kiezen</button>
+  </form>
+  <p style="margin-top:12px"><a class="gevaar-link" href="{{ url_for('icloud.ontkoppelen_vraag') }}">iCloud ontkoppelen</a></p>
+</section>
+
+<section class="kaart">
+  <h2>Herinnering</h2>
+  <form method="post" action="{{ url_for('icloud.herinnering') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="veld">Uren voor de dienst
+      <input name="alarm_uren" type="number" min="0" max="48" value="{{ alarm_uren }}">
+    </label>
+    <p class="zacht">0 zet de herinnering uit. Standaard 2 uur.</p>
+    <button type="submit">Opslaan en agenda bijwerken</button>
+  </form>
+</section>
+
+<section class="kaart">
+  <h2>Titel van afspraken</h2>
+  <form method="post" action="{{ url_for('icloud.titel') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ titelveld('') }}
+    <p class="zacht">Na het opslaan worden de afspraken die al in je agenda staan bijgewerkt. Er komen er geen nieuwe bij.</p>
+    <button type="submit">Opslaan en agenda bijwerken</button>
+    <button type="submit" name="herstel" value="1" class="secundair">Standaard herstellen</button>
+  </form>
+</section>
+
+<section class="kaart">
+  <h2>Verlof</h2>
+  <form method="post" action="{{ url_for('icloud.verlof') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="vink"><input type="checkbox" name="verlof" {% if verlof_agenda %}checked{% endif %}><span>Verlof ook in de iCloud-agenda zetten</span></label>
+    <p class="zacht">Standaard staat alleen je rooster in de agenda. Verlof blijft wel in de kalender van de app. Zet je dit uit, dan verdwijnt het verlof bij de volgende synchronisatie uit je agenda.</p>
+    <button type="submit">Opslaan en agenda bijwerken</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
