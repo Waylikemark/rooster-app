@@ -25,18 +25,12 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import agenda_titel
+import icloud_beheer
 import opslag
 import rooster_pagina
 from agenda import titel_dienst
 from datums import maandnaam, parse_maand, WEEKDAGEN
-from icloud import (
-    IcloudClient,
-    IcloudFout,
-    spiegel_naar_icloud,
-    tekst_van_verslag,
-    verwijder_vorige_voorbeeld,
-    voorbeeld_vorige_agenda,
-)
+from icloud import spiegel_naar_icloud, tekst_van_verslag
 from manus import ManusClient, ManusFout
 from overzicht import bouw_maand, perioden_uit_rijen
 from salaris import standaard_periode_dicts
@@ -44,7 +38,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.10.1"
+VERSIE = "1.11.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -512,9 +506,15 @@ def verlof():
     return render_template("verlof.html", nu=nu_stand, op=op_stand)
 
 
+icloud_beheer.instellen(_SYNC, nu)
+app.register_blueprint(icloud_beheer.bp)
+
+
 @app.route("/instellingen", methods=["GET"])
 def instellingen():
-    return render_template("instellingen.html", **_instellingen_context())
+    context = _instellingen_context()
+    context.update(icloud_beheer.context({}))
+    return render_template("instellingen.html", **context)
 
 
 def _instellingen_context():
@@ -542,15 +542,12 @@ def _instellingen_context():
         "functie": opslag.meta_get("functie") or "",
         "perioden": perioden,
         "sync_uren": opslag.sync_uren(),
-        "alarm_uren": opslag.alarm_uren(),
         "geboortedatum": opslag.meta_get("geboortedatum") or "",
         "loonschaal": opslag.meta_get("loonschaal") or "",
         "loonschaal_voorstel": _loonschaal_voorstel(),
         "bronnen": _bronnen(),
-        "icloud": _icloud_context(),
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
-        "verlof_agenda": opslag.verlof_naar_agenda(),
         "titel_sjabloon": opslag.icloud_titel() or "",
         "titel_standaard": "{eindtijd} - {filiaal}",
         "titel_velden": agenda_titel.VELDEN,
@@ -573,24 +570,6 @@ def _titel_voorbeeld() -> tuple[str, bool, dict]:
     if not sjabloon:
         return titel_dienst(int(dienst["eind_minuten"]), dienst.get("winkel") or ""), echt, waarden
     return agenda_titel.maak_titel(sjabloon, dienst, codes), echt, waarden
-
-
-def _icloud_context() -> dict:
-    inst = opslag.lees_icloud()
-    status = opslag.lees_icloud_status()
-    return {
-        "email": inst["email"],
-        "heeft_wachtwoord": bool(inst["wachtwoord"]),
-        "aan": inst["aan"],
-        "agenda_naam": inst["agenda_naam"],
-        "agendas": opslag.lees_icloud_agendas(),
-        "laatste": _geleden(status["laatste"] or None),
-        "verslag": status["verslag"],
-        "fout": status["fout"],
-        "vorige_naam": (opslag.lees_vorige_agenda() or {}).get("naam", ""),
-        "vorige_url": (opslag.lees_vorige_agenda() or {}).get("url", ""),
-        "vorige_voorbeeld": opslag.lees_vorige_voorbeeld(),
-    }
 
 
 def _geboortedatum():
@@ -653,49 +632,6 @@ def rooster_opslaan():
     return redirect(url_for("instellingen"))
 
 
-@app.route("/instellingen/agenda", methods=["POST"])
-def agenda_opslaan():
-    opslag.meta_set("verlof_naar_agenda", "1" if request.form.get("verlof") else "0")
-    flash("Opgeslagen. De agenda wordt bij de volgende synchronisatie bijgewerkt.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/titel", methods=["POST"])
-def icloud_titel_opslaan():
-    if request.form.get("herstel"):
-        opslag.zet_icloud_titel(None)
-        melding = "De titel staat weer op de standaard."
-    else:
-        tekst = (request.form.get("titel") or "").strip()
-        fout = agenda_titel.controleer(tekst)
-        if fout:
-            flash(fout, "fout")
-            return redirect(url_for("instellingen"))
-        opslag.zet_icloud_titel(tekst)
-        melding = "Titel opgeslagen."
-    inst = opslag.lees_icloud()
-    if not inst["aan"] or not inst["agenda_url"] or not inst["wachtwoord"]:
-        flash(melding + " Hij wordt gebruikt zodra de agenda aanstaat.", "gelukt")
-        return redirect(url_for("instellingen"))
-    # De bestaande afspraken worden bijgewerkt, er komen geen nieuwe bij.
-    if not _SYNC.acquire(blocking=False):
-        flash(melding + " Er loopt al een synchronisatie; de agenda wordt bij de volgende bijgewerkt.", "gelukt")
-        return redirect(url_for("instellingen"))
-    try:
-        verslag = spiegel_naar_icloud(opslag, nu().date())
-    except Exception:
-        log.exception("Agenda bijwerken na een nieuwe titel liep vast")
-        flash(melding + " De agenda bij Apple is niet bijgewerkt.", "fout")
-        return redirect(url_for("instellingen"))
-    finally:
-        _SYNC.release()
-    if not verslag.get("gedaan"):
-        flash(melding + " " + (verslag.get("fout") or "De agenda bij Apple is niet bijgewerkt."), "fout")
-    else:
-        flash(melding + " " + tekst_van_verslag(verslag) + ".", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
 @app.route("/instellingen/uurcodes", methods=["POST"])
 def uurcodes_opslaan():
     alle = [int(x) for x in request.form.getlist("alle") if x.isdigit()]
@@ -709,171 +645,6 @@ def uurcodes_opslaan():
 def uurcodes_herstellen():
     opslag.wis_uurcode_keuzes()
     flash("Uurcodes staan weer op de standaard van MyManus.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/alarm", methods=["POST"])
-def alarm_opslaan():
-    ruw = (request.form.get("alarm_uren") or "").strip()
-    try:
-        uren = int(ruw)
-    except ValueError:
-        flash("Vul een heel aantal uren in.", "fout")
-        return redirect(url_for("instellingen"))
-    if uren < 0 or uren > 48:
-        flash("De herinnering kan van 0 tot 48 uur voor de dienst staan.", "fout")
-        return redirect(url_for("instellingen"))
-    opslag.zet_alarm_uren(uren)
-    if uren == 0:
-        flash("Herinnering uit. De gedeelde agenda krijgt geen alarm.", "gelukt")
-    elif uren == 1:
-        flash("Herinnering opgeslagen: 1 uur voor de dienst.", "gelukt")
-    else:
-        flash(f"Herinnering opgeslagen: {uren} uur voor de dienst.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud", methods=["POST"])
-def icloud_opslaan():
-    email = (request.form.get("email") or "").strip()
-    wachtwoord = request.form.get("wachtwoord")
-    if not email:
-        flash("Vul het e-mailadres van je Apple-id in.", "fout")
-        return redirect(url_for("instellingen"))
-    aan = request.form.get("aan") == "ja"
-    if wachtwoord == "":
-        wachtwoord = None
-        if aan and not opslag.lees_icloud()["wachtwoord"]:
-            flash("Vul het app-wachtwoord in. Het gewone wachtwoord van Apple werkt niet.", "fout")
-            return redirect(url_for("instellingen"))
-    opslag.schrijf_icloud({
-        "email": email,
-        "wachtwoord": wachtwoord,
-        "aan": aan,
-    })
-    flash("iCloud-instellingen opgeslagen.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/ontkoppelen", methods=["POST"])
-def icloud_ontkoppelen():
-    opslag.ontkoppel_icloud()
-    flash("iCloud ontkoppeld. Het app-wachtwoord is verwijderd.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/agendas", methods=["POST"])
-def icloud_agendas():
-    inst = opslag.lees_icloud()
-    if not inst["email"] or not inst["wachtwoord"]:
-        flash("Sla eerst het e-mailadres en het app-wachtwoord op.", "fout")
-        return redirect(url_for("instellingen"))
-    try:
-        agendas = IcloudClient(inst["email"], inst["wachtwoord"]).agenda_lijst()
-    except IcloudFout as fout:
-        log.info("iCloud-agenda's ophalen mislukt (%s)", fout.status or "netwerk")
-        flash(str(fout), "fout")
-        return redirect(url_for("instellingen"))
-    if not agendas:
-        flash("Apple gaf geen agenda's terug.", "fout")
-        return redirect(url_for("instellingen"))
-    opslag.zet_icloud_agendas(agendas)
-    flash(f"{len(agendas)} agenda's gevonden. Kies er één.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/kiezen", methods=["POST"])
-def icloud_kiezen():
-    agendas = opslag.lees_icloud_agendas()
-    try:
-        index = int(request.form.get("agenda") or "-1")
-    except ValueError:
-        index = -1
-    if index < 0 or index >= len(agendas):
-        flash("Kies een agenda uit de lijst.", "fout")
-        return redirect(url_for("instellingen"))
-    gekozen = agendas[index]
-    inst = opslag.lees_icloud()
-    if inst["agenda_url"] and inst["agenda_url"] != gekozen["url"]:
-        opslag.zet_vorige_agenda(inst["agenda_url"], inst["agenda_naam"])
-        opslag.schrijf_icloud({"agenda_url": gekozen["url"], "agenda_naam": gekozen["naam"]})
-        flash(
-            f"Agenda gekozen: {gekozen['naam']}. "
-            "Je kunt de afspraken van deze app in de vorige agenda nog weghalen.",
-            "gelukt",
-        )
-        return redirect(url_for("instellingen"))
-    if inst["agenda_url"] == gekozen["url"]:
-        opslag.zet_vorige_agenda("", "")
-    opslag.schrijf_icloud({"agenda_url": gekozen["url"], "agenda_naam": gekozen["naam"]})
-    flash(f"Agenda gekozen: {gekozen['naam']}.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/opnieuw", methods=["POST"])
-def icloud_opnieuw():
-    """Zet de eigen afspraken opnieuw, ook als ze er gelijk uitzien."""
-    inst = opslag.lees_icloud()
-    if not inst["aan"] or not inst["agenda_url"] or not inst["wachtwoord"]:
-        flash("Zet de agenda eerst aan en kies welke.", "fout")
-        return redirect(url_for("instellingen"))
-    if not _SYNC.acquire(blocking=False):
-        flash("Er loopt al een synchronisatie.", "fout")
-        return redirect(url_for("instellingen"))
-    try:
-        verslag = spiegel_naar_icloud(opslag, nu().date(), opnieuw=True)
-    except Exception:
-        log.exception("Agenda opnieuw vullen liep vast")
-        flash("De agenda bij Apple is niet bijgewerkt.", "fout")
-        return redirect(url_for("instellingen"))
-    finally:
-        _SYNC.release()
-    if not verslag.get("gedaan"):
-        flash(verslag.get("fout") or "De agenda bij Apple is niet bijgewerkt.", "fout")
-        return redirect(url_for("instellingen"))
-    flash(tekst_van_verslag(verslag) + ".", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/vorige/voorbeeld", methods=["POST"])
-def icloud_vorige_voorbeeld():
-    try:
-        verslag = voorbeeld_vorige_agenda(opslag, nu().date())
-    except IcloudFout as fout:
-        log.info("Voorbeeld vorige agenda mislukt (%s)", fout.status or "netwerk")
-        flash(str(fout), "fout")
-        return redirect(url_for("instellingen"))
-    aantal = len(verslag["afspraken"])
-    totaal = int(verslag.get("totaal") or aantal)
-    if aantal == 0:
-        flash("Geen afspraken van deze app in de vorige agenda.", "gelukt")
-    elif totaal > aantal:
-        flash(
-            f"{totaal} afspraken van deze app gevonden. Deze keer staan er {aantal} in het voorbeeld. "
-            "Er is nog niets verwijderd.",
-            "gelukt",
-        )
-    elif aantal == 1:
-        flash("1 afspraak van deze app gevonden. Er is nog niets verwijderd.", "gelukt")
-    else:
-        flash(f"{aantal} afspraken van deze app gevonden. Er is nog niets verwijderd.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-@app.route("/instellingen/icloud/vorige/opruimen", methods=["POST"])
-def icloud_vorige_opruimen():
-    token = request.form.get("token") or ""
-    try:
-        verslag = verwijder_vorige_voorbeeld(opslag, token)
-    except IcloudFout as fout:
-        log.info("Vorige agenda opruimen mislukt (%s)", fout.status or "netwerk")
-        flash(str(fout), "fout")
-        return redirect(url_for("instellingen"))
-    weg = verslag["verwijderd"]
-    if weg == 1:
-        flash("1 afspraak uit de vorige agenda verwijderd.", "gelukt")
-    else:
-        flash(f"{weg} afspraken uit de vorige agenda verwijderd.", "gelukt")
     return redirect(url_for("instellingen"))
 
 
