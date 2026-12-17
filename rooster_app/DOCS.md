@@ -303,18 +303,25 @@ weg in de agenda-app.
 2. Open **Inloggen en beveiliging** en kies **App-specifieke wachtwoorden**.
    Maak een wachtwoord, bijvoorbeeld met de naam Rooster. Apple laat het
    één keer zien. Het gewone wachtwoord van je Apple-id werkt hier niet.
-3. In de add-on, bij Instellingen: vul het e-mailadres van je Apple-id en dat
-   app-wachtwoord in. Zet **Diensten naar deze agenda schrijven** aan en sla op.
-4. Tik op **Agenda's ophalen** en kies de gedeelde agenda op naam.
-5. Tik op **Nu vernieuwen**. De diensten van ongeveer twee maanden terug tot
+3. In de add-on, bij Instellingen → iCloud: vul het e-mailadres van je Apple-id
+   en dat app-wachtwoord in en tik op **Inloggen**. Zolang je niet bent
+   ingelogd, zie je alleen dit scherm. De add-on controleert meteen of het
+   wachtwoord klopt en haalt al je agenda's op.
+4. Loop de stappen door. Kies een agenda, of maak een nieuwe (voorgesteld
+   wordt `Werk`). Stel daarna de herinnering in, de titel van een afspraak
+   en of verlof ook in de agenda komt. Op de laatste stap controleer je alles
+   en tik je op **Opslaan en synchroniseren**. Er is een voortgangsbalk; je
+   kunt de pagina verlaten, het werk gaat door.
+5. Daarna staan de diensten van ongeveer twee maanden terug tot
    vijf weken vooruit komen in die agenda. Haal je die afspraken daarna
    zelf weg, dan zet de volgende keer ophalen ze terug. De app kijkt daarvoor
    naar wat er nú in de agenda staat, niet naar een eerdere lijst. De balk
    zegt hoeveel afspraken er in het rooster horen, hoeveel er van deze app
    in de agenda stonden, en hoeveel er nieuw, bijgewerkt of weg zijn.
    Blijft de agenda leeg, tik dan bij Instellingen
-   op **Agenda opnieuw vullen**. Een dienst heet bijvoorbeeld
-   `17:00 - Bouwmarkt Voorbeeld`: de eindtijd en de winkelnaam. In de notitie
+   → Geavanceerd op **Agenda opnieuw vullen**. Standaard heet een dienst
+   bijvoorbeeld `17:00 - Bouwmarkt Voorbeeld`: de eindtijd en de winkelnaam;
+   de titel stel je zelf in. In de notitie
    staan de winkel met winkelcode, de afdeling als `07 - Verkoop`, de
    gewerkte tijd (`6u15m`) en de pauze (`0u45m`). Onderaan staat
    `[AUTO-ADDED]`. Een hele vrije dag heet `Vrij` en heeft geen tijd en geen
@@ -328,26 +335,36 @@ weg in de agenda-app.
    die dan uit. Anders komen ze er dubbel in. Oude afspraken van dat script
    laat deze add-on staan.
 
-Bij de iCloud-agenda stel je in hoeveel uur van tevoren de herinnering gaat.
-Standaard twee uur. 0 zet hem uit.
+Bij de herinnering stel je in hoeveel uur van tevoren die gaat. Standaard twee
+uur. 0 zet hem uit.
 
 Het app-wachtwoord staat in `/data/icloud.json` in de gegevensmap van de
 add-on, niet in deze repository, en het bestand is alleen voor de add-on
 leesbaar. Het komt niet in het log. Een back-up van Home Assistant neemt
-`/data` mee, dus ook dit wachtwoord, tot je op **iCloud ontkoppelen** tikt.
-Dat haalt het Apple-id en het app-wachtwoord weg. Het kenmerk waarmee de
-app zijn eigen afspraken herkent, blijft staan, zodat een volgende keer
-geen tweede reeks ontstaat.
+`/data` mee, dus ook dit wachtwoord, tot je iCloud ontkoppelt.
 
 Een dienst die uit het rooster verdwijnt, verdwijnt ook uit de agenda, maar
 alleen binnen die periode en alleen als de afspraak van deze add-on is.
 Buiten die periode laat de app bestaande afspraken staan. Schuift alleen
 de tijd, dan wordt dezelfde afspraak bijgewerkt.
 
-Kies je een andere agenda, dan biedt de app aan om de afspraken van deze
-app in de vorige agenda weg te halen. Eerst een lijst, daarna bevestigen.
-Afspraken van anderen blijven staan. Per keer hooguit 200; het scherm noemt
-het totaal als het er meer zijn.
+**Instellingen achteraf wijzigen.** Herinnering, titel en verlof sla je los
+van elkaar op. De afspraken die al in je agenda staan worden daarna
+bijgewerkt; er komen geen nieuwe bij.
+
+**Van agenda wisselen.** Kies bij Instellingen → iCloud een andere agenda. De
+add-on vult eerst de nieuwe agenda en haalt daarna pas de afspraken van deze
+app uit de oude. Lukt het opruimen niet, dan gebruik je al de nieuwe agenda en
+kun je het opnieuw proberen of de oude afspraken laten staan.
+
+**iCloud ontkoppelen.** Dit vraagt eerst om bevestiging, want alle afspraken die
+deze app in de agenda heeft gezet, worden verwijderd, ook die van eerdere
+maanden. Afspraken van anderen blijven staan. Daarna worden het Apple-id en het
+app-wachtwoord verwijderd. Lukt het wissen niet, dan wordt er niets
+ontkoppeld; je kunt het opnieuw proberen, of toch ontkoppelen zonder de
+afspraken te wissen. Het kenmerk waarmee de app zijn eigen afspraken herkent,
+blijft dan staan, zodat een volgende koppeling aan dezelfde agenda ze
+overneemt en er geen tweede reeks ontstaat.
 
 ## Eerste gebruik
 
