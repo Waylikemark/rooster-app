@@ -4,12 +4,10 @@
 <section class="kaart">
   <h1>iCloud ontkoppelen?</h1>
   {% if inst.agenda_url %}
-  <p>Weet je het zeker? Alle afspraken die deze app in de agenda <b>{{ inst.agenda_naam }}</b> heeft gezet, worden <b>verwijderd</b>, ook van eerdere maanden. Afspraken van anderen blijven staan.</p>
+  <p>Weet je het zeker? Alle afspraken die deze app in de agenda <b>{{ inst.agenda_naam }}</b> heeft gezet, worden <b>verwijderd</b>, ook van eerdere maanden.</p>
   {% else %}
-  <p>Weet je het zeker? Er staan nog geen afspraken van deze app in een agenda.</p>
+  <p>Weet je het zeker?</p>
   {% endif %}
-  <p>Daarna wordt je app-wachtwoord uit de add-on verwijderd.</p>
-  <p class="zacht">Lukt het wissen niet, dan wordt er niets ontkoppeld en kun je zelf kiezen wat je doet.</p>
   <form method="post" action="{{ url_for('icloud.ontkoppelen') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="gevaar">{% if inst.agenda_url %}Ja, ontkoppelen en afspraken verwijderen{% else %}Ja, ontkoppelen{% endif %}</button>
