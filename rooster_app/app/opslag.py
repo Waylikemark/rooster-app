@@ -1088,7 +1088,24 @@ def ontkoppel_icloud() -> None:
     meta_set("icloud_vorige_voorbeeld", None)
     meta_set("icloud_agendas", None)
     meta_set("icloud_vorige", None)
+    meta_set("icloud_concept", None)
     schrijf_bestand_0600(ICLOUD_PATH, json.dumps(inhoud))
+
+
+def lees_icloud_concept() -> dict | None:
+    """Wat je tijdens het instellen of wisselen van agenda al hebt gekozen. Nog niet in gebruik."""
+    ruw = meta_get("icloud_concept")
+    if not ruw:
+        return None
+    try:
+        data = json.loads(ruw)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def zet_icloud_concept(concept: dict | None) -> None:
+    meta_set("icloud_concept", json.dumps(concept) if concept else None)
 
 
 def zet_vorige_agenda(url: str, naam: str) -> None:
