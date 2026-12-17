@@ -187,7 +187,7 @@ def _werk_wisselen(oud_url: str, oud_naam: str, nieuw_url: str, nieuw_naam: str)
                 + (verslag.get("fout") or ""),
                 ["opnieuw", "sluiten"],
             )
-        _zet(fase=f"Oude afspraken uit {oud_naam} halen", klaar=0, totaal=0)
+        _zet(fase=f"Oude afspraken uit {oud_naam} verwijderen", klaar=0, totaal=0)
         opslag.zet_vorige_agenda(oud_url, oud_naam)
         resultaat = verwijder_eigen_afspraken(opslag, oud_url, kenmerk, voortgang=_voortgang)
         if resultaat["fouten"]:
@@ -199,7 +199,7 @@ def _werk_wisselen(oud_url: str, oud_naam: str, nieuw_url: str, nieuw_naam: str)
         opslag.zet_vorige_agenda("", "")
         return (
             f"Je rooster staat nu in {nieuw_naam}. "
-            f"{resultaat['verwijderd']} afspraken zijn uit {oud_naam} gehaald."
+            f"{resultaat['verwijderd']} afspraken zijn uit {oud_naam} verwijderd."
         )
     return werk
 
@@ -208,7 +208,7 @@ def _werk_ontkoppelen(url: str, naam: str, kenmerk: str):
     def werk() -> str:
         verwijderd = 0
         if url:
-            _zet(fase=f"Afspraken uit {naam or 'de agenda'} halen")
+            _zet(fase=f"Afspraken uit {naam or 'de agenda'} verwijderen")
             try:
                 resultaat = verwijder_eigen_afspraken(opslag, url, kenmerk, voortgang=_voortgang)
             except IcloudFout as fout:
