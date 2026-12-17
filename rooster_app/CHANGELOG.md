@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+
+- iCloud: zonder inloggen zie je alleen het inlogscherm. Na het inloggen loop je stap voor stap door de agenda (of een nieuwe agenda maken), herinnering, titel en verlof.
+- Wisselen van agenda vult eerst de nieuwe en ruimt daarna de oude op. Ontkoppelen vraagt om bevestiging en wist de afspraken van deze app.
+- Vullen en opruimen draaien op de achtergrond met een voortgangsbalk.
+- De oude iCloud-instellingen onder Legacy zijn vervangen. Het vinkje om diensten naar de agenda te schrijven is weg, de knop Agenda opnieuw vullen staat onder Geavanceerd.
+
 ## 1.10.1
 
 - Titel van afspraken: het voorbeeld staat onder het invoerveld en verandert terwijl je typt. De uitleg van de velden staat in de documentatie.
