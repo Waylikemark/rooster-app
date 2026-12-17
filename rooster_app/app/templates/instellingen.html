@@ -5,6 +5,7 @@
 details.iset { margin: 0 0 12px; }
 details.iset > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 10px 4px; }
 details.iset > .binnen { padding-top: 4px; }
+.gevaar-link { color: var(--fout); }
 .voorbeeld { margin: 8px 0 4px; }
 #voorbeeld.fout { color: var(--fout); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -32,74 +33,7 @@ details.iset > .binnen { padding-top: 4px; }
 <details class="iset" open>
   <summary>iCloud</summary>
   <div class="binnen">
-    <section class="kaart">
-      <h2>Synchronisatie instellingen</h2>
-      <form method="post" action="{{ url_for('agenda_opslaan') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label class="vink"><input type="checkbox" name="verlof" {% if verlof_agenda %}checked{% endif %}><span>Verlof ook in de iCloud-agenda zetten</span></label>
-        <p class="zacht">Standaard staat wordt alleen je rooster naar de iCloud agenda gesynchroniseerd en verlof niet. Zet je dit aan, dan wordt je verlof ook in je iCloud agenda gezet.</p>
-        <button type="submit">Opslaan</button>
-      </form>
-    </section>
-    <section class="kaart">
-      <h2>Titel van afspraken</h2>
-      <form method="post" action="{{ url_for('icloud_titel_opslaan') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label class="veld">Titel van een dienst in je agenda
-          <input id="titel" name="titel" maxlength="100" autocomplete="off" autocapitalize="off" value="{{ titel_sjabloon or titel_standaard }}">
-        </label>
-        <p class="voorbeeld">{% if titel_voorbeeld[1] %}Je volgende dienst{% else %}Voorbeeld{% endif %}: <strong id="voorbeeld">{{ titel_voorbeeld[0] }}</strong></p>
-        <p class="zacht">Tik op een veld om het toe te voegen, of typ er zelf tekst bij, bijvoorbeeld <b>Werken &#123;filiaal&#125;</b>.</p>
-        <div class="chips">
-          {% for naam, uitleg in titel_velden %}<button type="button" class="secundair" data-voeg="&#123;{{ naam }}&#125;" title="{{ uitleg }}">{{ naam }}</button>{% endfor %}
-        </div>
-        <p class="zacht">Na het opslaan worden de afspraken die al in je agenda staan bijgewerkt.</p>
-        <button type="submit">Opslaan en agenda bijwerken</button>
-        <button type="submit" name="herstel" value="1" class="secundair">Standaard herstellen</button>
-      </form>
-      <script>
-        (function () {
-          var veld = document.getElementById("titel");
-          var uit = document.getElementById("voorbeeld");
-          var waarden = {{ titel_voorbeeld[2]|tojson }};
-          var namen = Object.keys(waarden);
-          var veldRegel = /\{([^{}]*)\}/g;
-          // Dezelfde regels als de add-on zelf: leeg veld, scheidingstekens, "Dienst" als er niets overblijft.
-          function titel(tekst) {
-            tekst = tekst.trim();
-            if (!tekst) return { fout: "Vul een titel in." };
-            var onbekend = null;
-            tekst.replace(veldRegel, function (_, naam) {
-              if (onbekend === null && namen.indexOf(naam.trim().toLowerCase()) < 0) onbekend = naam;
-              return "";
-            });
-            if (onbekend !== null) return { fout: "Onbekend veld {" + onbekend + "}" };
-            if (/[{}]/.test(tekst.replace(veldRegel, ""))) return { fout: "Gebruik accolades alleen om een veld om heen." };
-            var uitkomst = tekst.replace(veldRegel, function (_, naam) { return waarden[naam.trim().toLowerCase()] || ""; });
-            uitkomst = uitkomst.replace(/\s+/g, " ").replace(/(?:\s*[-\u2013\u2014\u00b7|]\s*){2,}/g, " - ");
-            uitkomst = uitkomst.replace(/^[-\u2013\u2014\u00b7|:,\/ ]+|[-\u2013\u2014\u00b7|:,\/ ]+$/g, "");
-            return { tekst: uitkomst || "Dienst" };
-          }
-          function bijwerken() {
-            var r = titel(veld.value);
-            uit.textContent = r.fout || r.tekst;
-            uit.className = r.fout ? "fout" : "";
-          }
-          document.querySelectorAll("[data-voeg]").forEach(function (knop) {
-            knop.addEventListener("click", function () {
-              var van = veld.selectionStart == null ? veld.value.length : veld.selectionStart;
-              var tot = veld.selectionEnd == null ? van : veld.selectionEnd;
-              veld.value = veld.value.slice(0, van) + knop.dataset.voeg + veld.value.slice(tot);
-              veld.focus();
-              veld.setSelectionRange(van + knop.dataset.voeg.length, van + knop.dataset.voeg.length);
-              bijwerken();
-            });
-          });
-          veld.addEventListener("input", bijwerken);
-          bijwerken();
-        })();
-      </script>
-    </section>
+    {% include "_icloud.html" %}
   </div>
 </details>
 
@@ -133,6 +67,16 @@ details.iset > .binnen { padding-top: 4px; }
       </form>
       {% endif %}
     </section>
+    {% if icloud_staat == 'actief' %}
+    <section class="kaart">
+      <h2>Agenda opnieuw vullen</h2>
+      <p class="zacht">Zet alle afspraken van deze app opnieuw in je agenda, ook als ze er al goed uitzien. Je hebt dit zelden nodig: ontbrekende afspraken worden bij elke synchronisatie zelf teruggezet.</p>
+      <form method="post" action="{{ url_for('icloud.opnieuw_vullen') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="secundair">Agenda opnieuw vullen</button>
+      </form>
+    </section>
+    {% endif %}
   </div>
 </details>
 
@@ -202,90 +146,6 @@ details.iset > .binnen { padding-top: 4px; }
     {% endif %}
     <button type="submit">Loonschaal opslaan</button>
   </form>
-</section>
-
-<section class="kaart">
-  <h2>Gedeelde iCloud-agenda</h2>
-  <p>De add-on zet je diensten in een agenda die je al hebt, bijvoorbeeld een gezinsagenda. Afspraken van anderen blijven staan. Alleen wat deze add-on zelf heeft gezet, wordt bij een volgende sync bijgewerkt of weggehaald.</p>
-  <form method="post" action="{{ url_for('icloud_opslaan') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="veld">Apple-id (e-mail)
-      <input name="email" type="email" autocomplete="username" value="{{ icloud.email }}">
-    </label>
-    <label class="veld">App-wachtwoord
-      <input name="wachtwoord" type="password" autocomplete="current-password" placeholder="{% if icloud.heeft_wachtwoord %}leeg laten houdt het huidige{% else %}verplicht als je dit aanzet{% endif %}">
-    </label>
-    <p class="zacht">Geen gewoon Apple-wachtwoord. Een app-wachtwoord maak je op <a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>, onder Inloggen en beveiliging. Het staat in de gegevensmap van de add-on. Die map zit in een back-up van Home Assistant, tot je hier ontkoppelt.</p>
-    <label class="vink"><input type="checkbox" name="aan" value="ja" {% if icloud.aan %}checked{% endif %}> Diensten naar deze agenda schrijven</label>
-    {% if icloud.agenda_naam %}
-    <p class="zacht">Gekozen agenda: {{ icloud.agenda_naam }}.</p>
-    {% endif %}
-    <p class="zacht">Laatste keer: {{ icloud.laatste }}{% if icloud.verslag %}. {{ icloud.verslag }}{% endif %}.</p>
-    {% if icloud.fout %}<p class="melding fout">{{ icloud.fout }}</p>{% endif %}
-    <button type="submit">Opslaan</button>
-  </form>
-  <form method="post" action="{{ url_for('alarm_opslaan') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="veld">Herinnering, uren voor de dienst
-      <input name="alarm_uren" type="number" min="0" max="48" value="{{ alarm_uren }}">
-    </label>
-    <p class="zacht">0 zet het uit. Standaard 2 uur.</p>
-    <button type="submit">Herinnering opslaan</button>
-  </form>
-  {% if icloud.heeft_wachtwoord %}
-  <form method="post" action="{{ url_for('icloud_agendas') }}" style="margin-top:8px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="secundair" type="submit">Agenda's ophalen</button>
-  </form>
-  {% endif %}
-  {% if icloud.agendas %}
-  <form method="post" action="{{ url_for('icloud_kiezen') }}" style="margin-top:8px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="veld">Agenda
-      <select name="agenda">
-        {% for agenda in icloud.agendas %}
-        <option value="{{ loop.index0 }}" {% if agenda.naam == icloud.agenda_naam %}selected{% endif %}>{{ agenda.label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit">Deze agenda gebruiken</button>
-  </form>
-  {% endif %}
-  {% if icloud.aan and icloud.agenda_naam and icloud.heeft_wachtwoord %}
-  <form method="post" action="{{ url_for('icloud_opnieuw') }}" style="margin-top:8px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="secundair" type="submit">Agenda opnieuw vullen</button>
-  </form>
-  <p class="zacht">Zet de diensten van deze app opnieuw in de gekozen agenda. Afspraken van anderen blijven staan.</p>
-  {% endif %}
-  {% if icloud.vorige_url %}
-  <p>Je gebruikte hiervoor {% if icloud.vorige_naam %}{{ icloud.vorige_naam }}{% else %}een andere agenda{% endif %}. Alleen afspraken die deze app daar heeft gezet, kun je weghalen.</p>
-  <form method="post" action="{{ url_for('icloud_vorige_voorbeeld') }}" style="margin-top:8px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="secundair" type="submit">Voorbeeld van de vorige agenda</button>
-  </form>
-  {% if icloud.vorige_voorbeeld and icloud.vorige_voorbeeld.afspraken %}
-  {% if icloud.vorige_voorbeeld.totaal > icloud.vorige_voorbeeld.afspraken|length %}
-  <p class="zacht">Er zijn {{ icloud.vorige_voorbeeld.totaal }} afspraken. Hier staan de eerste {{ icloud.vorige_voorbeeld.afspraken|length }}.</p>
-  {% endif %}
-  <ul>
-    {% for afspraak in icloud.vorige_voorbeeld.afspraken %}
-    <li>{{ afspraak.titel }}{% if afspraak.wanneer %} · {{ afspraak.wanneer }}{% endif %}</li>
-    {% endfor %}
-  </ul>
-  <form method="post" action="{{ url_for('icloud_vorige_opruimen') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="token" value="{{ icloud.vorige_voorbeeld.token }}">
-    <button class="gevaar" type="submit">Deze afspraken uit de vorige agenda verwijderen</button>
-  </form>
-  {% endif %}
-  {% endif %}
-  {% if icloud.email or icloud.heeft_wachtwoord %}
-  <form method="post" action="{{ url_for('icloud_ontkoppelen') }}" style="margin-top:8px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="gevaar" type="submit">iCloud ontkoppelen</button>
-  </form>
-  {% endif %}
 </section>
 
 <form method="post" action="{{ url_for('perioden_opslaan') }}">
