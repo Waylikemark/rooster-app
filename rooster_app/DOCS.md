@@ -360,7 +360,9 @@ kun je het opnieuw proberen of de oude afspraken laten staan.
 **iCloud ontkoppelen.** Dit vraagt eerst om bevestiging, want alle afspraken die
 deze app in de agenda heeft gezet, worden verwijderd, ook die van eerdere
 maanden. Afspraken van anderen blijven staan. Daarna worden het Apple-id en het
-app-wachtwoord verwijderd. Lukt het wissen niet, dan wordt er niets
+app-wachtwoord verwijderd, en gaan de herinnering, de titel en de keuze voor
+verlof terug naar de standaard. De uurcodes blijven staan, want die gelden ook
+voor het tabblad Rooster. Lukt het wissen niet, dan wordt er niets
 ontkoppeld; je kunt het opnieuw proberen, of toch ontkoppelen zonder de
 afspraken te wissen. Het kenmerk waarmee de app zijn eigen afspraken herkent,
 blijft dan staan, zodat een volgende koppeling aan dezelfde agenda ze
