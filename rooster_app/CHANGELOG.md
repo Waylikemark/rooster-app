@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.2
+
+- Twee diensten op één dag met hetzelfde id uit MyManus worden allebei bewaard. Eerder bleef alleen de laatste over.
+- Rooster, maandweergave: tik je op een voorbije dag met meer diensten, dan zie je ze allemaal in de lijst.
+- In de notitie van een afspraak in je agenda staat nu ook de uurcode. Bestaande afspraken worden bijgewerkt.
+
 ## 1.11.1
 
 - iCloud: de keuzerondjes tonen nu of ze aan staan.
