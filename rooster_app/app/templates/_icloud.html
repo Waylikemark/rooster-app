@@ -131,10 +131,24 @@
       {% for a in flow_agendas %}
       <label class="vink"><input type="radio" name="agenda" value="{{ loop.index0 }}" {% if a.url == flow.agenda_url %}checked{% endif %}><span>{{ a.label }}</span></label>
       {% endfor %}
-      <label class="vink"><input type="radio" name="agenda" value="nieuw" {% if not flow.agenda_url and not flow_agendas %}checked{% endif %}><span>Nieuwe agenda maken</span></label>
-      <label class="veld">Naam van de nieuwe agenda
-        <input name="nieuwe_naam" maxlength="50" value="Werk">
-      </label>
+      <label class="vink"><input type="radio" name="agenda" value="nieuw" {% if not flow_agendas %}checked{% endif %}><span>Nieuwe agenda maken</span></label>
+      <div id="nieuwe-naam" {% if flow_agendas %}hidden{% endif %}>
+        <label class="veld">Naam van de nieuwe agenda
+          <input name="nieuwe_naam" maxlength="50" placeholder="Bijvoorbeeld Werk" autocomplete="off">
+        </label>
+      </div>
+      <script>
+        (function () {
+          var wrap = document.getElementById("nieuwe-naam");
+          var nieuw = document.querySelector('input[name="agenda"][value="nieuw"]');
+          document.querySelectorAll('input[name="agenda"]').forEach(function (knop) {
+            knop.addEventListener("change", function () {
+              wrap.hidden = !nieuw.checked;
+              if (nieuw.checked) wrap.querySelector("input").focus();
+            });
+          });
+        })();
+      </script>
       <button type="submit" name="actie" value="volgende">Volgende</button>
       <button type="submit" name="actie" value="vernieuwen" class="secundair">Agenda's vernieuwen</button>
       {% if flow.modus == 'wisselen' %}<button type="submit" name="actie" value="annuleren" class="secundair">Annuleren</button>{% endif %}
