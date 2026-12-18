@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.1
+
+- iCloud: de keuzerondjes tonen nu of ze aan staan.
+- iCloud: het veld voor de naam van een nieuwe agenda verschijnt alleen bij Nieuwe agenda maken, en is leeg met een voorbeeld.
+- Ontkoppelen zet de herinnering, de titel, de keuze voor verlof en de laatste synchronisatie terug naar de standaard.
+
 ## 1.11.0
 
 - iCloud: zonder inloggen zie je alleen het inlogscherm. Na het inloggen loop je stap voor stap door de agenda (of een nieuwe agenda maken), herinnering, titel en verlof.
