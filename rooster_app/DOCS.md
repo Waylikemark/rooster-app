@@ -323,7 +323,8 @@ weg in de agenda-app.
    bijvoorbeeld `17:00 - Bouwmarkt Voorbeeld`: de eindtijd en de winkelnaam;
    de titel stel je zelf in. In de notitie
    staan de winkel met winkelcode, de afdeling als `07 - Verkoop`, de
-   gewerkte tijd (`6u15m`) en de pauze (`0u45m`). Onderaan staat
+   gewerkte tijd (`6u15m`), de pauze (`0u45m`) en de uurcode, bijvoorbeeld
+   `Uurcode: 99 Gewerkt`. Onderaan staat
    `[AUTO-ADDED]`. Een hele vrije dag heet `Vrij` en heeft geen tijd en geen
    herinnering. Verlof dat om een kloktijd begint of eindigt, bijvoorbeeld
    vrij vanaf 18:00, is een afspraak met die tijd. In de notitie staan je
