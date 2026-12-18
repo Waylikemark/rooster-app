@@ -921,7 +921,7 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
     """
     uit = {}
     sjabloon = opslag.icloud_titel()
-    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()} if sjabloon else None
+    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
     for dienst in opslag.zichtbare_diensten(opslag.diensten_tussen(van, tot)):
         uid, ics = ics_voor_icloud(
             dienst, None, kenmerk, alarm_uren=opslag.alarm_uren(),
