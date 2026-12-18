@@ -39,8 +39,10 @@ a.dag:hover { text-decoration: none; }
 .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
 .dag.nu { box-shadow: inset 0 0 0 2px var(--accent); }
 /* Tot aan de randen van de kaart, zodat de markering de hele breedte vult. */
-.lijst .dienst { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; scroll-margin-top: calc(120px + env(safe-area-inset-top, 0px)); }
-.lijst .dienst:target { background: var(--accent-zacht); padding-top: 10px; }
+.lijst .dienst { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+.lijst .dagblok { scroll-margin-top: calc(120px + env(safe-area-inset-top, 0px)); }
+.lijst .dagblok:target .dienst { background: var(--accent-zacht); padding-top: 10px; }
+.lijst .dagblok + .dagblok > .dienst:first-of-type { border-top: 1px solid var(--lijn); padding-top: 10px; }
 /* Geweest: verborgen, tot je de dag in de kalender aantikt. */
 .lijst .geweest:not(:target) { display: none; }
 .weergaven { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--kaart); }
@@ -114,9 +116,13 @@ a.dag:hover { text-decoration: none; }
   {% if deze_maand and o.diensten and not o.diensten|selectattr("datum", "ge", nu_datum)|list %}
   <p class="leeg">Geen diensten meer deze maand.</p>
   {% endif %}
-  {% for dienst in o.diensten %}
-  <div class="dienst {% if dienst.vandaag %}vandaag{% elif deze_maand and dienst.datum < nu_datum %}geweest{% endif %}" {% if loop.changed(dienst.datum) %}id="dag-{{ dienst.datum.day }}"{% endif %}>
-    {{ dienst_inhoud(dienst) }}
+  {% for datum, dagdiensten in o.diensten|groupby("datum") %}
+  <div class="dagblok {% if deze_maand and datum < nu_datum %}geweest{% endif %}" id="dag-{{ datum.day }}">
+    {% for dienst in dagdiensten %}
+    <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
+      {{ dienst_inhoud(dienst) }}
+    </div>
+    {% endfor %}
   </div>
   {% else %}
   <p class="leeg">Deze maand staan er nog geen diensten in het rooster.</p>
