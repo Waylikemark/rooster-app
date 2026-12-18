@@ -553,6 +553,7 @@ def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels) -> li
     """Volgorde telt alleen de diensten zonder id, in de volgorde van de API."""
     uit = []
     zonder_id = 0
+    gezien: dict[str, int] = {}
     for entry in entries:
         if not isinstance(entry, dict):
             continue
@@ -560,6 +561,11 @@ def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels) -> li
             continue
         bron = _bron_id(entry)
         if bron:
+            # Geeft MyManus twee regels op één dag hetzelfde id, dan krijgt de tweede
+            # een eigen sleutel. Anders overschrijft hij de eerste.
+            gezien[bron] = gezien.get(bron, 0) + 1
+            if gezien[bron] > 1:
+                bron = f"{bron}-{gezien[bron]}"
             volgorde = 1
         else:
             zonder_id += 1
