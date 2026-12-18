@@ -153,7 +153,7 @@ def _duur(minuten: int) -> str:
     return f"{uren}u{rest:02d}m"
 
 
-def omschrijving_dienst(dienst: dict) -> str:
+def omschrijving_dienst(dienst: dict, uurcodes: dict | None = None) -> str:
     """De notitie, in dezelfde volgorde als de afspraken die er al stonden.
 
     Geen locatieveld en geen URL: die horen niet in die afspraken.
@@ -179,14 +179,17 @@ def omschrijving_dienst(dienst: dict) -> str:
         afdeling_regel = f"Afdeling: {afdeling}"
     else:
         afdeling_regel = "Afdeling:"
-    return "\n".join([
+    regels = [
         locatie,
         afdeling_regel,
         f"Werktijd: {_duur(dienst.get('totaal_minuten') or 0)}",
         f"Pauze: {_duur(dienst.get('pauze_minuten') or 0)}",
-        "",
-        MARKERING,
-    ])
+    ]
+    uurcode_code, uurcode_naam = (uurcodes or {}).get(dienst.get("uurcode_id"), ("", ""))
+    uurcode_tekst = " ".join(deel for deel in ((uurcode_code or "").strip(), (uurcode_naam or "").strip()) if deel)
+    if uurcode_tekst:
+        regels.append(f"Uurcode: {uurcode_tekst}")
+    return "\n".join(regels + ["", MARKERING])
 
 
 def _alarm(uren: int) -> list[str]:
@@ -278,7 +281,7 @@ def ics_voor_icloud(
             titel = maak_titel(titel_sjabloon, dienst, uurcodes)
         else:
             titel = titel_dienst(eind, dienst.get("winkel") or "")
-        tekst = omschrijving_dienst(dienst)
+        tekst = omschrijving_dienst(dienst, uurcodes)
         blok = [
             "BEGIN:VEVENT",
             f"UID:{uid}",
