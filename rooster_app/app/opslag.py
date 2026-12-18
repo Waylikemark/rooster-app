@@ -1075,7 +1075,7 @@ def lees_icloud_status() -> dict:
 
 
 def ontkoppel_icloud() -> None:
-    """Apple-id en app-wachtwoord weg. Het kenmerk blijft, anders ontstaan dubbelen."""
+    """Apple-id, app-wachtwoord en iCloud-instellingen weg. Het kenmerk blijft, anders ontstaan dubbelen."""
     bestaand = lees_icloud()
     inhoud = {
         "email": "",
@@ -1089,6 +1089,10 @@ def ontkoppel_icloud() -> None:
     meta_set("icloud_agendas", None)
     meta_set("icloud_vorige", None)
     meta_set("icloud_concept", None)
+    # De iCloud-instellingen beginnen bij een nieuwe koppeling weer op de standaard.
+    # De uurcodes laten we staan: die gelden ook voor het tabblad Rooster.
+    for sleutel in ("alarm_uren", "icloud_titel", "verlof_naar_agenda", "icloud_laatste", "icloud_verslag", "icloud_fout"):
+        meta_set(sleutel, None)
     schrijf_bestand_0600(ICLOUD_PATH, json.dumps(inhoud))
 
 
