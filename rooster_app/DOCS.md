@@ -28,7 +28,6 @@ Het rooster open je alleen via de zijbalk. De add-on zet geen poort open.
 | `tenant` | leeg | Je bedrijfsnaam: het stuk na `ess.manus.plus/` in het adres waarop je inlogt. Verplicht. |
 | `gebruikersnaam` | leeg | MyManus-gebruikersnaam. Vul hem hier in, en start de add-on opnieuw. |
 | `wachtwoord` | leeg | MyManus-wachtwoord. Het veld is afgeschermd. |
-| `sync_uren` | `4` | Uren tussen twee automatische keer ophalen. Minimum 1, maximum 168. Je kunt dit ook in de app instellen, onder Instellingen → Synchroniseren; de waarde uit de app gaat voor. |
 | `verlof_opbouw_uren` | `144` | Uur verlof dat een vol kalenderjaar oplevert. |
 | `verlof_vanaf` | `2026-10-01` | Datum waarop de verlofopbouw begint, als `JJJJ-MM-DD`. |
 | `log_level` | `info` | Hoeveel detail er in het add-onlog komt. |
@@ -83,7 +82,7 @@ synchronisatie. Het tabblad Maand en Saldo houden hier nog geen rekening mee.
 
 ## Wat er wordt opgehaald
 
-Eens per paar uur (standaard 4, instelbaar), en als je op **Nu synchroniseren** of op het tabblad Maand op **Vernieuwen** tikt:
+Eens per paar uur (standaard 4, instelbaar onder Instellingen → Synchroniseren), en als je op **Nu synchroniseren** of op het tabblad Maand op **Vernieuwen** tikt:
 
 - het rooster van ongeveer twee maanden terug tot vijf weken vooruit. Dit venster stel je in onder **Instellingen → Synchroniseren**: tussen 0 en 12 maanden terug en tussen 1 en 26 weken vooruit. Een groter venster kost meer tijd bij het ophalen. Oudere diensten blijven bewaard, ook als ze buiten het venster vallen. Kijk je naar een maand die helemaal buiten het venster valt, dan zegt de app dat je alleen ziet wat eerder is opgehaald. Het venster geldt ook voor je agenda's.
   Een week die MyManus nog niet gepubliceerd heeft, telt als leeg en geeft
