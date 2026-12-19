@@ -86,7 +86,7 @@
 <section class="kaart">
   <h2>iCloud-agenda</h2>
   <p>Gekoppeld aan <b>{{ icloud_info.email }}</b>. Je rooster staat in de agenda <b>{{ icloud_info.agenda_naam }}</b>.</p>
-  <p class="zacht">Laatste keer: {{ icloud_info.laatste or 'nog niet' }}{% if icloud_info.verslag %}. {{ icloud_info.verslag }}{% endif %}.</p>
+  <p class="zacht">Laatste keer: {{ icloud_info.laatste|geleden }}{% if icloud_info.verslag %}. {{ icloud_info.verslag }}{% endif %}.</p>
   {% if icloud_info.fout %}<p class="melding fout">{{ icloud_info.fout }}</p>{% endif %}
   <form method="post" action="{{ url_for('icloud.wisselen') }}" style="margin-top:8px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
