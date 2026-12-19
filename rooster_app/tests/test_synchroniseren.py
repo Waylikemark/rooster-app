@@ -21,13 +21,13 @@ def test_standaard_is_vier_uur_twee_maanden_en_vijf_weken():
     assert van == date(2026, 8, 1) and tot == date(2026, 11, 16)
 
 
-def test_interval_uit_de_addon_geldt_tot_je_het_in_de_app_zet():
+def test_interval_komt_alleen_uit_de_app_en_de_addon_optie_telt_niet_meer_mee():
     pathlib.Path(opslag.DATA_DIR, "options.json").write_text(json.dumps({"sync_uren": 6}))
-    assert opslag.sync_uren() == 6
+    assert opslag.sync_uren() == 4
     opslag.zet_synchronisatie(3, 2, 5)
     assert opslag.sync_uren() == 3
     opslag.wis_synchronisatie()
-    assert opslag.sync_uren() == 6
+    assert opslag.sync_uren() == 4
 
 
 def test_instellingen_toont_de_nieuwe_groep_en_legacy_heeft_het_blok_niet_meer(client):
