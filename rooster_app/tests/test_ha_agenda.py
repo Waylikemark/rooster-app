@@ -289,7 +289,7 @@ def test_ontkoppelen_van_icloud_laat_titel_en_verlof_staan():
 def test_uitzetten_vraagt_eerst_om_bevestiging(client, monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
     html = client.get("/instellingen/agendas/ha/uitzetten", headers=INGRESS).get_data(as_text=True)
-    assert "Uitzetten en afspraken wissen" in html
+    assert "Home Assistant-agenda uitzetten?" in html and "Annuleren" in html
     assert opslag.lees_ha()["aan"] is True
 
 
