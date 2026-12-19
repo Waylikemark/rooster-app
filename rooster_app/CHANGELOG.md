@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.3
+
+- Instellingen: bij iCloud en bij de Home Assistant-agenda staat de laatste synchronisatie nu als "5 min geleden" in plaats van als een lange datum met tijdzone. Het bevestigingsscherm van de Home Assistant-agenda lijkt nu op dat van iCloud ontkoppelen.
+
 ## 1.12.2
 
 - Tekstuele aanpassing bij het uitschakelen van de Home Assistant agenda.
