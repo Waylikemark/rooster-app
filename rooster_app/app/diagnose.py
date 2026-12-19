@@ -27,9 +27,37 @@ _PRIVE_SLEUTEL = re.compile(
     re.IGNORECASE,
 )
 # Vrije tekst kan alles bevatten; alleen de aanwezigheid blijft over.
-_VRIJE_TEKST = {"memo", "rejectionnote", "note", "remark", "opmerking", "comment"}
+_VRIJE_TEKST = {"memo", "rejectionnote", "note", "notes", "remark", "opmerking", "comment"}
 
 _WEGGEHAALD = "<weggehaald>"
+MAX_VERLOFWEKEN = 8
+# Van de extra weken blijft alleen het rooster zelf over; de rest staat al bij de eerste weken.
+_WEEK_BEHOUDEN = ("label", "weekdays", "schedule", "isPublished")
+
+
+def verlofweken(verloven: list[dict], vandaag: date) -> list[tuple[int, int]]:
+    """De weken waarin je recent verlof had, per soort verlof de laatste twee.
+
+    Zo zie ik hoe een verlofdag in het rooster staat en of de uren erbij staan.
+    """
+    verleden = sorted((v for v in verloven if v["van"] < vandaag), key=lambda v: v["van"], reverse=True)
+    gekozen = list(verleden[:3])
+    per_soort: dict[str, int] = {}
+    for verlof in verleden:
+        soort = verlof.get("soort") or ""
+        if per_soort.get(soort, 0) < 2:
+            per_soort[soort] = per_soort.get(soort, 0) + 1
+            if verlof not in gekozen:
+                gekozen.append(verlof)
+    weken: list[tuple[int, int]] = []
+    for verlof in gekozen:
+        iso = verlof["van"].isocalendar()
+        week = (iso[0], iso[1])
+        if week not in weken:
+            weken.append(week)
+    return weken[:MAX_VERLOFWEKEN]
+
+
 MAX_SAMENVATTINGEN = 4  # de nieuwste, naast alle periodes van dit jaar
 
 
@@ -105,6 +133,14 @@ def maak_export(client, opslag, vandaag: date) -> str:
     for dagen_terug in (0, 7):
         iso = (vandaag - timedelta(days=dagen_terug)).isocalendar()
         _haal(client, opslag, f"{basis}/schedule/{iso[0]}/{iso[1]}/fromData", gebruikersnaam, wachtwoord, antwoorden, f"schedule/{iso[0]}/{iso[1]}/fromData")
+
+    gedaan = {(vandaag - timedelta(days=dagen)).isocalendar()[:2] for dagen in (0, 7)}
+    for jaar_week, week in verlofweken(opslag.alle_verlof(), vandaag):
+        if (jaar_week, week) in gedaan:
+            continue
+        data = _haal(client, opslag, f"{basis}/schedule/{jaar_week}/{week}/fromData", gebruikersnaam, wachtwoord, antwoorden, f"verlofweek/{jaar_week}/{week}")
+        if isinstance(data, dict):
+            antwoorden[f"verlofweek/{jaar_week}/{week}"]["data"] = {k: data[k] for k in _WEEK_BEHOUDEN if k in data}
 
     uit = {
         "gemaakt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
