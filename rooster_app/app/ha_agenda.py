@@ -30,7 +30,6 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from agenda import ics_voor_icloud, kern_van_ics, MARKERING
-from datums import bereik_rond
 
 log = logging.getLogger("rooster")
 
@@ -365,7 +364,7 @@ def spiegel_naar_ha(opslag, vandaag: date, client=None, opnieuw: bool = False, v
         if not beschikbaar():
             return {"gedaan": False}
         client = HaClient()
-    van, tot = bereik_rond(vandaag)
+    van, tot = opslag.bereik(vandaag)
     try:
         opslag.schrijf_ha({})  # zorgt voor een kenmerk
         agenda = agenda_vastzetten(opslag, client)
