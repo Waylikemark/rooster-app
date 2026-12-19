@@ -156,12 +156,12 @@
 <section class="kaart">
   <h2>Verlof en vakantiegeld</h2>
   <div class="statistiek">
-    <div><span class="cijfer">{% if o.verlof_nu is not none %}{{ o.verlof_nu|uren }}{% else %}—{% endif %}</span><span class="bij">uur verlof nu</span></div>
-    <div><span class="cijfer">{% if o.verlof_einde is not none %}{{ o.verlof_einde|uren }}{% else %}—{% endif %}</span><span class="bij">einde jaar</span></div>
+    <div><span class="cijfer">{% if o.verlof_nu is not none %}{% if o.verlof_eenheid == "dagen" %}{{ o.verlof_nu|nummer }}{% else %}{{ o.verlof_nu|uren }}{% endif %}{% else %}—{% endif %}</span><span class="bij">{{ o.verlof_eenheid }} verlof{% if o.verlof_peil %} per {{ o.verlof_peil.day }} {{ maandnaam(o.verlof_peil.year, o.verlof_peil.month).split()[0][:3] }}{% else %} nu{% endif %}</span></div>
+    <div><span class="cijfer">{% if o.verlof_einde is not none %}{% if o.verlof_eenheid == "dagen" %}{{ o.verlof_einde|nummer }}{% else %}{{ o.verlof_einde|uren }}{% endif %}{% else %}—{% endif %}</span><span class="bij">einde jaar</span></div>
     <div><span class="cijfer">{{ o.vakantiegeld_open|euro }}</span><span class="bij">vakantiegeld</span></div>
   </div>
   <p class="zacht">Het vakantiegeld is wat er is opgebouwd en nog niet bij een mei hoort die al geweest is. Het telt niet mee in het netto. All-in perioden betalen het elke maand uit en bouwen dus niets op.</p>
-  <p class="zacht">De verlofgetallen hierboven komen uit MyManus. <a href="{{ url_for('verlof') }}">Het verlofsaldo</a> is de opbouw vanaf de startdatum van het contract.</p>
+  <p class="zacht">De verlofgetallen hierboven komen uit MyManus. <a href="{{ url_for('verlof') }}">Meer over je verlof</a>.</p>
   {% for vrij in o.verlof_komt %}
   <div class="dienst">
     <div class="wanneer">{{ vrij.titel or "Vrij" }}</div>
