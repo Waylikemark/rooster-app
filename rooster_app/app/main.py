@@ -40,7 +40,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.12.1"
+VERSIE = "1.12.2"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -247,6 +247,7 @@ app.jinja_env.globals["csrf_token"] = csrf_token
 app.jinja_env.globals["versie"] = VERSIE
 app.jinja_env.globals["zelfstandig"] = ZELFSTANDIG
 app.jinja_env.globals["maandnaam"] = maandnaam
+app.jinja_env.filters["geleden"] = lambda iso: _geleden(iso)
 app.jinja_env.filters["euro"] = _euro
 app.jinja_env.filters["uren"] = lambda waarde: _uren(waarde)
 app.jinja_env.filters["uren_teken"] = lambda waarde: _uren(waarde, teken=True)
