@@ -154,21 +154,6 @@
 {% endfor %}
 
 <section class="kaart">
-  <h2>Eerstvolgende diensten</h2>
-  {% for dienst in o.eerstvolgende %}
-  <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
-    <div>
-      <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }} {{ maandnaam(dienst.datum.year, dienst.datum.month).split()[0] }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or dienst.winkel }}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
-    </div>
-    <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}<small style="display:block;color:var(--zacht)">{{ dienst.uren|uren }} uur</small></div>
-  </div>
-  {% else %}
-  <p class="leeg">Geen komende diensten in wat er is opgehaald.</p>
-  {% endfor %}
-</section>
-
-<section class="kaart">
   <h2>Verlof en vakantiegeld</h2>
   <div class="statistiek">
     <div><span class="cijfer">{% if o.verlof_nu is not none %}{{ o.verlof_nu|uren }}{% else %}—{% endif %}</span><span class="bij">uur verlof nu</span></div>
@@ -185,29 +170,4 @@
   {% endfor %}
 </section>
 
-<section class="kaart">
-  <h2>Rooster deze maand</h2>
-  {% for dienst in o.diensten %}
-  <div class="dienst {% if dienst.vandaag %}vandaag{% endif %}">
-    <div>
-      <div class="wanneer">{{ dienst.weekdag }} {{ dienst.datum.day }}</div>
-      <div class="zacht" style="margin:0">{{ dienst.afdeling or "Dienst" }}{% if dienst.winkel %} · {{ dienst.winkel }}{% endif %}{% if dienst.pauze %} · pauze {{ dienst.pauze }} min{% endif %}</div>
-    </div>
-    <div class="tijden">{{ dienst.van }}–{{ dienst.tot }}</div>
-  </div>
-  {% else %}
-  <p class="leeg">Deze maand staan er geen diensten in het opgeslagen rooster.</p>
-  {% endfor %}
-</section>
-
-<section class="kaart">
-  <h2>Synchronisatie</h2>
-  <p class="zacht" style="margin-top:0">Laatst gelukt: {{ laatste_sync }}{% if winkel %} · {{ winkel }}{% endif %}.</p>
-  {% if laatste_fout %}<p class="melding fout">{{ laatste_fout }}</p>{% endif %}
-  <form method="post" action="{{ url_for('vernieuwen') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit">Vernieuwen</button>
-  </form>
-  <p class="zacht">Standaard eens per paar uur, niet bij elke keer dat je deze pagina opent.</p>
-</section>
 {% endblock %}
