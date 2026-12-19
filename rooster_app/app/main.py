@@ -25,11 +25,13 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import agenda_titel
+import agenda_beheer
 import icloud_beheer
 import opslag
 import rooster_pagina
 from agenda import titel_dienst
 from datums import maandnaam, parse_maand, WEEKDAGEN
+from ha_agenda import beschikbaar as ha_beschikbaar, spiegel_naar_ha, tekst_van_verslag as ha_tekst_van_verslag
 from icloud import spiegel_naar_icloud, tekst_van_verslag
 from manus import ManusClient, ManusFout
 from overzicht import bouw_maand, perioden_uit_rijen
@@ -38,7 +40,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.11.3"
+VERSIE = "1.12.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -508,12 +510,14 @@ def verlof():
 
 icloud_beheer.instellen(_SYNC, nu)
 app.register_blueprint(icloud_beheer.bp)
+app.register_blueprint(agenda_beheer.bp)
 
 
 @app.route("/instellingen", methods=["GET"])
 def instellingen():
     context = _instellingen_context()
     context.update(icloud_beheer.context({}))
+    context.update(agenda_beheer.context())
     return render_template("instellingen.html", **context)
 
 
@@ -891,6 +895,7 @@ def voer_sync_uit() -> tuple[str, str]:
         if verslag["waarschuwingen"]:
             tekst += " " + verslag["waarschuwingen"][0]
         tekst += _icloud_na_sync(moment.date())
+        tekst += _ha_na_sync(moment.date())
         log.info("Sync klaar, %s weken", verslag["weken"])
         return "gelukt", tekst
     except ManusFout as fout:
@@ -922,6 +927,23 @@ def _icloud_na_sync(vandaag: date) -> str:
     return tekst
 
 
+def _ha_na_sync(vandaag: date) -> str:
+    """Na een geslaagde MyManus-sync. Een fout hier laat het rooster staan."""
+    try:
+        verslag = spiegel_naar_ha(opslag, vandaag)
+    except Exception:
+        log.exception("Home Assistant-agenda liep vast")
+        opslag.zet_ha_status(fout="De Home Assistant-agenda is niet bijgewerkt.")
+        return " De Home Assistant-agenda is niet bijgewerkt."
+    if not verslag.get("gedaan"):
+        fout = verslag.get("fout") or ""
+        return f" {fout}" if fout else ""
+    tekst = " " + ha_tekst_van_verslag(verslag) + "."
+    if verslag.get("fout"):
+        tekst += " " + verslag["fout"]
+    return tekst
+
+
 def _sync_nodig() -> bool:
     _naam, _wachtwoord, bron = opslag.inloggegevens()
     if bron == "geen":
@@ -938,10 +960,32 @@ def _sync_nodig() -> bool:
     return nu() - toen >= timedelta(hours=opslag.sync_uren())
 
 
+def _ha_eerste_keer() -> None:
+    """Na de update naar 1.12.0 staat de Home Assistant-agenda aan maar is hij nog niet gevuld.
+
+    Dat wachten we niet af tot de volgende MyManus-sync (tot sync_uren uur later):
+    het rooster staat al in de database. Een mislukte poging komt met de gewone sync terug.
+    """
+    inst = opslag.lees_ha()
+    if not inst["aan"] or not ha_beschikbaar() or opslag.meta_get("ha_laatste") or opslag.meta_get("ha_fout"):
+        return
+    if not _SYNC.acquire(blocking=False):
+        return
+    try:
+        log.info("Home Assistant-agenda voor het eerst vullen")
+        _ha_na_sync(nu().date())
+    finally:
+        _SYNC.release()
+
+
 def achtergrondlus() -> None:
     # Niet meteen bij het starten: Home Assistant is dan zelf nog bezig,
     # en een mislukte eerste poging hoort geen herstartstorm te worden.
     time.sleep(20)
+    try:
+        _ha_eerste_keer()
+    except Exception:
+        log.exception("Eerste vulling van de Home Assistant-agenda sloeg over")
     while True:
         try:
             if _sync_nodig():
