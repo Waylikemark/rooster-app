@@ -28,7 +28,6 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from agenda import ics_voor_icloud, kern_van_ics, zelfde_afspraak
-from datums import bereik_rond
 
 log = logging.getLogger("rooster")
 
@@ -682,7 +681,7 @@ def spiegel_naar_icloud(opslag, vandaag: date, client=None, opnieuw: bool = Fals
         return _mislukt(opslag, "Kies eerst welke agenda je wilt gebruiken.")
     if client is None:
         client = IcloudClient(inst["email"], inst["wachtwoord"])
-    van, tot = bereik_rond(vandaag)
+    van, tot = opslag.bereik(vandaag)
     try:
         inst = _agenda_vastzetten(opslag, client, inst)
         return _spiegel(opslag, client, inst, van, tot, inst["agenda_url"], opnieuw, voortgang)
