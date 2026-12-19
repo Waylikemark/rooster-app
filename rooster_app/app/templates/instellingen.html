@@ -53,6 +53,13 @@ details.iset > .binnen { padding-top: 4px; }
   </div>
 </details>
 
+<details class="iset" open>
+  <summary>Synchroniseren</summary>
+  <div class="binnen">
+    {% include "_synchroniseren.html" %}
+  </div>
+</details>
+
 <details class="iset">
   <summary>Geavanceerd</summary>
   <div class="binnen">
@@ -83,16 +90,6 @@ details.iset > .binnen { padding-top: 4px; }
       </form>
       {% endif %}
     </section>
-    {% if agendas_actief %}
-    <section class="kaart">
-      <h2>Agenda's opnieuw vullen</h2>
-      <p class="zacht">Zet alle afspraken van deze app opnieuw in je agenda's, ook als ze er al goed uitzien. Je hebt dit zelden nodig: ontbrekende afspraken worden bij elke synchronisatie zelf teruggezet.</p>
-      <form method="post" action="{{ url_for('agendas.opnieuw_vullen') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="secundair">Agenda's opnieuw vullen</button>
-      </form>
-    </section>
-    {% endif %}
   </div>
 </details>
 
@@ -100,44 +97,6 @@ details.iset > .binnen { padding-top: 4px; }
   <summary>Legacy</summary>
   <div class="binnen">
     <p class="zacht">De eerdere instellingen, ongewijzigd.</p>
-<section class="kaart">
-  <h2>MyManus</h2>
-  {% if zelfstandig and bron == 'addon' %}
-  <p>Inloggen staat in <code>data/options.json</code>, meegekomen uit Home Assistant{% if addon_naam %}, als {{ addon_naam }}{% endif %}. Haal gebruikersnaam en wachtwoord daar weg om ze hier in de app te beheren.</p>
-  {% elif zelfstandig and bron == 'app' %}
-  <p>Inloggen is ingesteld in de app. Het wachtwoord staat in de map <code>data</code> op de Pi, niet versleuteld.</p>
-  {% elif bron == 'addon' %}
-  <p>Inloggen staat in de add-onconfiguratie{% if addon_naam %}, als {{ addon_naam }}{% endif %}. Wijzigen doe je daar; daarna de add-on opnieuw starten.</p>
-  {% elif bron == 'app' %}
-  <p>Inloggen is ingesteld in de app. Het wachtwoord staat in de gegevensmap van de add-on, niet versleuteld. Liever zet je het in de add-onconfiguratie, daar is het veld afgeschermd.</p>
-  {% else %}
-  <p>Nog geen gebruikersnaam. Vul hem hier in{% if not zelfstandig %}, of — schoner — in de configuratie van de add-on. Het wachtwoordveld daar is afgeschermd{% endif %}.</p>
-  {% endif %}
-  {% if winkel %}<p class="zacht">Laatst gezien: {{ winkel }}{% if functie %} · {{ functie }}{% endif %}.</p>{% endif %}
-  <p class="zacht">Laatst gelukt: {{ laatste_sync }}. Laatste poging: {{ laatste_poging }}. Automatisch elke {{ sync_uren }} uur.</p>
-  {% if laatste_fout %}<p class="melding fout">{{ laatste_fout }}</p>{% endif %}
-  <form method="post" action="{{ url_for('vernieuwen') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit">Nu vernieuwen</button>
-  </form>
-</section>
-
-{% if bron != 'addon' %}
-<section class="kaart">
-  <h2>Gegevens voor MyManus</h2>
-  <form method="post" action="{{ url_for('gegevens_opslaan') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="veld">Gebruikersnaam
-      <input name="gebruikersnaam" autocomplete="username" value="{{ gebruikersnaam }}">
-    </label>
-    <label class="veld">Wachtwoord
-      <input name="wachtwoord" type="password" autocomplete="current-password" placeholder="{% if bron == 'app' %}leeg laten houdt het huidige{% else %}verplicht{% endif %}">
-    </label>
-    <button type="submit">Opslaan</button>
-  </form>
-</section>
-{% endif %}
-
 <section class="kaart">
   <h2>Cao-loonschaal</h2>
   <p>Optioneel. De app vult dan een leeg uurloon met het bedrag uit de schaal van de Doe-het-zelfbranche, per 1 juli 2026. De stap gaat in in de maand van je verjaardag. Een uurloon dat je zelf intypt gaat voor. De geboortedatum blijft in de gegevens van deze add-on.</p>
