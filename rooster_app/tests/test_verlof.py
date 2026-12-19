@@ -152,3 +152,53 @@ def test_404_bij_de_sync_wist_het_oude_saldo(monkeypatch):
 
     synchroniseer(ZonderSaldo(), opslag, date(2026, 10, 10), pauze=0, weken=[(2026, 41)])
     assert opslag.lees_verlofsaldo() is None
+
+
+def _periode(id_, naam, van, tot, minuten):
+    return {"periode_id": id_, "naam": naam, "van": van, "tot": tot, "verlof_minuten": minuten}
+
+
+def test_opgenomen_verlof_staat_per_periode_met_de_uren_van_mymanus():
+    saldo = saldo_uit(_antwoord())
+    verloven = [
+        {"van": date(2026, 9, 9), "tot": date(2026, 9, 28), "titel": "Vakantie", "soort": "Verlof opname", "aangevraagd": False, "uren_minuten": None},
+        {"van": date(2026, 6, 18), "tot": date(2026, 6, 18), "titel": "jubileum", "soort": "Bijzonder verlof", "aangevraagd": False, "uren_minuten": None},
+        {"van": date(2026, 2, 1), "tot": date(2026, 2, 1), "titel": "los", "soort": "", "aangevraagd": False, "uren_minuten": None},
+    ]
+    perioden = [
+        _periode(492, "Periode 09-2026", date(2026, 8, 30), date(2026, 9, 26), 5340),
+        _periode(493, "Periode 10-2026", date(2026, 9, 27), date(2026, 10, 24), 0),
+        _periode(489, "Periode 06-2026", date(2026, 5, 31), date(2026, 6, 27), 0),
+        _periode(495, "Periode 12-2026", date(2026, 11, 30), date(2026, 12, 27), 0),  # loopt nog: telt niet mee
+    ]
+    uit = weergave(saldo, verloven, date(2026, 12, 19), perioden)
+    namen = [g["naam"] for g in uit["groepen"]]
+    assert namen == ["Periode 10-2026", "Periode 09-2026", "Periode 06-2026"]
+    sept = next(g for g in uit["groepen"] if g["naam"] == "Periode 09-2026")
+    assert sept["uren"] == Decimal(89) and sept["regels"][0]["loopt_door"] is True
+    okt = next(g for g in uit["groepen"] if g["naam"] == "Periode 10-2026")
+    assert okt["regels"][0]["begon_eerder"] is True
+    assert [r["titel"] for r in uit["zonder_periode"]] == ["los"]
+
+
+def test_gelijke_rijen_worden_een_keer_getoond():
+    uit = weergave(saldo_uit(_antwoord()), [], date(2026, 12, 19))
+    rij = {r["sleutel"]: r for r in uit["rijen"]}
+    assert rij["start"]["gelijk"] and rij["gebruikt"]["gelijk"]
+    assert not rij["recht"]["gelijk"] and not rij["eind"]["gelijk"]
+
+
+def test_pagina_toont_uren_per_periode(client):
+    opslag.bewaar_verlofsaldo(saldo_uit(_antwoord()))
+    with opslag.verbinding() as conn:
+        conn.execute(
+            "INSERT INTO verlof (van, tot, code, omschrijving, uniek, gedeeltelijk, memo, soort, aangevraagd) "
+            "VALUES ('2026-09-09', '2026-09-28', '01', 'Vakantie', 'v', 0, '', 'Verlof opname', 0)"
+        )
+        conn.execute(
+            "INSERT INTO periodesamenvatting (periode_id, naam, van, tot, jaar, gerealiseerd_minuten, verlof_minuten) "
+            "VALUES (492, 'Periode 09-2026', '2026-08-30', '2026-09-26', 2026, 8100, 5340)"
+        )
+    html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
+    assert "Periode 09-2026" in html and "89,00 uur" in html and "loopt door in de volgende" in html
+    assert "hele verlofjaar hetzelfde" in html
