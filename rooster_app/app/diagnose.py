@@ -22,7 +22,7 @@ from synchronisatie import (
 _PRIVE_SLEUTEL = re.compile(
     r"(token|password|wachtwoord|secret|email|mail|phone|mobile|iban|bsn|birth|geboorte|address|"
     r"register|employeeid|nodeid|userid|user_id|"
-    r"(first|last|full|user|display|approver|approved|processed|handled|created|modified|changed|manager)\w*name|"
+    r"(first|last|full|user|employee|display|approver|approved|processed|handled|created|modified|changed|manager)\w*name|"
     r"(by|door)$)",
     re.IGNORECASE,
 )
@@ -109,7 +109,7 @@ def maak_export(client, opslag, vandaag: date) -> str:
     uit = {
         "gemaakt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "vandaag": vandaag.isoformat(),
-        "uitleg": "Uren in MyManus staan in minuten. Datums zijn Excel-serienummers (45292 = 2024-01-01).",
+        "uitleg": "Uren in MyManus staan in minuten. Datums zijn dagnummers; kijk naar de datumvelden ernaast.",
         "myManus": {naam: {"status": item["status"], "data": schoon(item["data"])} for naam, item in antwoorden.items()},
         "profiel": schoon(me, _PROFIEL_EXTRA),
         "opgeslagen_in_app": {
