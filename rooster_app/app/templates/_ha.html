@@ -12,11 +12,11 @@
   {% if ha.entity %}
   <p>Je rooster staat in de agenda <b>{{ ha.agenda_naam or ha.entity }}</b>.</p>
   {% else %}
-  <p>Er is nog geen agenda gekozen. Bij de volgende synchronisatie maakt de app er een met de naam <b>{{ ha.standaardnaam }}</b>, of gebruikt een agenda die al zo heet.</p>
+  <p>Er is nog geen agenda gekozen. Bij de volgende synchronisatie maakt de app er een met de naam <b>{{ ha.naam or ha.standaardnaam }}</b>, of gebruikt een agenda die al zo heet.</p>
   {% endif %}
   <p class="zacht">Laatste keer: {{ ha.laatste or 'nog niet' }}{% if ha.verslag %}. {{ ha.verslag }}{% endif %}.</p>
   {% if ha.fout %}<p class="melding fout">{{ ha.fout }}</p>{% endif %}
-  <p><a class="knop secundair" href="{{ url_for('agendas.ha_kiezen_vraag') }}">{% if ha.entity %}Andere agenda kiezen{% else %}Agenda kiezen{% endif %}</a></p>
+  <p><a class="knop secundair" href="{{ url_for('agendas.ha_naam_vraag') }}">Naam wijzigen</a></p>
   <p style="margin-top:12px"><a class="gevaar-link" href="{{ url_for('agendas.ha_uitzetten_vraag') }}">Home Assistant-agenda uitzetten</a></p>
 </section>
 {% else %}
