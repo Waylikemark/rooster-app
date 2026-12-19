@@ -15,7 +15,6 @@ from agenda import afdelingscode, uid_dienst, uid_verlof
 
 log = logging.getLogger("rooster")
 from datums import (
-    bereik_rond,
     datum_naar_excel,
     excel_naar_datum,
     iso_week_dagen,
@@ -54,7 +53,7 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
     if wie["functie"]:
         opslag.meta_set("functie", wie["functie"])
 
-    van, tot = bereik_rond(vandaag)
+    van, tot = opslag.bereik(vandaag)
     if weken is None:
         weken = weken_in_bereik(van, tot)
 
