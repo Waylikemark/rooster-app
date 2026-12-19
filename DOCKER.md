@@ -66,7 +66,7 @@ Geeft `tar -xzf` de melding `not in gzip format`, dan is de back-up
 versleuteld; maak hem opnieuw in de terminal zoals in stap 2a.
 
 `options.json` komt mee uit Home Assistant. Daarin staan de opties van de
-add-on (inlog voor MyManus, `sync_uren`, `verlof_opbouw_uren`,
+add-on (inlog voor MyManus, `verlof_opbouw_uren`,
 `verlof_vanaf`). Op de Pi pas je die aan in dat bestand en start je daarna
 opnieuw met `docker compose restart`. Wil je de MyManus-inlog liever in de
 app beheren, haal gebruikersnaam en wachtwoord dan uit `options.json`.
