@@ -53,7 +53,8 @@ def _rijen(huidig: dict | None, einde: dict | None) -> list[dict]:
         nu, straks = _cel(huidig, sleutel), _cel(einde, sleutel)
         if sleutel != "eind" and _nul(nu) and _nul(straks):
             continue
-        uit.append({"label": label, "sleutel": sleutel, "nu": nu, "einde": straks})
+        gelijk = nu is not None and nu == straks
+        uit.append({"label": label, "sleutel": sleutel, "nu": nu, "einde": straks, "gelijk": gelijk})
     return uit
 
 
@@ -69,7 +70,42 @@ def _regel(verlof: dict) -> dict:
     }
 
 
-def weergave(saldo: dict | None, verloven: list[dict], vandaag: date) -> dict | None:
+def _per_periode(eerder: list[dict], perioden: list[dict], jaar_van: date, jaar_tot: date, grens: date):
+    """Het opgenomen verlof per salarisperiode van MyManus.
+
+    De uren per periode staan in de samenvatting van MyManus (vacationUsed) en
+    zijn dus echte uren, geen schatting. Een verlofregel die over twee periodes
+    loopt, staat bij allebei. Alleen periodes die al zijn afgesloten tellen mee:
+    een periode die nog loopt, heeft nog geen vaststaande uren.
+    """
+    groepen = []
+    gebruikt: set[int] = set()
+    for periode in sorted(perioden, key=lambda p: p["van"] or date.min, reverse=True):
+        van, tot = periode.get("van"), periode.get("tot")
+        if not van or not tot or tot > grens or tot < jaar_van or van > jaar_tot:
+            continue
+        regels = [
+            (index, v) for index, v in enumerate(eerder) if v["van"] <= tot and v["tot"] >= van
+        ]
+        minuten = periode.get("verlof_minuten") or 0
+        if not regels and not minuten:
+            continue
+        gebruikt.update(index for index, _ in regels)
+        groepen.append({
+            "naam": periode.get("naam") or "",
+            "van": van,
+            "tot": tot,
+            "uren": Decimal(str(minuten)) / Decimal(60),
+            "regels": [
+                {**_regel(v), "begon_eerder": v["van"] < van, "loopt_door": v["tot"] > tot}
+                for _, v in sorted(regels, key=lambda r: r[1]["van"], reverse=True)
+            ],
+        })
+    zonder = [_regel(v) for index, v in enumerate(eerder) if index not in gebruikt]
+    return groepen, zonder
+
+
+def weergave(saldo: dict | None, verloven: list[dict], vandaag: date, perioden: list[dict] | None = None) -> dict | None:
     """None als MyManus geen saldo geeft: dan toont het scherm een uitleg."""
     if not saldo:
         return None
@@ -88,6 +124,7 @@ def weergave(saldo: dict | None, verloven: list[dict], vandaag: date) -> dict | 
     binnen = [v for v in verloven if v["tot"] >= jaar_van and v["van"] <= jaar_tot]
     eerder = sorted((v for v in binnen if v["tot"] <= grens), key=lambda v: v["van"], reverse=True)
     later = sorted((v for v in binnen if v["tot"] > grens), key=lambda v: v["van"])
+    groepen, zonder = _per_periode(eerder, perioden or [], jaar_van, jaar_tot, grens)
     return {
         "in_dagen": in_dagen,
         "eenheid": "dagen" if in_dagen else "uur",
@@ -101,5 +138,8 @@ def weergave(saldo: dict | None, verloven: list[dict], vandaag: date) -> dict | 
         "rijen": _rijen(huidig, einde),
         "rekeningen": rekeningen if len(rekeningen) > 1 else [],
         "eerder": [_regel(v) for v in eerder],
+        "groepen": groepen,
+        "zonder_periode": zonder,
+        "opgenomen": _cel(huidig, "gebruikt"),
         "later": [_regel(v) for v in later],
     }
