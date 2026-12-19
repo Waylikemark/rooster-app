@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.2
+
+- Tekstuele aanpassing bij het uitschakelen van de Home Assistant agenda.
+
 ## 1.12.1
 
 - Home Assistant-agenda: het kiezen van een andere agenda is vervangen door **Naam wijzigen**. De app beheert één eigen agenda, dus er viel niets te kiezen en bij wisselen bleef de oude agenda achter. De naam wijzig je nu in Home Assistant zelf, de afspraken blijven staan. Je kunt de naam ook vóór de eerste vulling instellen; de agenda wordt dan met die naam gemaakt.
