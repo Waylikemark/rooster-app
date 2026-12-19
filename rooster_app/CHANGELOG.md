@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.0
+
+- **Verlof volledig uit MyManus.** De tab Verlof toont het saldo dat MyManus geeft, per de datum waarvoor het geldt, met het verwachte saldo aan het einde van het verlofjaar, de opbouw en opname, en elke rekening apart (bij een werkgever met wettelijk en bovenwettelijk verlof). Het verlofjaar en de eenheid (uren of dagen) volgt MyManus. Verlof na de datum van het saldo staat apart.
+- De eigen verlofopbouw is weg: de opties `verlof_opbouw_uren` en `verlof_vanaf` zijn uit de add-onconfiguratie gehaald, en de berekening, het saldo op datum en de schatting van uren per verlofregel bestaan niet meer. Een waarde die je eerder instelde, telt niet meer mee.
+- Levert MyManus geen verlofsaldo (404), dan verdwijnt het oude saldo en toont Verlof een uitleg.
+- De kaart op Maand toont het saldo met de datum waarvoor het geldt.
+- Verwijder uit je repo: `rooster_app/app/verlofopbouw.py` en `rooster_app/tests/test_verlofopbouw.py`.
+- (Uit 1.13.4) De export onder Geavanceerd haalt nu ook het veld `employeeName` weg.
+
 ## 1.13.3
 
 - Nieuw onder Instellingen → Geavanceerd: **MyManus-gegevens exporteren**. Eén tik geeft een tekstbestand met wat MyManus aanlevert: verlofsaldo, verlofboek en aanvragen, de afgesloten maanden van dit jaar, je profiel en het ruwe rooster van deze en vorige week, met alle velden die MyManus erbij zet. Je medewerkers- en filiaal-id, namen en vrije tekst worden er eerst uit gehaald; tokens en wachtwoorden zitten er nooit in. Alleen lezen: er wordt niets bij MyManus gewijzigd. Bedoeld om bij een vraag of fout mee te sturen.
