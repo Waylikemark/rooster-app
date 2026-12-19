@@ -71,9 +71,10 @@ a.dag:hover { text-decoration: none; }
 </nav>
 
 {% if bron == 'geen' %}
-<div class="oproep"><strong>Nog geen MyManus-gegevens</strong>Vul ze in bij <a href="{{ url_for('instellingen') }}">Instellingen</a>.</div>
+<div class="oproep"><strong>Nog geen MyManus-gegevens</strong>{% if zelfstandig %}Vul ze in bij <a href="{{ url_for('instellingen') }}">Instellingen</a>.{% else %}Vul ze in bij de configuratie van de add-on en start hem opnieuw.{% endif %}</div>
 {% endif %}
 {% if laatste_fout %}<p class="melding fout">{{ laatste_fout }}</p>{% endif %}
+{% if venster_melding %}<p class="melding waarschuwing">{{ venster_melding }}</p>{% endif %}
 
 {% if weergave == 'maand' and o.eerstvolgende %}
 {% set v = o.eerstvolgende[0] %}
