@@ -927,13 +927,55 @@ def verlof_vanaf() -> date:
         return date(2026, 10, 1)
 
 
-def sync_uren() -> int:
-    ruw = lees_opties().get("sync_uren", 4)
+STANDAARD_SYNC_UREN = 4
+STANDAARD_MAANDEN_TERUG = 2
+STANDAARD_WEKEN_VOORUIT = 5
+MAX_MAANDEN_TERUG = 12
+MAX_WEKEN_VOORUIT = 26
+
+
+def _geheel(ruw, standaard: int, laag: int, hoog: int) -> int:
     try:
-        uren = int(ruw)
+        waarde = int(ruw)
     except (TypeError, ValueError):
-        uren = 4
-    return min(168, max(1, uren))
+        return standaard
+    return min(hoog, max(laag, waarde))
+
+
+def sync_uren() -> int:
+    """Uren tussen twee automatische keren ophalen. Instelling in de app, anders de add-onconfiguratie."""
+    ruw = meta_get("sync_uren")
+    if ruw in (None, ""):
+        ruw = lees_opties().get("sync_uren", STANDAARD_SYNC_UREN)
+    return _geheel(ruw, STANDAARD_SYNC_UREN, 1, 168)
+
+
+def venster() -> tuple[int, int]:
+    """(maanden terug, weken vooruit) dat bij het ophalen en in de agenda's meetelt."""
+    return (
+        _geheel(meta_get("venster_maanden_terug"), STANDAARD_MAANDEN_TERUG, 0, MAX_MAANDEN_TERUG),
+        _geheel(meta_get("venster_weken_vooruit"), STANDAARD_WEKEN_VOORUIT, 1, MAX_WEKEN_VOORUIT),
+    )
+
+
+def bereik(vandaag: date) -> tuple[date, date]:
+    """Het venster als datums, met de instellingen van deze installatie."""
+    from datums import bereik_rond
+
+    maanden, weken = venster()
+    return bereik_rond(vandaag, maanden, weken)
+
+
+def zet_synchronisatie(uren: int, maanden: int, weken: int) -> None:
+    meta_set("sync_uren", str(int(uren)))
+    meta_set("venster_maanden_terug", str(int(maanden)))
+    meta_set("venster_weken_vooruit", str(int(weken)))
+
+
+def wis_synchronisatie() -> None:
+    """Terug naar de standaard: de add-onconfiguratie voor het interval, 2 maanden en 5 weken."""
+    for sleutel in ("sync_uren", "venster_maanden_terug", "venster_weken_vooruit"):
+        meta_set(sleutel, None)
 
 
 def alarm_uren() -> int:
