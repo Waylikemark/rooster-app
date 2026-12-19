@@ -943,11 +943,8 @@ def _geheel(ruw, standaard: int, laag: int, hoog: int) -> int:
 
 
 def sync_uren() -> int:
-    """Uren tussen twee automatische keren ophalen. Instelling in de app, anders de add-onconfiguratie."""
-    ruw = meta_get("sync_uren")
-    if ruw in (None, ""):
-        ruw = lees_opties().get("sync_uren", STANDAARD_SYNC_UREN)
-    return _geheel(ruw, STANDAARD_SYNC_UREN, 1, 168)
+    """Uren tussen twee automatische keren ophalen. Instelling in de app, standaard 4."""
+    return _geheel(meta_get("sync_uren"), STANDAARD_SYNC_UREN, 1, 168)
 
 
 def venster() -> tuple[int, int]:
@@ -973,7 +970,7 @@ def zet_synchronisatie(uren: int, maanden: int, weken: int) -> None:
 
 
 def wis_synchronisatie() -> None:
-    """Terug naar de standaard: de add-onconfiguratie voor het interval, 2 maanden en 5 weken."""
+    """Terug naar de standaard: 4 uur, 2 maanden terug en 5 weken vooruit."""
     for sleutel in ("sync_uren", "venster_maanden_terug", "venster_weken_vooruit"):
         meta_set(sleutel, None)
 
