@@ -13,9 +13,11 @@
 {% if bron == 'geen' %}
 <div class="oproep">
   <strong>Nog geen MyManus-gegevens</strong>
-  Vul je gebruikersnaam en wachtwoord in bij Instellingen{% if not zelfstandig %}, of in de configuratie van de add-on{% endif %}. Daarna kun je vernieuwen.
+  {% if zelfstandig %}Vul je gebruikersnaam en wachtwoord in bij Instellingen.{% else %}Vul je gebruikersnaam en wachtwoord in bij de configuratie van de add-on en start hem opnieuw.{% endif %} Daarna kun je vernieuwen.
 </div>
 {% endif %}
+
+{% if venster_melding %}<p class="melding waarschuwing">{{ venster_melding }}</p>{% endif %}
 
 {% if not o.heeft_perioden %}
 <div class="kaart"><p class="leeg">Er is nog geen contractperiode. Voeg er een toe bij Instellingen.</p></div>
