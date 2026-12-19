@@ -13,8 +13,8 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
-import agenda_titel
 import opslag
+from ha_agenda import HaFout
 from icloud import (
     IcloudClient,
     IcloudFout,
@@ -26,12 +26,13 @@ from icloud import (
 log = logging.getLogger(__name__)
 bp = Blueprint("icloud", __name__)
 
-STAPPEN = {"instellen": 5, "wisselen": 2}
+STAPPEN = {"instellen": 3, "wisselen": 2}
 ACTIES = {
     "opnieuw": ("Opnieuw proberen", False),
     "sluiten": ("Sluiten", False),
     "ontkoppel_zonder_wissen": ("Toch ontkoppelen zonder afspraken te wissen", True),
     "oude_laten_staan": ("Oude afspraken laten staan", True),
+    "ha_zonder_wissen": ("Toch uitzetten zonder afspraken te wissen", True),
 }
 
 _sync_lock: threading.Lock | None = None
@@ -74,8 +75,6 @@ def _nieuw_concept(modus: str) -> dict:
         "agenda_url": inst["agenda_url"] if modus == "instellen" else "",
         "agenda_naam": inst["agenda_naam"] if modus == "instellen" else "",
         "alarm": opslag.alarm_uren(),
-        "titel": opslag.icloud_titel() or "",
-        "verlof": opslag.verlof_naar_agenda(),
     }
 
 
@@ -157,6 +156,9 @@ def _draai(werk) -> None:
         _zet(status="fout", bericht=str(fout), acties=fout.acties)
     except IcloudFout as fout:
         log.info("iCloud-taak mislukt (%s)", fout.status or "netwerk")
+        _zet(status="fout", bericht=str(fout), acties=["opnieuw", "sluiten"])
+    except HaFout as fout:
+        log.info("HA-taak mislukt (%s)", fout.status or "netwerk")
         _zet(status="fout", bericht=str(fout), acties=["opnieuw", "sluiten"])
     except Exception:
         log.exception("iCloud-taak liep vast")
@@ -285,14 +287,6 @@ def _bewaar_stapwaarden(concept: dict) -> str | None:
         if not 0 <= uren <= 48:
             return "Kies tussen 0 en 48 uur."
         concept["alarm"] = uren
-    elif stap == 3 and modus == "instellen":
-        tekst = (request.form.get("titel") or "").strip()
-        fout = agenda_titel.controleer(tekst)
-        if fout:
-            return fout
-        concept["titel"] = tekst
-    elif stap == 4 and modus == "instellen":
-        concept["verlof"] = bool(request.form.get("verlof"))
     return None
 
 
@@ -364,8 +358,6 @@ def _afronden(concept: dict):
         return _terug()
     opslag.schrijf_icloud({"agenda_url": concept["agenda_url"], "agenda_naam": concept["agenda_naam"], "aan": True})
     opslag.zet_alarm_uren(int(concept["alarm"]))
-    opslag.zet_icloud_titel(concept["titel"] or None)
-    opslag.meta_set("verlof_naar_agenda", "1" if concept["verlof"] else "0")
     opslag.zet_icloud_concept(None)
     _start("activeren", f"Agenda {concept['agenda_naam']} vullen", _vullen)
     return _terug()
@@ -394,26 +386,6 @@ def herinnering():
         return _terug()
     opslag.zet_alarm_uren(uren)
     return _na_wijziging("Herinnering opgeslagen.")
-
-
-@bp.route("/instellingen/icloud/titel", methods=["POST"])
-def titel():
-    if request.form.get("herstel"):
-        opslag.zet_icloud_titel(None)
-        return _na_wijziging("De titel staat weer op de standaard.")
-    tekst = (request.form.get("titel") or "").strip()
-    fout = agenda_titel.controleer(tekst)
-    if fout:
-        flash(fout, "fout")
-        return _terug()
-    opslag.zet_icloud_titel(tekst)
-    return _na_wijziging("Titel opgeslagen.")
-
-
-@bp.route("/instellingen/icloud/verlof", methods=["POST"])
-def verlof():
-    opslag.meta_set("verlof_naar_agenda", "1" if request.form.get("verlof") else "0")
-    return _na_wijziging("Opgeslagen.")
 
 
 @bp.route("/instellingen/icloud/wisselen", methods=["POST"])
@@ -470,6 +442,9 @@ def taak_actie(actie: str):
     if actie == "ontkoppel_zonder_wissen":
         opslag.ontkoppel_icloud()
         flash("iCloud is ontkoppeld. De afspraken staan nog in je agenda. Het app-wachtwoord is verwijderd.", "gelukt")
+    if actie == "ha_zonder_wissen":
+        opslag.schrijf_ha({"aan": False})
+        flash("De Home Assistant-agenda staat uit. De afspraken staan nog in die agenda.", "gelukt")
     if actie == "oude_laten_staan":
         opslag.zet_vorige_agenda("", "")
         flash("De oude afspraken blijven in de vorige agenda staan.", "gelukt")
