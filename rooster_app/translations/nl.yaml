@@ -11,18 +11,13 @@ configuration:
   gebruikersnaam:
     name: MyManus-gebruikersnaam
     description: >-
-      Waarmee je inlogt op MyManus. Je kunt dit ook leeg laten en in de app
-      invullen.
+      Waarmee je inlogt op MyManus. Na een wijziging start je de add-on
+      opnieuw.
   wachtwoord:
     name: MyManus-wachtwoord
     description: >-
-      Je wachtwoord voor MyManus, afgeschermd weergegeven. Je kunt dit ook
-      leeg laten en in de app invullen.
-  sync_uren:
-    name: Automatisch vernieuwen (uren)
-    description: >-
-      Om de hoeveel uur je rooster wordt opgehaald. Standaard is dat elke
-      4 uur. Zelf vernieuwen kan altijd.
+      Je wachtwoord voor MyManus, afgeschermd weergegeven. Na een wijziging
+      start je de add-on opnieuw.
   verlof_opbouw_uren:
     name: Verlofopbouw (uren per jaar)
     description: >-
