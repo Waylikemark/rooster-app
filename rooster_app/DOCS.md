@@ -2,7 +2,7 @@
 
 MyManus-rooster in de zijbalk van Home Assistant: gewerkte dagen, uren tegenover
 je contract, een geschat bruto en netto, en je diensten in een gedeelde
-iCloud-agenda.
+iCloud-agenda en in een agenda van Home Assistant.
 
 De add-on leest alleen. Inloggen bij MyManus is de enige keer dat er iets
 naar de server gaat; diensten wijzigen, verlof aanvragen of uren bevestigen
@@ -59,7 +59,7 @@ Dit is het startscherm.
 - In de huidige maand zijn voorbije diensten verborgen. Tik op de dag in de
   kalender om er een te zien.
 - Goedgekeurd verlof gaat van je dienst af. Dit geldt alleen op dit tabblad:
-  Maand en de iCloud-agenda tonen de dienst nog wel.
+  Maand en de agenda's tonen de dienst nog wel.
 
 Met de knoppen bovenaan wissel je tussen **Maand**, **Week** en **Dag**. De
 maandweergave is hierboven beschreven. Week en dag tonen per dag je diensten
@@ -78,7 +78,7 @@ verborgen op het tabblad Rooster. Onder **Instellingen → Geavanceerd** kies je
 per code of je ze toch wilt zien. Staat de markering aan (**Instellingen →
 Rooster**), dan krijgt zo'n dienst een rode streep en de naam van de code.
 Een dienst zonder bekende code is altijd zichtbaar. Dezelfde keuze bepaalt wat
-naar je iCloud-agenda gaat; verborgen diensten verdwijnen daar bij de volgende
+naar je agenda's gaat (iCloud en Home Assistant); verborgen diensten verdwijnen daar bij de volgende
 synchronisatie. Het tabblad Maand en Saldo houden hier nog geen rekening mee.
 
 ## Wat er wordt opgehaald
@@ -97,12 +97,13 @@ Eens per paar uur, en als je op **Vernieuwen** tikt:
   de aanduiding dat hij nog niet is goedgekeurd. Het tabblad Verlof
   rekent daar zelf een saldo uit; zie hieronder.
 
-Staat de gedeelde iCloud-agenda aan, dan schrijft de add-on daarna de
-diensten van datzelfde venster naar die agenda. Verlof gaat alleen mee als je
-dat aanzet onder **Instellingen → Agenda**.
+Staan de gedeelde iCloud-agenda en/of de Home Assistant-agenda aan, dan schrijft
+de add-on daarna de diensten van datzelfde venster naar die agenda's. Verlof
+gaat alleen mee als je dat aanzet onder **Instellingen → Agenda's**, voor beide
+agenda's tegelijk.
 
-De titel van een dienst in de agenda stel je in onder **Instellingen → iCloud →
-Titel van afspraken**. Je schrijft gewone tekst met velden tussen accolades,
+De titel van een dienst in de agenda's stel je in onder **Instellingen →
+Agenda's**. Hij geldt voor iCloud en voor Home Assistant. Je schrijft gewone tekst met velden tussen accolades,
 bijvoorbeeld `Werken {filiaal}`. De beschikbare velden staan in de tabel hieronder.
 Een leeg veld laat zijn scheidingsteken weg. Onder het invoerveld zie je meteen
 hoe de titel van je volgende dienst wordt.
@@ -289,6 +290,43 @@ aanpassen.
 - [Belastingdienst, witte maandtabel 2026](https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_mnd_nl_std_20260101.pdf)
 - [Belastingdienst, tabel bijzondere beloningen 2026](https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_bb_nl_std_20260101.pdf)
 
+## Agenda van Home Assistant
+
+Home Assistant heeft zelf agenda's. De add-on zet je diensten ook daarin, met
+dezelfde regels als bij iCloud: dezelfde uurcodes, dezelfde titel, dezelfde
+keuze voor verlof. Een herinnering hoort er niet bij; die stel je in Home
+Assistant zelf in met een automatisering.
+
+Deze agenda staat standaard aan. Kort na het starten van de add-on na de update
+maakt hij een Lokale agenda (de agenda-integratie `local_calendar` van
+Home Assistant) met de naam **Werk** plus je bedrijfsnaam, bijvoorbeeld
+`Werk Odido`. Bestaat er al een schrijfbare agenda met die naam, dan gebruikt
+hij die. Daarna vult hij de agenda met je diensten.
+
+Onder **Instellingen → Home Assistant-agenda** kun je:
+
+- **Andere agenda kiezen**: een andere schrijfbare agenda uit Home Assistant, of
+  een nieuwe met een eigen naam. De add-on vult eerst de nieuwe agenda en wist
+  daarna de afspraken van deze app uit de vorige.
+- **Uitzetten**: dit vraagt om bevestiging, want de afspraken die deze app in de
+  agenda heeft gezet, worden gewist. De agenda zelf blijft in Home Assistant
+  staan. Je kunt hem later weer aanzetten.
+
+De add-on raakt alleen afspraken aan die hij zelf heeft gezet. Die herken je
+aan een regel `[rooster-app:…]` onderaan de notitie. Haal je die regel weg,
+dan ziet de add-on de afspraak niet meer als zijn eigen, en komt er een nieuwe.
+Afspraken van jezelf in dezelfde agenda blijven staan.
+
+**Toestemming.** Hiervoor staat `homeassistant_api: true` in de add-on. Home
+Assistant vraagt daarom bij de update om extra toestemming. De add-on gebruikt
+die toegang alleen om agenda's te lezen en afspraken in je gekozen agenda te
+zetten, te wijzigen en te wissen. Hij doet dit via de Supervisor van Home
+Assistant, niet via het internet. Zonder toestemming blijft de rest van de
+add-on werken en zie je bij Instellingen een melding.
+
+Deze agenda werkt alleen in de add-on, niet in de losse versie zonder Home
+Assistant.
+
 ## Gedeelde iCloud-agenda
 
 De add-on zet je diensten in een agenda die je al hebt, ook als je die met
@@ -308,8 +346,7 @@ weg in de agenda-app.
    ingelogd, zie je alleen dit scherm. De add-on controleert meteen of het
    wachtwoord klopt en haalt al je agenda's op.
 4. Loop de stappen door. Kies een agenda, of maak een nieuwe (voorgesteld
-   wordt `Werk`). Stel daarna de herinnering in, de titel van een afspraak
-   en of verlof ook in de agenda komt. Op de laatste stap controleer je alles
+   wordt `Werk`). Stel daarna de herinnering in. Op de laatste stap controleer je alles
    en tik je op **Opslaan en synchroniseren**. Er is een voortgangsbalk; je
    kunt de pagina verlaten, het werk gaat door.
 5. Daarna staan de diensten van ongeveer twee maanden terug tot
@@ -319,9 +356,9 @@ weg in de agenda-app.
    zegt hoeveel afspraken er in het rooster horen, hoeveel er van deze app
    in de agenda stonden, en hoeveel er nieuw, bijgewerkt of weg zijn.
    Blijft de agenda leeg, tik dan bij Instellingen
-   → Geavanceerd op **Agenda opnieuw vullen**. Standaard heet een dienst
+   → Geavanceerd op **Agenda's opnieuw vullen**. Standaard heet een dienst
    bijvoorbeeld `17:00 - Bouwmarkt Voorbeeld`: de eindtijd en de winkelnaam;
-   de titel stel je zelf in. In de notitie
+   de titel stel je zelf in onder Instellingen → Agenda's. In de notitie
    staan de winkel met winkelcode, de afdeling als `07 - Verkoop`, de
    gewerkte tijd (`6u15m`), de pauze (`0u45m`) en de uurcode, bijvoorbeeld
    `Uurcode: 99 Gewerkt`. Onderaan staat
@@ -349,8 +386,9 @@ alleen binnen die periode en alleen als de afspraak van deze add-on is.
 Buiten die periode laat de app bestaande afspraken staan. Schuift alleen
 de tijd, dan wordt dezelfde afspraak bijgewerkt.
 
-**Instellingen achteraf wijzigen.** Herinnering, titel en verlof sla je los
-van elkaar op. De afspraken die al in je agenda staan worden daarna
+**Instellingen achteraf wijzigen.** De herinnering sla je op bij iCloud. De titel
+en de verlofkeuze staan onder Instellingen → Agenda's en gelden voor alle
+agenda's. De afspraken die al in je agenda's staan worden daarna
 bijgewerkt; er komen geen nieuwe bij.
 
 **Van agenda wisselen.** Kies bij Instellingen → iCloud een andere agenda. De
@@ -361,8 +399,8 @@ kun je het opnieuw proberen of de oude afspraken laten staan.
 **iCloud ontkoppelen.** Dit vraagt eerst om bevestiging, want alle afspraken die
 deze app in de agenda heeft gezet, worden verwijderd, ook die van eerdere
 maanden. Afspraken van anderen blijven staan. Daarna worden het Apple-id en het
-app-wachtwoord verwijderd, en gaan de herinnering, de titel en de keuze voor
-verlof terug naar de standaard. De uurcodes blijven staan, want die gelden ook
+app-wachtwoord verwijderd, en gaat de herinnering terug naar de standaard. De titel
+en de keuze voor verlof blijven staan, want die gelden ook voor Home Assistant. De uurcodes blijven staan, want die gelden ook
 voor het tabblad Rooster. Lukt het wissen niet, dan wordt er niets
 ontkoppeld; je kunt het opnieuw proberen, of toch ontkoppelen zonder de
 afspraken te wissen. Het kenmerk waarmee de app zijn eigen afspraken herkent,
@@ -378,7 +416,7 @@ overneemt en er geen tweede reeks ontstaat.
 4. Loop de twee contractperioden na: uren per week, all-in, vakantiegeld,
    pensioenpercentage en franchise, en de toeslagregels.
 5. Zet bij Instellingen de gedeelde iCloud-agenda aan als de diensten in een
-   agenda moeten die je al hebt.
+   agenda moeten die je al hebt. De agenda van Home Assistant staat al aan.
 
 Na een update: stop de add-on en start hem opnieuw. Alleen opslaan is niet
 genoeg, anders blijft de vorige versie draaien.
