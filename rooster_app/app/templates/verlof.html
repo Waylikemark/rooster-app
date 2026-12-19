@@ -1,26 +1,37 @@
 {% extends "_layout.html" %}
 {% block title %}Verlof · Rooster{% endblock %}
-{% macro cel(c, in_dagen) -%}
-{%- if c is none -%}—
-{%- elif in_dagen -%}{% if c.dagen is none %}—{% else %}{{ c.dagen|nummer }} dagen{% endif %}
-{%- else -%}{% if c.uren is none %}—{% else %}{{ c.uren|uren }} uur{% endif %}{% if c.dagen is not none %}<br><small>{{ c.dagen|nummer }} dagen</small>{% endif %}
+{# Eén getal: groot in de eenheid van MyManus, de andere eenheid klein ernaast. #}
+{% macro getal(c, in_dagen) -%}
+{%- if c is none or (in_dagen and c.dagen is none) or (not in_dagen and c.uren is none) -%}
+<span class="sb-groot">—</span>
+{%- elif in_dagen -%}
+<span class="sb-groot">{{ c.dagen|nummer }}</span> <span class="sb-eenheid">dagen</span>{% if c.uren is not none %} <span class="sb-dagen">{{ c.uren|uren }} uur</span>{% endif %}
+{%- else -%}
+<span class="sb-groot{% if c.uren < 0 %} negatief{% endif %}">{{ c.uren|uren }}</span> <span class="sb-eenheid">uur</span>{% if c.dagen is not none %} <span class="sb-dagen">{{ c.dagen|nummer }} dagen</span>{% endif %}
 {%- endif -%}
 {%- endmacro %}
-{% macro tabel(rijen, in_dagen, peil) %}
-<table style="width:100%;border-collapse:collapse">
+{# Een cel in de tabel: het getal, daaronder de andere eenheid. #}
+{% macro cel(c, in_dagen) -%}
+{%- if c is none -%}—
+{%- elif in_dagen -%}{% if c.dagen is none %}—{% else %}{{ c.dagen|nummer }}{% endif %}{% if c.uren is not none %}<span class="vt-d">{{ c.uren|uren }} uur</span>{% endif %}
+{%- else -%}{% if c.uren is none %}—{% else %}{{ c.uren|uren }}{% endif %}{% if c.dagen is not none %}<span class="vt-d">{{ c.dagen|nummer }} dagen</span>{% endif %}
+{%- endif -%}
+{%- endmacro %}
+{% macro tabel(rijen, in_dagen, peil, jaar_tot) %}
+<table class="vt">
   <thead>
     <tr>
-      <th style="text-align:left"></th>
-      <th style="text-align:right">{% if peil %}Per {{ peil.day }} {{ maandnaam(peil.year, peil.month).split()[0] }}{% else %}Nu{% endif %}</th>
-      <th style="text-align:right">Einde verlofjaar</th>
+      <th></th>
+      <th>{% if peil %}{{ peil.day }} {{ maandnaam(peil.year, peil.month).split()[0][:3] }}{% else %}Nu{% endif %}</th>
+      <th>{{ jaar_tot.day }} {{ maandnaam(jaar_tot.year, jaar_tot.month).split()[0][:3] }}</th>
     </tr>
   </thead>
   <tbody>
     {% for rij in rijen %}
-    <tr{% if rij.sleutel == "eind" %} style="font-weight:600"{% endif %}>
+    <tr{% if rij.sleutel == "eind" %} class="totaal"{% endif %}>
       <td>{{ rij.label }}</td>
-      <td style="text-align:right">{{ cel(rij.nu, in_dagen) }}</td>
-      <td style="text-align:right">{{ cel(rij.einde, in_dagen) }}</td>
+      <td>{{ cel(rij.nu, in_dagen) }}</td>
+      <td>{{ cel(rij.einde, in_dagen) }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -38,58 +49,85 @@
 {% endfor %}
 {% endmacro %}
 {% block inhoud %}
+<style>
+  .sb + .sb { margin-top: 18px; }
+  .sb-kop { color: var(--zacht); font-size: 0.85rem; font-weight: 650; }
+  .sb-reg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 2px; }
+  .sb-groot { font-size: clamp(1.8rem, 8vw, 2.15rem); font-weight: 750; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .sb-groot.negatief { color: var(--fout); }
+  .sb-eenheid { font-size: 1.05rem; font-weight: 650; }
+  .sb-dagen { color: var(--zacht); font-size: 0.95rem; }
+  .vt { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .vt th { color: var(--zacht); font-size: 0.8rem; font-weight: 650; text-align: right; padding: 0 0 6px; }
+  .vt td { padding: 8px 0; border-top: 1px solid var(--lijn); text-align: right; vertical-align: top; }
+  .vt td:first-child { text-align: left; color: var(--zacht); }
+  .vt-d { display: block; color: var(--zacht); font-size: 0.78rem; }
+  .vt tr.totaal td { font-weight: 700; color: var(--tekst); }
+  .vt tr.totaal td:first-child { color: var(--tekst); }
+  details.kaart > summary { cursor: pointer; font-weight: 700; color: var(--zacht); list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  details.kaart > summary::-webkit-details-marker { display: none; }
+  details.kaart > summary::after { content: "▾"; }
+  details.kaart[open] > summary::after { content: "▴"; }
+  .vt-naam { margin: 16px 0 6px; font-weight: 700; }
+</style>
 {% if not stand %}
 <section class="kaart">
   <h2>Verlofsaldo</h2>
   <p class="leeg">Er is geen verlofsaldo van MyManus opgehaald. Synchroniseer eerst. Blijft dit leeg, dan levert je werkgever het saldo niet via MyManus.</p>
 </section>
 {% else %}
-{% set hoofd = stand.nu %}
-{% set waarde = (hoofd.dagen if stand.in_dagen else hoofd.uren) if hoofd else none %}
+{% set grens = stand.grens %}
+{% set grens_tekst = grens.day ~ " " ~ maandnaam(grens.year, grens.month).split()[0] %}
 <section class="kaart">
   <h2>Verlofsaldo</h2>
   {% if stand.niet_berekend %}
   <p class="zacht negatief">MyManus heeft het saldo nog niet berekend. De getallen hieronder kunnen leeg of niet kloppend zijn.</p>
   {% endif %}
-  <p class="netto{% if waarde is not none and waarde < 0 %} negatief{% endif %}">{% if waarde is none %}—{% elif stand.in_dagen %}{{ waarde|nummer }}{% else %}{{ waarde|uren }}{% endif %}</p>
-  <p class="zacht{% if waarde is not none and waarde < 0 %} negatief{% endif %}">{{ stand.eenheid }}{% if not stand.in_dagen and hoofd and hoofd.dagen is not none %} ({{ hoofd.dagen|nummer }} dagen){% endif %}{% if waarde is not none and waarde < 0 %}, in de min{% endif %}{% if stand.peildatum %} · volgens MyManus per {{ stand.peildatum.day }} {{ maandnaam(stand.peildatum.year, stand.peildatum.month) }}{% endif %}</p>
-  <div class="statistiek">
-    <div>
-      <span class="cijfer">{{ cel(stand.einde, stand.in_dagen) }}</span>
-      <span class="bij">einde verlofjaar</span>
-    </div>
+  <div class="sb">
+    <div class="sb-kop">{% if stand.peildatum %}Saldo per {{ grens_tekst }}{% else %}Saldo nu{% endif %}</div>
+    <div class="sb-reg">{{ getal(stand.nu, stand.in_dagen) }}</div>
   </div>
-  <p class="zacht">Verlofjaar {{ stand.jaar_van.day }} {{ maandnaam(stand.jaar_van.year, stand.jaar_van.month) }} tot en met {{ stand.jaar_tot.day }} {{ maandnaam(stand.jaar_tot.year, stand.jaar_tot.month) }}.{% if bijgewerkt != "nog niet" %} Opgehaald {{ bijgewerkt }}.{% endif %} Alles op deze pagina komt uit MyManus; de app rekent hier niets zelf.</p>
-  <p class="zacht">Het saldo geldt per de datum hierboven, meestal het einde van de laatst afgesloten periode. Verlof dat daarna is opgenomen of ingepland staat onderaan en zit nog niet in dit getal.</p>
+  <div class="sb">
+    <div class="sb-kop">Verwacht saldo einde verlofjaar ({{ stand.jaar_tot.day }} {{ maandnaam(stand.jaar_tot.year, stand.jaar_tot.month).split()[0] }})</div>
+    <div class="sb-reg">{{ getal(stand.einde, stand.in_dagen) }}</div>
+  </div>
+  <p class="zacht">Volgens MyManus{% if bijgewerkt != "nog niet" %}, opgehaald {{ bijgewerkt }}{% endif %}. De app rekent hier niets zelf.{% if stand.peildatum %} MyManus heeft het saldo berekend tot en met {{ grens_tekst }}.{% endif %}</p>
+  {% if stand.later %}
+  <p class="zacht">Verlof na {{ grens_tekst }} zit nog niet in het saldo. Je vindt het in de kaart "Verlof na {{ grens_tekst }}" hieronder.</p>
+  {% endif %}
 </section>
-
-<section class="kaart">
-  <h2>Opbouw en opname</h2>
-  {{ tabel(stand.rijen, stand.in_dagen, stand.peildatum) }}
-</section>
-
-{% for rekening in stand.rekeningen %}
-<section class="kaart">
-  <h2>{{ rekening.naam }}</h2>
-  {{ tabel(rekening.rijen, stand.in_dagen, stand.peildatum) }}
-</section>
-{% endfor %}
 
 {% if stand.later %}
 <section class="kaart">
-  <h2>Na de stand van MyManus</h2>
-  <p class="zacht">Verlof dat na de datum van het saldo valt: ingepland of net opgenomen. De uren staan er alleen bij als MyManus ze bij die regel zet.</p>
+  <h2>Verlof na {{ grens_tekst }}</h2>
+  <p class="zacht">Opgenomen of ingepland, maar nog niet verwerkt in het saldo. De uren staan er alleen bij als MyManus ze bij die regel zet.</p>
   {{ regels(stand.later) }}
 </section>
 {% endif %}
 
 <section class="kaart">
-  <h2>Opgenomen dit verlofjaar</h2>
+  <h2>Opbouw en opname</h2>
+  <p class="zacht">In uur, met de dagen eronder.</p>
+  {{ tabel(stand.rijen, stand.in_dagen, stand.peildatum, stand.jaar_tot) }}
+</section>
+
+{% if stand.rekeningen %}
+<details class="kaart">
+  <summary>Per soort verlof ({{ stand.rekeningen|length }})</summary>
+  {% for rekening in stand.rekeningen %}
+  <div class="vt-naam">{{ rekening.naam }}</div>
+  {{ tabel(rekening.rijen, stand.in_dagen, stand.peildatum, stand.jaar_tot) }}
+  {% endfor %}
+</details>
+{% endif %}
+
+<details class="kaart">
+  <summary>Opgenomen verlof dit jaar ({{ stand.eerder|length }})</summary>
   {% if stand.eerder %}
   {{ regels(stand.eerder) }}
   {% else %}
   <p class="leeg">Er is geen verlof opgehaald in dit verlofjaar. Verlof buiten het ophaalvenster staat hier niet; zie Instellingen → Synchroniseren.</p>
   {% endif %}
-</section>
+</details>
 {% endif %}
 {% endblock %}
