@@ -18,13 +18,3 @@ configuration:
     description: >-
       Je wachtwoord voor MyManus, afgeschermd weergegeven. Na een wijziging
       start je de add-on opnieuw.
-  verlof_opbouw_uren:
-    name: Verlofopbouw (uren per jaar)
-    description: >-
-      Het aantal verlofuren dat je in een vol jaar opbouwt. De standaard van
-      144 hoort bij een contract van 30 uur, dus pas dit aan jouw contract aan.
-  verlof_vanaf:
-    name: Verlof berekenen vanaf
-    description: >-
-      Startdatum van je verlofsaldo, als JJJJ-MM-DD (standaard 2026-10-01).
-      Over de tijd daarvoor wordt niets berekend.
