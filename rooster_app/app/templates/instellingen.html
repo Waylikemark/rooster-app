@@ -90,6 +90,14 @@ details.iset > .binnen { padding-top: 4px; }
       </form>
       {% endif %}
     </section>
+    <section class="kaart">
+      <h2>MyManus-gegevens exporteren</h2>
+      <p class="zacht">Haalt op wat MyManus aanlevert (verlof, afgesloten maanden, je profiel en het rooster van deze en vorige week) en zet het in één tekstbestand om te delen bij een vraag of fout. Je medewerkersnummer, id's, namen en vrije tekst gaan er eerst uit. Er wordt niets gewijzigd bij MyManus.</p>
+      <form method="post" action="{{ url_for('diagnose_export') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="secundair">Bestand downloaden</button>
+      </form>
+    </section>
   </div>
 </details>
 
