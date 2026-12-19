@@ -222,6 +222,10 @@ class HaClient:
     def verwijder_afspraak(self, entity: str, uid: str) -> None:
         self._opdracht("calendar/event/delete", entity_id=entity, uid=uid)
 
+    def hernoem_agenda(self, entity: str, naam: str) -> None:
+        """Geef de agenda een andere naam in Home Assistant (de naam van de entiteit)."""
+        self._opdracht("config/entity_registry/update", entity_id=entity, name=naam)
+
     def sluit(self) -> None:
         ws, self._ws = self._ws, None
         if ws is not None:
@@ -337,13 +341,14 @@ def agenda_vastzetten(opslag, client) -> dict:
     agendas = client.agendas()
     if inst["entity"]:
         bekend = next((a for a in agendas if a["entity"] == inst["entity"]), None)
-        if bekend is None:
-            raise HaFout(
-                f"De agenda {inst['entity']} bestaat niet meer in Home Assistant. Kies een andere agenda onder Instellingen.")
-        if not bekend["schrijfbaar"]:
-            raise HaFout(f"In de agenda {bekend['naam']} kan Home Assistant geen afspraken zetten. Kies een andere agenda.")
-        opslag.schrijf_ha({"agenda_naam": bekend["naam"]})
-        return bekend
+        if bekend is not None:
+            if not bekend["schrijfbaar"]:
+                raise HaFout(f"In de agenda {bekend['naam']} kan Home Assistant geen afspraken zetten.")
+            opslag.schrijf_ha({"agenda_naam": bekend["naam"]})
+            return bekend
+        # De agenda is in Home Assistant verwijderd: er komt een nieuwe.
+        opslag.schrijf_ha({"entity": "", "agenda_naam": ""})
+        inst = opslag.lees_ha()
     naam = inst["naam"] or opslag.ha_standaardnaam()
     bestaand = next((a for a in agendas if a["schrijfbaar"] and a["naam"].strip().lower() == naam.lower()), None)
     gekozen = bestaand or client.maak_agenda(naam)
