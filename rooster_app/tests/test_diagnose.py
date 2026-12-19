@@ -82,3 +82,18 @@ def test_zonder_inloggegevens_geen_download_maar_een_melding(client, monkeypatch
     html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
     antwoord = client.post("/instellingen/diagnose", data={"csrf_token": csrf_uit(html)}, headers=INGRESS, follow_redirects=True)
     assert "Vul eerst je MyManus-gebruikersnaam" in antwoord.get_data(as_text=True)
+
+
+def test_verlofweken_kiest_recent_verlof_en_per_soort_de_laatste_twee():
+    from datetime import date as d
+    verloven = [
+        {"van": d(2026, 11, 11), "soort": "Verlof opname"},
+        {"van": d(2026, 9, 9), "soort": "Verlof opname"},
+        {"van": d(2026, 7, 16), "soort": "Verlof opname"},
+        {"van": d(2026, 6, 18), "soort": "Bijzonder verlof"},
+        {"van": d(2026, 2, 6), "soort": "Verlof opname"},
+        {"van": d(2027, 1, 16), "soort": "Verlof opname"},  # nog niet voorbij
+    ]
+    weken = diagnose.verlofweken(verloven, d(2026, 12, 19))
+    assert (2026, 25) in weken and (2026, 46) in weken and (2027, 2) not in weken
+    assert len(weken) == len(set(weken)) <= diagnose.MAX_VERLOFWEKEN
