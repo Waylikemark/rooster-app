@@ -1,62 +1,95 @@
 {% extends "_layout.html" %}
 {% block title %}Verlof · Rooster{% endblock %}
+{% macro cel(c, in_dagen) -%}
+{%- if c is none -%}—
+{%- elif in_dagen -%}{% if c.dagen is none %}—{% else %}{{ c.dagen|nummer }} dagen{% endif %}
+{%- else -%}{% if c.uren is none %}—{% else %}{{ c.uren|uren }} uur{% endif %}{% if c.dagen is not none %}<br><small>{{ c.dagen|nummer }} dagen</small>{% endif %}
+{%- endif -%}
+{%- endmacro %}
+{% macro tabel(rijen, in_dagen, peil) %}
+<table style="width:100%;border-collapse:collapse">
+  <thead>
+    <tr>
+      <th style="text-align:left"></th>
+      <th style="text-align:right">{% if peil %}Per {{ peil.day }} {{ maandnaam(peil.year, peil.month).split()[0] }}{% else %}Nu{% endif %}</th>
+      <th style="text-align:right">Einde verlofjaar</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for rij in rijen %}
+    <tr{% if rij.sleutel == "eind" %} style="font-weight:600"{% endif %}>
+      <td>{{ rij.label }}</td>
+      <td style="text-align:right">{{ cel(rij.nu, in_dagen) }}</td>
+      <td style="text-align:right">{{ cel(rij.einde, in_dagen) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% macro regels(lijst) %}
+{% for regel in lijst %}
+<div class="dienst">
+  <div>
+    <div class="wanneer">{{ regel.titel }}</div>
+    <div class="zacht" style="margin:0">{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}{% if regel.aangevraagd %} · aangevraagd{% endif %}{% if regel.soort %} · {{ regel.soort }}{% endif %}</div>
+  </div>
+  {% if regel.uren is not none %}<div class="tijden">{{ regel.uren|uren }} uur</div>{% endif %}
+</div>
+{% endfor %}
+{% endmacro %}
 {% block inhoud %}
+{% if not stand %}
 <section class="kaart">
   <h2>Verlofsaldo</h2>
-  <p class="netto{% if nu.saldo < 0 %} negatief{% endif %}">{{ nu.saldo|uren }}</p>
-  <p class="zacht{% if nu.saldo < 0 %} negatief{% endif %}">uur{% if nu.saldo < 0 %}, in de min{% endif %}</p>
+  <p class="leeg">Er is geen verlofsaldo van MyManus opgehaald. Synchroniseer eerst. Blijft dit leeg, dan levert je werkgever het saldo niet via MyManus.</p>
+</section>
+{% else %}
+{% set hoofd = stand.nu %}
+{% set waarde = (hoofd.dagen if stand.in_dagen else hoofd.uren) if hoofd else none %}
+<section class="kaart">
+  <h2>Verlofsaldo</h2>
+  {% if stand.niet_berekend %}
+  <p class="zacht negatief">MyManus heeft het saldo nog niet berekend. De getallen hieronder kunnen leeg of niet kloppend zijn.</p>
+  {% endif %}
+  <p class="netto{% if waarde is not none and waarde < 0 %} negatief{% endif %}">{% if waarde is none %}—{% elif stand.in_dagen %}{{ waarde|nummer }}{% else %}{{ waarde|uren }}{% endif %}</p>
+  <p class="zacht{% if waarde is not none and waarde < 0 %} negatief{% endif %}">{{ stand.eenheid }}{% if not stand.in_dagen and hoofd and hoofd.dagen is not none %} ({{ hoofd.dagen|nummer }} dagen){% endif %}{% if waarde is not none and waarde < 0 %}, in de min{% endif %}{% if stand.peildatum %} · volgens MyManus per {{ stand.peildatum.day }} {{ maandnaam(stand.peildatum.year, stand.peildatum.month) }}{% endif %}</p>
   <div class="statistiek">
     <div>
-      <span class="cijfer">{{ nu.opgebouwd|uren }}</span>
-      <span class="bij">opgebouwd</span>
-    </div>
-    <div>
-      <span class="cijfer">{{ nu.opgenomen|uren }}</span>
-      <span class="bij">opgenomen</span>
-    </div>
-    <div>
-      <span class="cijfer">{{ nu.openstaand|uren }}</span>
-      <span class="bij">aangevraagd</span>
+      <span class="cijfer">{{ cel(stand.einde, stand.in_dagen) }}</span>
+      <span class="bij">einde verlofjaar</span>
     </div>
   </div>
-  <p class="zacht">Opbouw is {{ nu.uren_per_jaar|nummer }} uur per kalenderjaar, per dag, vanaf {{ nu.start.day }} {{ maandnaam(nu.start.year, nu.start.month) }}. Vóór die datum is er geen saldo. Goedgekeurd verlof tot vandaag is opgenomen. Een open aanvraag staat bij aangevraagd en gaat nog niet van dit getal af.</p>
-  {% if nu.goedgekeurd_later > 0 %}
-  <p class="zacht">Er staat nog {{ nu.goedgekeurd_later|uren }} uur goedgekeurd verlof na vandaag. Dat gaat er pas af op de datum van dat verlof.</p>
-  {% endif %}
-  <p class="zacht">Het aantal uur per jaar en de startdatum staan in {% if zelfstandig %}<code>data/options.json</code> op de Pi{% else %}de configuratie van de add-on{% endif %}.</p>
+  <p class="zacht">Verlofjaar {{ stand.jaar_van.day }} {{ maandnaam(stand.jaar_van.year, stand.jaar_van.month) }} tot en met {{ stand.jaar_tot.day }} {{ maandnaam(stand.jaar_tot.year, stand.jaar_tot.month) }}.{% if bijgewerkt != "nog niet" %} Opgehaald {{ bijgewerkt }}.{% endif %} Alles op deze pagina komt uit MyManus; de app rekent hier niets zelf.</p>
+  <p class="zacht">Het saldo geldt per de datum hierboven, meestal het einde van de laatst afgesloten periode. Verlof dat daarna is opgenomen of ingepland staat onderaan en zit nog niet in dit getal.</p>
 </section>
 
 <section class="kaart">
-  <h2>Saldo op datum</h2>
-  <form method="get" action="{{ url_for('verlof') }}">
-    <label class="veld">Datum
-      <input type="date" name="op" value="{{ op.peildatum.isoformat() }}" required>
-    </label>
-    <button type="submit">Bekijk</button>
-  </form>
-  <div class="regel">
-    <span class="links">Verwacht saldo op {{ op.peildatum.day }} {{ maandnaam(op.peildatum.year, op.peildatum.month) }}<small>inclusief aangevraagd verlof tot die datum</small></span>
-    <span class="getal{% if op.verwacht < 0 %} negatief{% endif %}">{{ op.verwacht|uren }} uur</span>
-  </div>
-  {% if op.verwacht < 0 %}
-  <p class="zacht negatief">Dit verwachte saldo is negatief: {{ op.verwacht|uren }} uur in de min.</p>
-  {% endif %}
-  <p class="zacht">Opgebouwd {{ op.opgebouwd|uren }}, opgenomen {{ op.opgenomen|uren }}, aangevraagd {{ op.aangevraagd|uren }}.</p>
+  <h2>Opbouw en opname</h2>
+  {{ tabel(stand.rijen, stand.in_dagen, stand.peildatum) }}
 </section>
 
+{% for rekening in stand.rekeningen %}
 <section class="kaart">
-  <h2>Opgehaald verlof</h2>
-  <p class="zacht">Uren komen uit MyManus als die erbij staan. Anders schatten we de ingeroosterde uren van die dag, of zonder dienst een vijfde van de contracturen op maandag tot en met vrijdag.</p>
-  {% for regel in op.regels %}
-  <div class="dienst">
-    <div>
-      <div class="wanneer">{{ regel.titel }}</div>
-      <div class="zacht" style="margin:0">{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %} · {% if regel.aangevraagd %}aangevraagd{% else %}opgenomen{% endif %} · {% if regel.geschat %}geschat{% else %}uit MyManus{% endif %}{% if regel.meegeteld == 0 %} · telt nog niet mee{% elif regel.meegeteld != regel.uren %} · {{ regel.meegeteld|uren }} uur tot deze datum{% endif %}</div>
-    </div>
-    <div class="tijden">{{ regel.uren|uren }} uur</div>
-  </div>
+  <h2>{{ rekening.naam }}</h2>
+  {{ tabel(rekening.rijen, stand.in_dagen, stand.peildatum) }}
+</section>
+{% endfor %}
+
+{% if stand.later %}
+<section class="kaart">
+  <h2>Na de stand van MyManus</h2>
+  <p class="zacht">Verlof dat na de datum van het saldo valt: ingepland of net opgenomen. De uren staan er alleen bij als MyManus ze bij die regel zet.</p>
+  {{ regels(stand.later) }}
+</section>
+{% endif %}
+
+<section class="kaart">
+  <h2>Opgenomen dit verlofjaar</h2>
+  {% if stand.eerder %}
+  {{ regels(stand.eerder) }}
   {% else %}
-  <p class="leeg">Er is geen verlof opgehaald vanaf de startdatum.</p>
-  {% endfor %}
+  <p class="leeg">Er is geen verlof opgehaald in dit verlofjaar. Verlof buiten het ophaalvenster staat hier niet; zie Instellingen → Synchroniseren.</p>
+  {% endif %}
 </section>
+{% endif %}
 {% endblock %}
