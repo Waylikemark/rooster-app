@@ -12,13 +12,3 @@ configuration:
     description: >-
       The MyManus password. This field is masked. Restart the add-on after
       changing it.
-  verlof_opbouw_uren:
-    name: Leave accrual (hours per year)
-    description: >-
-      Hours of leave a full calendar year accrues. Default is 144. The app
-      divides this by 365 or 366, per day.
-  verlof_vanaf:
-    name: Leave from
-    description: >-
-      Date leave accrual starts, as YYYY-MM-DD. Default is 2026-10-01.
-      Before that date the balance stays at zero.
