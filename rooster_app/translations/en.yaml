@@ -6,15 +6,12 @@ configuration:
   gebruikersnaam:
     name: MyManus username
     description: >-
-      The username you use on MyManus. Leave empty to enter it inside the app.
+      The username you use on MyManus. Restart the add-on after changing it.
   wachtwoord:
     name: MyManus password
     description: >-
-      The MyManus password. This field is masked. Leave empty to enter it
-      inside the app.
-  sync_uren:
-    name: Sync interval (hours)
-    description: Hours between automatic syncs. Default is 4. Manual refresh is always available.
+      The MyManus password. This field is masked. Restart the add-on after
+      changing it.
   verlof_opbouw_uren:
     name: Leave accrual (hours per year)
     description: >-
