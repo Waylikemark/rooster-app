@@ -40,7 +40,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.12.2"
+VERSIE = "1.13.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -402,6 +402,8 @@ def rooster():
         )
     except rooster_pagina.OngeldigeAanvraag as fout:
         abort(400, str(fout))
+    anker = context["anker"]
+    context["venster_melding"] = _venster_melding(anker.year, anker.month)
     return render_template("rooster.html", **context)
 
 
@@ -433,6 +435,21 @@ def index():
         laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
         laatste_fout=opslag.meta_get("laatste_fout") or "",
         winkel=opslag.meta_get("winkel") or "",
+        venster_melding=_venster_melding(gekozen[0], gekozen[1]),
+    )
+
+
+def _venster_melding(jaar: int, maand: int) -> str:
+    """Een maand helemaal buiten het opgehaalde venster: wat er staat is van eerder, of er is niets."""
+    van, tot = opslag.bereik(vandaag())
+    eerste = date(jaar, maand, 1)
+    laatste = (date(jaar + (maand == 12), maand % 12 + 1, 1)) - timedelta(days=1)
+    if laatste >= van and eerste <= tot:
+        return ""
+    return (
+        f"Deze maand valt buiten wat de app ophaalt ({_datum_tekst(van)} t/m {_datum_tekst(tot)}). "
+        "Je ziet alleen wat eerder is opgehaald, en wijzigingen in het rooster komen hier niet binnen. "
+        "Het venster stel je in bij Instellingen, onder Synchroniseren."
     )
 
 
@@ -547,6 +564,13 @@ def _instellingen_context():
         "functie": opslag.meta_get("functie") or "",
         "perioden": perioden,
         "sync_uren": opslag.sync_uren(),
+        "venster_maanden": opslag.venster()[0],
+        "venster_weken": opslag.venster()[1],
+        "venster_max_maanden": opslag.MAX_MAANDEN_TERUG,
+        "venster_max_weken": opslag.MAX_WEKEN_VOORUIT,
+        "venster_tekst": _venster_tekst(),
+        "sync_standaard": _sync_is_standaard(),
+        "inlogformulier": ZELFSTANDIG or bron == "app",
         "geboortedatum": opslag.meta_get("geboortedatum") or "",
         "loonschaal": opslag.meta_get("loonschaal") or "",
         "loonschaal_voorstel": _loonschaal_voorstel(),
@@ -558,6 +582,19 @@ def _instellingen_context():
         "titel_velden": agenda_titel.VELDEN,
         "titel_voorbeeld": _titel_voorbeeld(),
     }
+
+
+def _venster_tekst() -> str:
+    van, tot = opslag.bereik(vandaag())
+    return f"Nu van {_datum_tekst(van)} tot {_datum_tekst(tot)}."
+
+
+def _datum_tekst(dag: date) -> str:
+    return f"{dag.day} {maandnaam(dag.year, dag.month).split()[0].lower()} {dag.year}"
+
+
+def _sync_is_standaard() -> bool:
+    return all(opslag.meta_get(s) in (None, "") for s in ("sync_uren", "venster_maanden_terug", "venster_weken_vooruit"))
 
 
 def _titel_voorbeeld() -> tuple[str, bool, dict]:
@@ -634,6 +671,31 @@ def gegevens_opslaan():
 def rooster_opslaan():
     opslag.meta_set("uurcode_markeren", "1" if request.form.get("markeren") else "0")
     flash("Opgeslagen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/synchronisatie", methods=["POST"])
+def synchronisatie_opslaan():
+    if request.form.get("herstel"):
+        opslag.wis_synchronisatie()
+        flash("Het interval en het venster staan weer op de standaard.", "gelukt")
+        return redirect(url_for("instellingen"))
+    try:
+        uren = int(request.form.get("uren") or "")
+        maanden = int(request.form.get("maanden") or "")
+        weken = int(request.form.get("weken") or "")
+    except ValueError:
+        flash("Vul bij alle drie de velden een geheel getal in.", "fout")
+        return redirect(url_for("instellingen"))
+    if not 1 <= uren <= 168:
+        flash("Kies een interval tussen 1 en 168 uur.", "fout")
+    elif not 0 <= maanden <= opslag.MAX_MAANDEN_TERUG:
+        flash(f"Kies tussen 0 en {opslag.MAX_MAANDEN_TERUG} maanden terug.", "fout")
+    elif not 1 <= weken <= opslag.MAX_WEKEN_VOORUIT:
+        flash(f"Kies tussen 1 en {opslag.MAX_WEKEN_VOORUIT} weken vooruit.", "fout")
+    else:
+        opslag.zet_synchronisatie(uren, maanden, weken)
+        flash("Opgeslagen. Een groter venster wordt bij de volgende synchronisatie opgehaald. Tik op Nu synchroniseren om het meteen te doen.", "gelukt")
     return redirect(url_for("instellingen"))
 
 
