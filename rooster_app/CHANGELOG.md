@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.1
+
+- Verlof is overzichtelijker. Het saldo per de datum van MyManus en het verwachte saldo aan het einde van het verlofjaar staan nu onder elkaar, elk met een eigen kopje en in dezelfde vorm: het getal groot met de eenheid erachter, en de andere eenheid klein ernaast.
+- Verlof na de datum van het saldo staat in een eigen kaart met die datum in de titel, direct onder het saldo.
+- De tabel Opbouw en opname is korter: de eenheid staat eenmaal bovenaan en de dagen staan onder de uren. De uitsplitsing per soort verlof en de lijst met opgenomen verlof staan ingeklapt.
+
 ## 1.14.0
 
 - **Verlof volledig uit MyManus.** De tab Verlof toont het saldo dat MyManus geeft, per de datum waarvoor het geldt, met het verwachte saldo aan het einde van het verlofjaar, de opbouw en opname, en elke rekening apart (bij een werkgever met wettelijk en bovenwettelijk verlof). Het verlofjaar en de eenheid (uren of dagen) volgt MyManus. Verlof na de datum van het saldo staat apart.
