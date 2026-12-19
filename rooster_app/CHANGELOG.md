@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.3
+
+- Nieuw onder Instellingen → Geavanceerd: **MyManus-gegevens exporteren**. Eén tik geeft een tekstbestand met wat MyManus aanlevert: verlofsaldo, verlofboek en aanvragen, de afgesloten maanden van dit jaar, je profiel en het ruwe rooster van deze en vorige week, met alle velden die MyManus erbij zet. Je medewerkers- en filiaal-id, namen en vrije tekst worden er eerst uit gehaald; tokens en wachtwoorden zitten er nooit in. Alleen lezen: er wordt niets bij MyManus gewijzigd. Bedoeld om bij een vraag of fout mee te sturen.
+
+## 1.13.2
+
+- Het tabblad Maand toont de diensten niet meer; die staan op Rooster.
+
 ## 1.13.1
 
 - De optie `sync_uren` (automatisch vernieuwen) is uit de add-onconfiguratie gehaald. Het interval stel je alleen nog in de app in, onder Instellingen → Synchroniseren. Standaard blijft 4 uur. Een waarde die je eerder in de add-onconfiguratie had gezet, telt niet meer mee; kijk dus na of het interval nog klopt.
