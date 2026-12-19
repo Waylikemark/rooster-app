@@ -11,7 +11,7 @@
     <p class="zacht">{% if bestaat %}De afspraken blijven staan. Alleen de naam van de agenda verandert in Home Assistant.{% else %}De agenda is nog niet gemaakt. Hij krijgt deze naam zodra hij wordt gemaakt.{% endif %}</p>
     <button type="submit">Naam opslaan</button>
     <button type="submit" name="standaard" value="1" class="secundair">Standaard ({{ standaard }})</button>
-    <a class="knop secundair" href="{{ url_for('instellingen') }}">Annuleren</a>
   </form>
+  <p style="margin-top:12px"><a href="{{ url_for('instellingen') }}">Annuleren</a></p>
 </section>
 {% endblock %}
