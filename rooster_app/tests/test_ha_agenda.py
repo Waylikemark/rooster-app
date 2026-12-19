@@ -428,3 +428,11 @@ def test_eerste_keer_na_de_update_vult_de_agenda_zonder_myManus(monkeypatch):
     n = len(ha.opdrachten)
     main._ha_eerste_keer()  # tweede keer: al gedaan
     assert len(ha.opdrachten) == n
+
+
+def test_laatste_keer_staat_als_geleden_en_niet_als_iso(client, monkeypatch):
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
+    opslag.zet_ha_status(verslag="Klaar", laatste="2026-12-19T13:04:29+01:00")
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    assert "T13:04:29" not in html and "geleden" in html
+    assert "Laatste keer: nog niet" not in html.split("Home Assistant-agenda</summary>")[1]
