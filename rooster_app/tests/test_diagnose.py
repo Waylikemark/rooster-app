@@ -29,7 +29,7 @@ class Nep:
         if "fromData" in pad:
             return {"contractHours": 1920.0, "contracts": [{"employeeId": MEDEWERKER, "registerId": "50054685", "workingHours": 1920.0}]}
         if pad.endswith("vacation-status"):
-            return {"currentSumBalance": {"end": {"hours": 4800}}, "firstName": "Piet"}
+            return {"currentSumBalance": {"end": {"hours": 4800}}, "firstName": "Piet", "employeeName": "Achternaam, Piet"}
         if "/vacation/2026" in pad:
             return [{"fromDate": 46000, "toDate": 46001, "memo": "naar de dokter", "registerId": "123", "abbr": "VL"}]
         if "salary-period/2026" in pad:
@@ -50,7 +50,7 @@ def test_export_bevat_de_data_maar_geen_ids_namen_of_vrije_tekst(monkeypatch):
     assert data["vacation/2026"]["data"][0]["memo"] == "<weggehaald>"
     assert data["vacation/2026"]["data"][0]["abbr"] == "VL"
     assert data["vacation/2027"]["status"] == 404
-    for verboden in (MEDEWERKER, FILIAAL, "Piet", "geheim", "naar de dokter", "tok"):
+    for verboden in (MEDEWERKER, FILIAAL, "Piet", "Achternaam", "geheim", "naar de dokter", "tok"):
         assert verboden not in tekst
     samenvattingen = [naam for naam in data if naam.startswith("periodsummary")]
     assert len(samenvattingen) >= 4
