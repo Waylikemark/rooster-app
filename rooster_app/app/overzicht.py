@@ -340,10 +340,24 @@ def bouw_maand(
     vrije = [v for v in verloven if v["tot"] >= vandaag]
     vrije.sort(key=lambda v: v["van"])
 
-    def _verlof_uren(sleutel):
-        if not saldo or saldo.get(sleutel) is None:
+    in_dagen = bool(saldo and saldo.get("in_dagen"))
+
+    def _verlof_uren(sleutel, blok):
+        if not saldo:
+            return None
+        if in_dagen:
+            dagen = ((saldo.get(blok) or {}).get("eind") or {}).get("dagen")
+            return None if dagen is None else Decimal(str(dagen))
+        if saldo.get(sleutel) is None:
             return None
         return _minuten_naar_uren(saldo[sleutel])
+
+    peil = None
+    if saldo and saldo.get("peildatum"):
+        try:
+            peil = date.fromisoformat(saldo["peildatum"])
+        except ValueError:
+            peil = None
 
     return {
         "jaar": jaar,
@@ -358,8 +372,10 @@ def bouw_maand(
         "diensten": [dienst_kaart(d, vandaag) for d in van_maand(diensten, jaar, maand)],
         "eerstvolgende": [dienst_kaart(d, vandaag) for d in komende[:4]],
         "verlof_komt": vrije[:3],
-        "verlof_nu": _verlof_uren("nu_minuten"),
-        "verlof_einde": _verlof_uren("einde_minuten"),
+        "verlof_nu": _verlof_uren("nu_minuten", "huidig"),
+        "verlof_einde": _verlof_uren("einde_minuten", "einde"),
+        "verlof_peil": peil,
+        "verlof_eenheid": "dagen" if in_dagen else "uur",
         "vakantiegeld_open": vakantiegeld_open(delen, vandaag),
         "heeft_perioden": bool(perioden),
         "saldoregel": jaarsaldo(
