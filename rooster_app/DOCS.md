@@ -80,6 +80,16 @@ Een dienst zonder bekende code is altijd zichtbaar. Dezelfde keuze bepaalt wat
 naar je agenda's gaat (iCloud en Home Assistant); verborgen diensten verdwijnen daar bij de volgende
 synchronisatie. Het tabblad Maand en Saldo houden hier nog geen rekening mee.
 
+## MyManus-gegevens exporteren
+
+Onder **Instellingen → Geavanceerd** staat de knop **Bestand downloaden**. Hij
+haalt het verlofsaldo, het verlofboek en de aanvragen (vorig, dit en volgend
+jaar), alle afgesloten maanden van dit jaar, je profiel en het ruwe rooster van
+deze en vorige week op en zet ze in één tekstbestand (`rooster-diagnose.txt`).
+Je medewerkers- en filiaal-id, namen en vrije tekst worden eerst weggehaald;
+tokens en wachtwoorden zitten er nooit in. Er wordt niets gewijzigd bij
+MyManus. Het bestand is bedoeld om mee te sturen bij een vraag of fout.
+
 ## Wat er wordt opgehaald
 
 Eens per paar uur (standaard 4, instelbaar onder Instellingen → Synchroniseren), en als je op **Nu synchroniseren** of op het tabblad Maand op **Vernieuwen** tikt:
