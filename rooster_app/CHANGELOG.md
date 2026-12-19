@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.1
+
+- De optie `sync_uren` (automatisch vernieuwen) is uit de add-onconfiguratie gehaald. Het interval stel je alleen nog in de app in, onder Instellingen → Synchroniseren. Standaard blijft 4 uur. Een waarde die je eerder in de add-onconfiguratie had gezet, telt niet meer mee; kijk dus na of het interval nog klopt.
+- Teksten bij gebruikersnaam en wachtwoord in de add-onconfiguratie bijgewerkt: invullen in de app kan in de add-on niet meer.
+
 ## 1.13.0
 
 - Nieuwe groep **Synchroniseren** in de instellingen. Het oude blok MyManus onder Legacy is daarin opgegaan en daar verdwenen. Je vindt er: de status (laatst gelukt, laatste poging, en de foutmelding als de laatste sync mislukte), de knop **Nu synchroniseren**, de instellingen voor automatisch ophalen, en **Agenda's opnieuw vullen** (verhuisd uit Geavanceerd).
