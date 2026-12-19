@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.12.0
+
+- Nieuw: je diensten komen ook in een agenda van Home Assistant. Dezelfde regels als bij iCloud: alleen de uurcodes die aanstaan, dezelfde titel, dezelfde keuze voor verlof. Een herinnering hoort daar niet bij.
+- De Home Assistant-agenda staat standaard aan. Kort na het starten na de update maakt de add-on een Lokale agenda met de naam Werk plus je bedrijfsnaam (bijvoorbeeld Werk Odido), of gebruikt een schrijfbare agenda die al zo heet. Je kiest later een andere agenda of een eigen naam onder Instellingen → Home Assistant-agenda.
+- Uitzetten van de Home Assistant-agenda wist de afspraken die de app erin heeft gezet, na een bevestiging. De agenda zelf blijft in Home Assistant staan. Afspraken van jezelf blijven altijd staan.
+- Instellingen opnieuw ingedeeld: Rooster, Agenda's, iCloud, Home Assistant-agenda, Geavanceerd, Legacy. Onder Agenda's staan de titel van een afspraak en de keuze voor verlof, en die gelden nu voor beide agenda's. Die twee instellingen zijn uit de iCloud-groep en uit de iCloud-instelstappen gehaald. De instelstappen van iCloud zijn daardoor drie in plaats van vijf. Je bestaande keuzes blijven staan.
+- Uitloggen bij iCloud laat de titel en de verlofkeuze nu staan, omdat ze ook voor Home Assistant gelden.
+- Onder Geavanceerd vult "Agenda's opnieuw vullen" nu alle agenda's die aanstaan.
+- Nodig: de add-on vraagt bij deze update om extra toestemming (toegang tot de Home Assistant-API, `homeassistant_api: true`), en er komt een klein pakket bij (`websocket-client`). Zonder toestemming werkt de rest gewoon en zie je bij Instellingen een melding.
+- Alleen in de add-on. In de losse versie zonder Home Assistant doet deze agenda niets.
+
 ## 1.11.3
 
 - Rooster: in de lijst van de maandweergave zijn de tijden bij een ander filiaal ook groen, net als in de kalender, de week en de dag.
