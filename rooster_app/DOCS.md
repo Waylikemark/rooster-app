@@ -301,13 +301,13 @@ Deze agenda staat standaard aan. Kort na het starten van de add-on na de update
 maakt hij een Lokale agenda (de agenda-integratie `local_calendar` van
 Home Assistant) met de naam **Werk** plus je bedrijfsnaam, bijvoorbeeld
 `Werk Odido`. Bestaat er al een schrijfbare agenda met die naam, dan gebruikt
-hij die. Daarna vult hij de agenda met je diensten.
+hij die. Verwijder je de agenda in Home Assistant, dan maakt de app een nieuwe. Daarna vult hij de agenda met je diensten.
 
 Onder **Instellingen → Home Assistant-agenda** kun je:
 
-- **Andere agenda kiezen**: een andere schrijfbare agenda uit Home Assistant, of
-  een nieuwe met een eigen naam. De add-on vult eerst de nieuwe agenda en wist
-  daarna de afspraken van deze app uit de vorige.
+- **Naam wijzigen**: de agenda krijgt een andere naam in Home Assistant. De
+  afspraken blijven staan. Je kunt de naam ook instellen voordat de agenda is
+  gemaakt.
 - **Uitzetten**: dit vraagt om bevestiging, want de afspraken die deze app in de
   agenda heeft gezet, worden gewist. De agenda zelf blijft in Home Assistant
   staan. Je kunt hem later weer aanzetten.
