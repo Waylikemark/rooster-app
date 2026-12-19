@@ -30,8 +30,12 @@
     {% for rij in rijen %}
     <tr{% if rij.sleutel == "eind" %} class="totaal"{% endif %}>
       <td>{{ rij.label }}</td>
+      {% if rij.gelijk and rij.sleutel != "eind" %}
+      <td colspan="2" class="vt-gelijk">{{ cel(rij.nu, in_dagen) }}<span class="vt-d">hele verlofjaar hetzelfde</span></td>
+      {% else %}
       <td>{{ cel(rij.nu, in_dagen) }}</td>
       <td>{{ cel(rij.einde, in_dagen) }}</td>
+      {% endif %}
     </tr>
     {% endfor %}
   </tbody>
@@ -68,6 +72,15 @@
   details.kaart > summary::-webkit-details-marker { display: none; }
   details.kaart > summary::after { content: "▾"; }
   details.kaart[open] > summary::after { content: "▴"; }
+  .per { padding: 10px 0; border-top: 1px solid var(--lijn); }
+  .per:first-of-type { border-top: 0; padding-top: 0; }
+  .per-kop { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .per-kop small { display: block; color: var(--zacht); font-size: 0.8rem; font-weight: 400; }
+  .per-kop b { font-weight: 700; }
+  .per-uren { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .per ul { list-style: none; margin: 6px 0 0; padding: 0; }
+  .per li { color: var(--zacht); font-size: 0.9rem; padding: 2px 0; }
+  .per li b { color: var(--tekst); font-weight: 600; }
   .vt-naam { margin: 16px 0 6px; font-weight: 700; }
 </style>
 {% if not stand %}
@@ -122,9 +135,32 @@
 {% endif %}
 
 <details class="kaart">
-  <summary>Opgenomen verlof dit jaar ({{ stand.eerder|length }})</summary>
-  {% if stand.eerder %}
-  {{ regels(stand.eerder) }}
+  <summary>Opgenomen verlof dit jaar{% if stand.opgenomen and stand.in_dagen and stand.opgenomen.dagen is not none %} ({{ stand.opgenomen.dagen|nummer }} dagen){% elif stand.opgenomen and stand.opgenomen.uren is not none %} ({{ stand.opgenomen.uren|uren }} uur){% endif %}</summary>
+  {% if stand.groepen or stand.zonder_periode %}
+  <p class="zacht">Per periode van MyManus, met de uren die MyManus voor die periode heeft afgeschreven. De uren per verlofregel geeft MyManus niet; een regel die over twee periodes loopt staat bij allebei.</p>
+  {% for groep in stand.groepen %}
+  <div class="per">
+    <div class="per-kop">
+      <div><b>{{ groep.naam }}</b><small>{{ groep.van|kort }} – {{ groep.tot|kort }}</small></div>
+      <div class="per-uren">{{ groep.uren|uren }} uur</div>
+    </div>
+    <ul>
+      {% for regel in groep.regels %}
+      <li><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.soort %} · {{ regel.soort }}{% endif %}{% if regel.begon_eerder %} · begon in de vorige periode{% endif %}{% if regel.loopt_door %} · loopt door in de volgende{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  {% if stand.zonder_periode %}
+  <div class="per">
+    <div class="per-kop"><div><b>Zonder periodegegevens</b><small>MyManus heeft hier nog geen uren voor opgehaald</small></div></div>
+    <ul>
+      {% for regel in stand.zonder_periode %}
+      <li><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.soort %} · {{ regel.soort }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   {% else %}
   <p class="leeg">Er is geen verlof opgehaald in dit verlofjaar. Verlof buiten het ophaalvenster staat hier niet; zie Instellingen → Synchroniseren.</p>
   {% endif %}
