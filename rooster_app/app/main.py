@@ -41,7 +41,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.14.1"
+VERSIE = "1.14.2"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -486,7 +486,7 @@ def saldo():
 
 @app.route("/verlof")
 def verlof():
-    stand = verlof_weergave(opslag.lees_verlofsaldo(), opslag.alle_verlof(), vandaag())
+    stand = verlof_weergave(opslag.lees_verlofsaldo(), opslag.alle_verlof(), vandaag(), opslag.alle_samenvattingen())
     return render_template(
         "verlof.html",
         stand=stand,
