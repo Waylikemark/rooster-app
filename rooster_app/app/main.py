@@ -21,11 +21,12 @@ from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import agenda_titel
 import agenda_beheer
+import diagnose
 import icloud_beheer
 import opslag
 import rooster_pagina
@@ -40,7 +41,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlofopbouw import verlofstand
 
-VERSIE = "1.13.1"
+VERSIE = "1.13.3"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -937,6 +938,30 @@ def vernieuwen():
     else:
         flash(bericht, "gelukt")
     return redirect(_terug(url_for("index")))
+
+
+@app.route("/instellingen/diagnose", methods=["POST"])
+def diagnose_export():
+    """Download met wat MyManus aanlevert, zonder id's en namen."""
+    if not _SYNC.acquire(blocking=False):
+        flash("Er loopt al een synchronisatie. Probeer het zo opnieuw.", "fout")
+        return redirect(url_for("instellingen"))
+    try:
+        tekst = diagnose.maak_export(ManusClient(), opslag, nu().date())
+    except ManusFout as fout:
+        flash(str(fout), "fout")
+        return redirect(url_for("instellingen"))
+    except Exception:
+        log.exception("Diagnose-export liep vast")
+        flash("De export is mislukt. Kijk in het add-onlog voor de technische melding.", "fout")
+        return redirect(url_for("instellingen"))
+    finally:
+        _SYNC.release()
+    return Response(
+        tekst,
+        mimetype="text/plain; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="rooster-diagnose.txt"', "Cache-Control": "no-store"},
+    )
 
 
 def voer_sync_uit() -> tuple[str, str]:
