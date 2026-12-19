@@ -37,6 +37,7 @@ def context() -> dict:
             "entity": inst["entity"],
             "agenda_naam": inst["agenda_naam"],
             "standaardnaam": opslag.ha_standaardnaam(),
+            "naam": inst["naam"],
             "laatste": status["laatste"],
             "verslag": status["verslag"],
             "fout": status["fout"],
@@ -82,40 +83,6 @@ def _bijwerken(opnieuw: bool = False):
         if fouten:
             raise icloud_beheer._Afgebroken(" ".join(delen + fouten), ["opnieuw", "sluiten"])
         return " ".join(delen) or "Er staat geen agenda aan."
-    return werk
-
-
-def _werk_ha_kiezen(oud: str, keuze: str, naam: str):
-    """Naar een andere Home Assistant-agenda. Eerst vullen, dan pas de oude opruimen."""
-    def werk() -> str:
-        nu = icloud_beheer._nu
-        if keuze == "nieuw":
-            opslag.schrijf_ha({"aan": True, "entity": "", "naam": naam, "agenda_naam": ""})
-        else:
-            opslag.schrijf_ha({"aan": True, "entity": keuze, "agenda_naam": ""})
-        icloud_beheer._zet(fase="Nieuwe agenda vullen", klaar=0, totaal=0)
-        verslag = spiegel_naar_ha(opslag, nu().date(), voortgang=icloud_beheer._voortgang)
-        if not verslag.get("gedaan") or verslag.get("fout"):
-            opslag.schrijf_ha({"entity": oud, "agenda_naam": ""})
-            raise icloud_beheer._Afgebroken(
-                "De nieuwe agenda kon niet worden gevuld"
-                + (" en de oude blijft in gebruik" if oud else "") + ". " + (verslag.get("fout") or ""),
-                ["opnieuw", "sluiten"])
-        nieuw = opslag.lees_ha()
-        if oud and oud != nieuw["entity"]:
-            icloud_beheer._zet(fase="Oude afspraken verwijderen", klaar=0, totaal=0)
-            try:
-                resultaat = verwijder_eigen_afspraken(opslag, oud, voortgang=icloud_beheer._voortgang)
-            except HaFout as fout:
-                raise icloud_beheer._Afgebroken(
-                    f"Je gebruikt nu {nieuw['agenda_naam']}, maar de afspraken in de vorige agenda zijn niet gewist. {fout}",
-                    ["sluiten"]) from fout
-            if resultaat["fouten"]:
-                raise icloud_beheer._Afgebroken(
-                    f"Je gebruikt nu {nieuw['agenda_naam']}, maar {len(resultaat['fouten'])} afspraken staan nog in de "
-                    f"vorige agenda: {resultaat['fouten'][0]}", ["sluiten"])
-            return f"Je rooster staat nu in {nieuw['agenda_naam']}. {resultaat['verwijderd']} afspraken zijn uit de vorige agenda gewist."
-        return ha_tekst(verslag) + "."
     return werk
 
 
@@ -204,37 +171,35 @@ def ha_uitzetten():
     return _terug()
 
 
-@bp.route("/instellingen/agendas/ha/kiezen", methods=["GET"])
-def ha_kiezen_vraag():
+@bp.route("/instellingen/agendas/ha/naam", methods=["GET"])
+def ha_naam_vraag():
+    inst = opslag.lees_ha()
+    return render_template(
+        "ha_naam.html", naam=inst["agenda_naam"] or inst["naam"] or opslag.ha_standaardnaam(),
+        bestaat=bool(inst["entity"]), standaard=opslag.ha_standaardnaam())
+
+
+@bp.route("/instellingen/agendas/ha/naam", methods=["POST"])
+def ha_naam():
+    naam = (request.form.get("naam") or "").strip()
+    if request.form.get("standaard"):
+        naam = opslag.ha_standaardnaam()
+    if not naam:
+        flash("Geef de agenda een naam.", "fout")
+        return redirect(url_for("agendas.ha_naam_vraag"))
+    inst = opslag.lees_ha()
+    if not inst["entity"]:
+        # Nog geen agenda: de naam wordt gebruikt zodra hij wordt gemaakt.
+        opslag.schrijf_ha({"naam": naam})
+        flash(f"Opgeslagen. De agenda heet {naam} zodra hij wordt gemaakt.", "gelukt")
+        return _terug()
     if not beschikbaar():
         return _terug()
     try:
-        lijst = [a for a in HaClient().agendas() if a["schrijfbaar"]]
+        HaClient().hernoem_agenda(inst["entity"], naam)
     except HaFout as fout:
         flash(str(fout), "fout")
-        return _terug()
-    inst = opslag.lees_ha()
-    return render_template(
-        "ha_kiezen.html", agendas=lijst, huidige=inst["entity"],
-        naam=inst["naam"] or opslag.ha_standaardnaam())
-
-
-@bp.route("/instellingen/agendas/ha/kiezen", methods=["POST"])
-def ha_kiezen():
-    if not beschikbaar() or _bezig():
-        return _terug()
-    keuze = request.form.get("agenda") or ""
-    naam = (request.form.get("nieuwe_naam") or "").strip()
-    inst = opslag.lees_ha()
-    if keuze == "nieuw":
-        if not naam:
-            flash("Geef de nieuwe agenda een naam.", "fout")
-            return redirect(url_for("agendas.ha_kiezen_vraag"))
-    elif not keuze.startswith("calendar."):
-        flash("Kies een agenda uit de lijst, of maak een nieuwe.", "fout")
-        return redirect(url_for("agendas.ha_kiezen_vraag"))
-    elif keuze == inst["entity"] and inst["aan"]:
-        flash("Dat is de agenda die je al gebruikt.", "fout")
-        return redirect(url_for("agendas.ha_kiezen_vraag"))
-    icloud_beheer._start("wisselen", "Andere Home Assistant-agenda", _werk_ha_kiezen(inst["entity"], keuze, naam))
+        return redirect(url_for("agendas.ha_naam_vraag"))
+    opslag.schrijf_ha({"naam": naam, "agenda_naam": naam})
+    flash(f"De agenda heet nu {naam}.", "gelukt")
     return _terug()
