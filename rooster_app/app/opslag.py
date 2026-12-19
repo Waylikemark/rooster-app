@@ -1090,8 +1090,9 @@ def ontkoppel_icloud() -> None:
     meta_set("icloud_vorige", None)
     meta_set("icloud_concept", None)
     # De iCloud-instellingen beginnen bij een nieuwe koppeling weer op de standaard.
-    # De uurcodes laten we staan: die gelden ook voor het tabblad Rooster.
-    for sleutel in ("alarm_uren", "icloud_titel", "verlof_naar_agenda", "icloud_laatste", "icloud_verslag", "icloud_fout"):
+    # De uurcodes laten we staan: die gelden ook voor het tabblad Rooster. De titel
+    # en de verlofkeuze ook: die gelden voor alle agenda's, ook die van Home Assistant.
+    for sleutel in ("alarm_uren", "icloud_laatste", "icloud_verslag", "icloud_fout"):
         meta_set(sleutel, None)
     schrijf_bestand_0600(ICLOUD_PATH, json.dumps(inhoud))
 
@@ -1209,6 +1210,60 @@ def wis_uurcode_keuzes() -> None:
 def verlof_naar_agenda() -> bool:
     """Standaard niet: verlof staat wel in de kalender van de app, niet in de iCloud-agenda."""
     return (meta_get("verlof_naar_agenda") or "0") == "1"
+
+
+# --- Home Assistant-agenda -------------------------------------------------
+
+def ha_standaardnaam() -> str:
+    """Werk plus de bedrijfsnaam uit het MyManus-adres, bijvoorbeeld "Werk Odido"."""
+    bedrijf = str(lees_opties().get("tenant", "") or "").strip().strip("/")
+    if not bedrijf:
+        return "Werk"
+    return f"Werk {bedrijf[:1].upper()}{bedrijf[1:]}"
+
+
+def lees_ha() -> dict:
+    """Instellingen van de Home Assistant-agenda. Standaard aan."""
+    return {
+        "aan": (meta_get("ha_aan") or "1") == "1",
+        "entity": (meta_get("ha_entity") or "").strip(),
+        "naam": (meta_get("ha_naam") or "").strip(),
+        "agenda_naam": (meta_get("ha_agenda_naam") or "").strip(),
+        "kenmerk": (meta_get("ha_kenmerk") or "").strip(),
+    }
+
+
+def schrijf_ha(wijziging: dict) -> None:
+    """Bewaar de keuzes. Het kenmerk wordt één keer gekozen, zoals bij iCloud."""
+    import secrets
+
+    if "aan" in wijziging:
+        meta_set("ha_aan", "1" if wijziging["aan"] else "0")
+    if "entity" in wijziging:
+        meta_set("ha_entity", str(wijziging["entity"] or "").strip() or None)
+    if "naam" in wijziging:
+        meta_set("ha_naam", str(wijziging["naam"] or "").strip() or None)
+    if "agenda_naam" in wijziging:
+        meta_set("ha_agenda_naam", str(wijziging["agenda_naam"] or "").strip() or None)
+    if "kenmerk" in wijziging and str(wijziging["kenmerk"] or "").strip():
+        meta_set("ha_kenmerk", str(wijziging["kenmerk"]).strip())
+    elif not (meta_get("ha_kenmerk") or "").strip():
+        meta_set("ha_kenmerk", secrets.token_hex(8))
+
+
+def zet_ha_status(verslag: str = "", fout: str = "", laatste: str | None = None) -> None:
+    meta_set("ha_verslag", verslag or None)
+    meta_set("ha_fout", fout or None)
+    if laatste:
+        meta_set("ha_laatste", laatste)
+
+
+def lees_ha_status() -> dict:
+    return {
+        "laatste": meta_get("ha_laatste") or "",
+        "verslag": meta_get("ha_verslag") or "",
+        "fout": meta_get("ha_fout") or "",
+    }
 
 
 def uurcode_markeren() -> bool:
