@@ -27,7 +27,6 @@ TABELLEN = [
     "diensten",
     "verlof",
     "periodesamenvatting",
-    "verlofsaldo",
     "contractperioden",
     "meta",
 ]
