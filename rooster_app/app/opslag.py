@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from decimal import Decimal, InvalidOperation
 
@@ -94,13 +94,6 @@ def init_db() -> None:
                 toeslagen REAL,
                 manus_begin_minuten REAL,
                 manus_eind_minuten REAL
-            );
-            CREATE TABLE IF NOT EXISTS verlofsaldo (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                nu_minuten REAL,
-                einde_minuten REAL,
-                opbouw_minuten REAL,
-                opgenomen_minuten REAL
             );
             CREATE TABLE IF NOT EXISTS contractperioden (
                 id INTEGER PRIMARY KEY,
@@ -636,33 +629,25 @@ def alle_samenvattingen() -> list[dict]:
 
 
 def bewaar_verlofsaldo(saldo: dict) -> None:
-    with verbinding() as conn:
-        conn.execute("DELETE FROM verlofsaldo")
-        conn.execute(
-            """
-            INSERT INTO verlofsaldo (id, nu_minuten, einde_minuten, opbouw_minuten, opgenomen_minuten)
-            VALUES (1, ?, ?, ?, ?)
-            """,
-            (
-                saldo.get("nu_minuten"),
-                saldo.get("einde_minuten"),
-                saldo.get("opbouw_minuten"),
-                saldo.get("opgenomen_minuten"),
-            ),
-        )
+    """Het saldo van MyManus als één geheel, met het moment van ophalen."""
+    meta_set("verlofsaldo", json.dumps(saldo, ensure_ascii=False))
+    meta_set("verlofsaldo_opgehaald", datetime.now(timezone.utc).replace(microsecond=0).isoformat())
 
 
 def lees_verlofsaldo() -> dict | None:
-    with verbinding() as conn:
-        rij = conn.execute("SELECT * FROM verlofsaldo WHERE id = 1").fetchone()
-    if rij is None:
+    ruw = meta_get("verlofsaldo")
+    if not ruw:
         return None
-    return {
-        "nu_minuten": rij["nu_minuten"],
-        "einde_minuten": rij["einde_minuten"],
-        "opbouw_minuten": rij["opbouw_minuten"],
-        "opgenomen_minuten": rij["opgenomen_minuten"],
-    }
+    try:
+        saldo = json.loads(ruw)
+    except ValueError:
+        return None
+    return saldo if isinstance(saldo, dict) else None
+
+
+def wis_verlofsaldo() -> None:
+    meta_set("verlofsaldo", None)
+    meta_set("verlofsaldo_opgehaald", None)
 
 
 def perioden_dicts() -> list[dict]:
@@ -896,35 +881,6 @@ def inloggegevens() -> tuple[str, str, str]:
     if naam and wachtwoord:
         return naam, wachtwoord, "app"
     return "", "", "geen"
-
-
-def verlof_opbouw_uren() -> Decimal:
-    """Uur verlof per kalenderjaar uit de add-onopties.
-
-    Standaard 144: 24 werkdagen is 182,4 uur bij 38 uur per week, en 30/38
-    daarvan. Een ontbrekend of ongeldig getal valt terug op die standaard.
-    """
-    ruw = lees_opties().get("verlof_opbouw_uren", 144)
-    try:
-        uren = Decimal(str(ruw).replace(",", "."))
-    except (InvalidOperation, ValueError):
-        return Decimal("144")
-    if uren < 0:
-        return Decimal("144")
-    return uren
-
-
-def verlof_vanaf() -> date:
-    """Startdatum van de verlofopbouw. Daarvóór is het saldo nul.
-
-    Standaard 1 oktober 2026, de meegeleverde parttime-periode. Een
-    ongeldige datum in de opties valt terug op die dag.
-    """
-    ruw = str(lees_opties().get("verlof_vanaf") or "2026-10-01").strip()
-    try:
-        return date.fromisoformat(ruw[:10])
-    except ValueError:
-        return date(2026, 10, 1)
 
 
 STANDAARD_SYNC_UREN = 4
