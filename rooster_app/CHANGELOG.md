@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.3
+
+- Rooster: in de lijst van de maandweergave zijn de tijden bij een ander filiaal ook groen, net als in de kalender, de week en de dag.
+
 ## 1.11.2
 
 - Twee diensten op één dag met hetzelfde id uit MyManus worden allebei bewaard. Eerder bleef alleen de laatste over.
