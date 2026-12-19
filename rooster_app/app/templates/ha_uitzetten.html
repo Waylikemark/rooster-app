@@ -1,0 +1,14 @@
+{% extends "_layout.html" %}
+{% block title %}Home Assistant-agenda uitzetten · Rooster{% endblock %}
+{% block inhoud %}
+<section class="kaart">
+  <h2>Home Assistant-agenda uitzetten</h2>
+  <p>Alle afspraken die deze app in {% if ha.agenda_naam %}<b>{{ ha.agenda_naam }}</b>{% else %}de agenda{% endif %} heeft gezet, worden gewist. Afspraken van jezelf of van anderen in die agenda blijven staan. De agenda zelf blijft in Home Assistant bestaan.</p>
+  <p class="zacht">Je kunt de agenda later weer aanzetten. De afspraken komen dan terug.</p>
+  <form method="post" action="{{ url_for('agendas.ha_uitzetten') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="gevaar">Uitzetten en afspraken wissen</button>
+    <a class="knop secundair" href="{{ url_for('instellingen') }}">Annuleren</a>
+  </form>
+</section>
+{% endblock %}
