@@ -1,6 +1,6 @@
 ---
 name: Rooster
-version: "1.13.3"
+version: "1.14.0"
 slug: rooster_app
 description: >-
   Rooster, uren, verlofsaldo en een geschat salaris uit MyManus, met
@@ -25,12 +25,8 @@ options:
   tenant: ""
   gebruikersnaam: ""
   wachtwoord: ""
-  verlof_opbouw_uren: 144.0
-  verlof_vanaf: "2026-10-01"
 schema:
   log_level: list(trace|debug|info|notice|warning|error|fatal)
   tenant: str?
   gebruikersnaam: str?
   wachtwoord: password?
-  verlof_opbouw_uren: float(0,1000)
-  verlof_vanaf: "match(^[0-9]{4}-[0-9]{2}-[0-9]{2}$)"
