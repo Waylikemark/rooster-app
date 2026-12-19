@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.13.0
+
+- Nieuwe groep **Synchroniseren** in de instellingen. Het oude blok MyManus onder Legacy is daarin opgegaan en daar verdwenen. Je vindt er: de status (laatst gelukt, laatste poging, en de foutmelding als de laatste sync mislukte), de knop **Nu synchroniseren**, de instellingen voor automatisch ophalen, en **Agenda's opnieuw vullen** (verhuisd uit Geavanceerd).
+- Het interval van het automatisch ophalen is nu ook in de app in te stellen. De waarde uit de add-onconfiguratie blijft de beginwaarde.
+- Het venster dat wordt opgehaald is instelbaar: 0 tot 12 maanden terug en 1 tot 26 weken vooruit (standaard 2 maanden en 5 weken). Het geldt ook voor je iCloud- en Home Assistant-agenda. Diensten buiten het venster blijven bewaard.
+- Bekijk je een maand die helemaal buiten het venster valt, dan zegt de app dat je alleen ziet wat eerder is opgehaald.
+- Inloggen bij MyManus gebeurt in de add-on alleen nog in de add-onconfiguratie. De invulkaart in de app blijft in de losse versie, en in de add-on voor wie zijn gegevens daar al had opgeslagen. "Laatst gezien" (filiaal en functie) en je gebruikersnaam staan niet meer in de instellingen.
+- Zonder inloggegevens verwijst de oproep op Rooster en Maand in de add-on naar de add-onconfiguratie.
+
 ## 1.12.3
 
 - Instellingen: bij iCloud en bij de Home Assistant-agenda staat de laatste synchronisatie nu als "5 min geleden" in plaats van als een lange datum met tijdzone. Het bevestigingsscherm van de Home Assistant-agenda lijkt nu op dat van iCloud ontkoppelen.
