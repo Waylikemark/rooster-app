@@ -92,6 +92,7 @@ def weergave(saldo: dict | None, verloven: list[dict], vandaag: date) -> dict | 
         "in_dagen": in_dagen,
         "eenheid": "dagen" if in_dagen else "uur",
         "peildatum": peil,
+        "grens": grens,
         "jaar_van": jaar_van,
         "jaar_tot": jaar_tot,
         "niet_berekend": bool(saldo.get("niet_berekend")),
