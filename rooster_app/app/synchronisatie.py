@@ -155,7 +155,11 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
         if saldo:
             opslag.bewaar_verlofsaldo(saldo)
     except ManusFout as fout:
-        if fout.status != 404:
+        if fout.status == 404:
+            # Deze werkgever levert geen verlofsaldo. Een oud saldo zou
+            # blijven staan alsof het nog klopt.
+            opslag.wis_verlofsaldo()
+        else:
             verslag["waarschuwingen"].append("Het verlofsaldo is niet opgehaald.")
 
     _haal_afgesloten_periodes(
@@ -787,25 +791,97 @@ def _verlof_tijden(item: dict) -> tuple[int, int] | None:
     return van, tot
 
 
-def _uren_veld(blok: dict | None, sleutel: str):
+_SALDOVELDEN = {
+    "start": "start",
+    "cutOff": "verval",
+    "holidayEntitlement": "recht",
+    "used": "gebruikt",
+    "corrections": "correcties",
+    "end": "eind",
+}
+
+
+def _getal(waarde, cijfers: int | None = None):
+    if isinstance(waarde, bool) or not isinstance(waarde, (int, float)):
+        return None
+    return round(float(waarde), cijfers) if cijfers is not None else float(waarde)
+
+
+def _saldoblok(blok) -> dict | None:
+    """Eén saldoblok van MyManus: start, verval, recht, gebruikt, correcties, eind.
+
+    Het veld heet hours, maar de waarde is minuten: 1800 is 30 uur, en het
+    rooster doet hetzelfde met totalTime. Dagen staan er los naast.
+    """
     if not isinstance(blok, dict):
         return None
-    eind = blok.get(sleutel) or {}
-    if isinstance(eind, dict):
-        return eind.get("hours")
-    return None
+    uit: dict = {}
+    for bron, naam in _SALDOVELDEN.items():
+        waarde = blok.get(bron)
+        if isinstance(waarde, dict):
+            uit[naam] = {
+                "minuten": _getal(waarde.get("hours")),
+                "dagen": _getal(waarde.get("days"), 2),
+            }
+    if not uit:
+        return None
+    if isinstance(blok.get("name"), str) and blok["name"].strip():
+        uit["naam"] = blok["name"].strip()
+    return uit
+
+
+def _rekeningen(huidig, einde) -> list[dict]:
+    huidig = huidig if isinstance(huidig, dict) else {}
+    einde = einde if isinstance(einde, dict) else {}
+
+    def sleutel(waarde):
+        try:
+            return (0, int(waarde))
+        except (TypeError, ValueError):
+            return (1, str(waarde))
+
+    uit = []
+    for sleutel_id in sorted(set(huidig) | set(einde), key=sleutel):
+        nu, straks = _saldoblok(huidig.get(sleutel_id)), _saldoblok(einde.get(sleutel_id))
+        if nu is None and straks is None:
+            continue
+        naam = (nu or {}).get("naam") or (straks or {}).get("naam") or str(sleutel_id)
+        uit.append({"id": str(sleutel_id), "naam": naam, "huidig": nu, "einde": straks})
+    return uit
 
 
 def saldo_uit(payload) -> dict | None:
+    """Het verlofsaldo van MyManus, zonder persoonsgegevens.
+
+    nu_minuten en einde_minuten blijven bestaan voor het maandscherm.
+    Alles wat MyManus erbij zet, gaat mee: de peildatum, het verlofjaar,
+    of het in dagen is, en elke rekening apart.
+    """
     if not isinstance(payload, dict):
         return None
-    # Het veld heet hours, maar de waarde is minuten: 1800 is 30 uur,
-    # en het rooster doet hetzelfde met totalTime.
+    huidig = _saldoblok(payload.get("currentSumBalance"))
+    einde = _saldoblok(payload.get("endSumBalance"))
+
+    def eind(blok, sleutel):
+        waarde = ((blok or {}).get(sleutel) or {}).get("minuten")
+        return waarde
+
+    peil = excel_naar_datum(payload.get("calculatedTo"))
+    start = excel_naar_datum(payload.get("vacationYearStart"))
+    tot = excel_naar_datum(payload.get("vacationYearEnd"))
     return {
-        "nu_minuten": _uren_veld(payload.get("currentSumBalance"), "end"),
-        "einde_minuten": _uren_veld(payload.get("endSumBalance"), "end"),
-        "opbouw_minuten": _uren_veld(payload.get("endSumBalance"), "holidayEntitlement"),
-        "opgenomen_minuten": _uren_veld(payload.get("endSumBalance"), "used"),
+        "nu_minuten": eind(huidig, "eind"),
+        "einde_minuten": eind(einde, "eind"),
+        "opbouw_minuten": eind(einde, "recht"),
+        "opgenomen_minuten": eind(einde, "gebruikt"),
+        "peildatum": peil.isoformat() if peil else None,
+        "jaar_van": start.isoformat() if start else None,
+        "jaar_tot": tot.isoformat() if tot else None,
+        "in_dagen": bool(payload.get("inDays")),
+        "niet_berekend": bool(payload.get("notCalculated")),
+        "huidig": huidig,
+        "einde": einde,
+        "rekeningen": _rekeningen(payload.get("currentBalances"), payload.get("endBalances")),
     }
 
 
