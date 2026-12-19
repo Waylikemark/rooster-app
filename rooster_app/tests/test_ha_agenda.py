@@ -322,37 +322,34 @@ def _post(client, pad, **data):
     return client.post(pad, data={"csrf_token": token, **data}, headers=INGRESS, follow_redirects=True)
 
 
-def test_andere_agenda_kiezen_vult_eerst_en_wist_daarna_de_oude(client, monkeypatch):
-    ha = NepHa({"calendar.oud": _agenda("Oud"), "calendar.nieuw": _agenda("Nieuw")})
+def test_agenda_hernoemen_past_de_naam_in_home_assistant_aan(client, monkeypatch):
+    ha = NepHa({"calendar.werk": _agenda("Werk")})
     _nep_in_app(monkeypatch, ha)
+    opslag.schrijf_ha({"entity": "calendar.werk", "agenda_naam": "Werk"})
+    html = client.get("/instellingen/agendas/ha/naam", headers=INGRESS).get_data(as_text=True)
+    assert 'value="Werk"' in html and "De afspraken blijven staan" in html
+    _post(client, "/instellingen/agendas/ha/naam", naam="Mijn werk")
+    assert ha.opdrachten[-1]["type"] == "config/entity_registry/update"
+    assert ha.opdrachten[-1]["name"] == "Mijn werk" and ha.opdrachten[-1]["entity_id"] == "calendar.werk"
+    assert opslag.lees_ha()["agenda_naam"] == "Mijn werk" and opslag.lees_ha()["entity"] == "calendar.werk"
+
+
+def test_naam_kiezen_voor_de_agenda_er_is_wordt_gebruikt_bij_het_maken(client, monkeypatch):
+    ha = NepHa()
+    _nep_in_app(monkeypatch, ha)
+    _post(client, "/instellingen/agendas/ha/naam", naam="Mijn werk")
+    assert opslag.lees_ha()["naam"] == "Mijn werk" and ha.agendas == {}
     opslag.bewaar_diensten([_dienst()])
-    spiegel_naar_ha(opslag, VANDAAG, client=_client(ha))  # zonder keuze: zoekt "Werk", dus maakt die
-    opslag.schrijf_ha({"entity": "calendar.oud", "agenda_naam": "Oud"})
-    ha.agendas["calendar.oud"]["events"].update(ha.eigen("calendar.werk"))
-    antwoord = _post(client, "/instellingen/agendas/ha/kiezen", agenda="calendar.nieuw")
-    stand = _wacht()
-    assert stand["status"] == "klaar", stand
-    assert opslag.lees_ha()["entity"] == "calendar.nieuw"
-    assert len(ha.eigen("calendar.nieuw")) == 1 and ha.eigen("calendar.oud") == {}
+    spiegel_naar_ha(opslag, VANDAAG, client=_client(ha))
+    assert ha.agendas["calendar.mijn_werk"]["naam"] == "Mijn werk"
 
 
-def test_nieuwe_agenda_via_de_kieslijst_met_eigen_naam(client, monkeypatch):
-    ha = NepHa({"calendar.oud": _agenda("Oud")})
+def test_lege_naam_wordt_geweigerd(client, monkeypatch):
+    ha = NepHa({"calendar.werk": _agenda("Werk")})
     _nep_in_app(monkeypatch, ha)
-    opslag.schrijf_ha({"entity": "calendar.oud", "agenda_naam": "Oud"})
-    opslag.bewaar_diensten([_dienst()])
-    _post(client, "/instellingen/agendas/ha/kiezen", agenda="nieuw", nieuwe_naam="Mijn werk")
-    stand = _wacht()
-    assert stand["status"] == "klaar", stand
-    assert opslag.lees_ha()["entity"] == "calendar.mijn_werk" and opslag.lees_ha()["naam"] == "Mijn werk"
-    assert len(ha.eigen("calendar.mijn_werk")) == 1
-
-
-def test_kieslijst_toont_alleen_schrijfbare_agendas(client, monkeypatch):
-    ha = NepHa({"calendar.a": _agenda("Schrijfbaar"), "calendar.b": _agenda("Feestdagen", functies=0)})
-    _nep_in_app(monkeypatch, ha)
-    html = client.get("/instellingen/agendas/ha/kiezen", headers=INGRESS).get_data(as_text=True)
-    assert "Schrijfbaar" in html and "Feestdagen" not in html and 'value="nieuw"' in html
+    opslag.schrijf_ha({"entity": "calendar.werk"})
+    html = _post(client, "/instellingen/agendas/ha/naam", naam="  ").get_data(as_text=True)
+    assert "Geef de agenda een naam" in html and ha.opdrachten == []
 
 
 def test_uitzetten_wist_afspraken_en_aanzetten_vult_ze_weer(client, monkeypatch):
