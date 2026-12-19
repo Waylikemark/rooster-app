@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.2
+
+- Verlof, opgenomen verlof dit jaar: de verlofregels staan nu per periode van MyManus, met boven elke periode de uren die MyManus voor die periode heeft afgeschreven (samen het totaal opgenomen). MyManus geeft geen uren per verlofregel, dus die staan er niet. Een regel die over twee periodes loopt, staat bij allebei. Perioden die nog niet zijn afgesloten tellen niet mee.
+- In de tabel Opbouw en opname staat een waarde die het hele verlofjaar hetzelfde is (zoals Meegenomen) één keer, met de toevoeging dat het voor het hele verlofjaar geldt.
+
 ## 1.14.1
 
 - Verlof is overzichtelijker. Het saldo per de datum van MyManus en het verwachte saldo aan het einde van het verlofjaar staan nu onder elkaar, elk met een eigen kopje en in dezelfde vorm: het getal groot met de eenheid erachter, en de andere eenheid klein ernaast.
