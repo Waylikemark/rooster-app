@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.3
+
+- De export onder Geavanceerd haalt nu ook het rooster van een paar weken waarin je verlof had (per soort verlof de laatste twee, en de drie laatste verlofregels), met alleen het rooster zelf. Zo kan ik zien of MyManus de uren van een verlofdag in het rooster zet; daarmee kan de app later per verlofregel de opgenomen uren tonen. Vrije tekst bij een rooster-regel (`notes`) wordt weggehaald.
+
 ## 1.14.2
 
 - Verlof, opgenomen verlof dit jaar: de verlofregels staan nu per periode van MyManus, met boven elke periode de uren die MyManus voor die periode heeft afgeschreven (samen het totaal opgenomen). MyManus geeft geen uren per verlofregel, dus die staan er niet. Een regel die over twee periodes loopt, staat bij allebei. Perioden die nog niet zijn afgesloten tellen niet mee.
