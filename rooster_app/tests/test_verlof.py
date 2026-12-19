@@ -104,9 +104,21 @@ def test_verlofpagina_met_en_zonder_saldo(client):
     assert "geen verlofsaldo van MyManus" in leeg
     opslag.bewaar_verlofsaldo(saldo_uit(_antwoord()))
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
-    assert "189,58" in html and "per 29 november 2026" in html
-    assert "Bovenwettelijke vakantie" in html and "de app rekent hier niets zelf" in html
+    assert "189,58" in html and "Saldo per 29 november" in html
+    assert "Bovenwettelijke vakantie" in html and "De app rekent hier niets zelf" in html
     assert "Achternaam" not in html and "verlofopbouw" not in html.lower()
+
+
+def test_verlof_na_de_stand_krijgt_een_eigen_kaart_met_de_datum_in_de_titel(client):
+    opslag.bewaar_verlofsaldo(saldo_uit(_antwoord()))
+    with opslag.verbinding() as conn:
+        conn.execute(
+            "INSERT INTO verlof (van, tot, code, omschrijving, uniek, gedeeltelijk, memo, soort, aangevraagd) "
+            "VALUES ('2026-12-28', '2026-12-29', '01', 'Kerst', 'k', 0, '', 'Verlof opname', 0)"
+        )
+    html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
+    assert "<h2>Verlof na 29 november</h2>" in html
+    assert 'in de kaart "Verlof na 29 november"' in html
 
 
 def test_dagen_op_de_pagina(client):
