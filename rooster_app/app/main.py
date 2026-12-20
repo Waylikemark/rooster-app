@@ -31,7 +31,7 @@ import icloud_beheer
 import opslag
 import rooster_pagina
 from agenda import titel_dienst
-from datums import maandnaam, parse_maand, WEEKDAGEN
+from datums import maandnaam, WEEKDAGEN
 from ha_agenda import beschikbaar as ha_beschikbaar, spiegel_naar_ha, tekst_van_verslag as ha_tekst_van_verslag
 from icloud import spiegel_naar_icloud, tekst_van_verslag
 from manus import ManusClient, ManusFout
@@ -40,7 +40,7 @@ from plusmin import weergave as plusmin_weergave
 import plusmin as plusmin_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.17.0"
+VERSIE = "1.17.1"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -162,21 +162,6 @@ def csrf_token() -> str:
     return session["csrf_token"]
 
 
-def _euro(waarde) -> str:
-    if waarde is None:
-        return "—"
-    bedrag = Decimal(waarde).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    negatief = bedrag < 0
-    tekst = f"{abs(bedrag):.2f}"
-    heel, centen = tekst.split(".")
-    groepjes = []
-    while heel:
-        groepjes.append(heel[-3:])
-        heel = heel[:-3]
-    uit = ".".join(reversed(groepjes)) + "," + centen
-    return ("−€ " if negatief else "€ ") + uit
-
-
 def _uren(waarde, teken: bool = False) -> str:
     """Uren (als decimaal getal) als uu:mm, zoals MyManus ze toont."""
     if waarde is None:
@@ -255,7 +240,6 @@ app.jinja_env.globals["versie"] = VERSIE
 app.jinja_env.globals["zelfstandig"] = ZELFSTANDIG
 app.jinja_env.globals["maandnaam"] = maandnaam
 app.jinja_env.filters["geleden"] = lambda iso: _geleden(iso)
-app.jinja_env.filters["euro"] = _euro
 app.jinja_env.filters["uren"] = lambda waarde: _uren(waarde)
 app.jinja_env.filters["uren_teken"] = lambda waarde: _uren(waarde, teken=True)
 app.jinja_env.filters["nummer"] = _nummer
