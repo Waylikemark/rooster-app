@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.4
+
+- Verlof, opgenomen verlof dit jaar: bij elke verlofregel staan nu de uren, en bij een regel van meerdere dagen ook de uren per dag. MyManus zet geen uren bij een verlofregel, maar het rooster wel bij elke verlofdag: dat zijn de uren die je die dag had moeten werken, en die gaan van je verlof af. Gecontroleerd met echte gegevens: de dagen van 11 tot en met 13 november komen samen op 17,25 uur, precies wat MyManus voor die periode heeft afgeschreven, en 18 juni (bijzonder verlof) staat op 9,5 uur.
+- De app haalt het rooster van een voorbije verlofweek één keer op en bewaart de uren. Een week die nog loopt, volgt zodra hij voorbij is. De eerste keer kan dat een paar keer synchroniseren duren (hooguit 25 weken per sync).
+- Staat een verlofdag maar deels als verlof in het rooster, of is de week nog niet opgehaald, dan staat er geen getal in plaats van een gok.
+
 ## 1.14.3
 
 - De export onder Geavanceerd haalt nu ook het rooster van een paar weken waarin je verlof had (per soort verlof de laatste twee, en de drie laatste verlofregels), met alleen het rooster zelf. Zo kan ik zien of MyManus de uren van een verlofdag in het rooster zet; daarmee kan de app later per verlofregel de opgenomen uren tonen. Vrije tekst bij een rooster-regel (`notes`) wordt weggehaald.
