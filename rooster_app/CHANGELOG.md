@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.15.1
+
+- **Nieuw tabblad Plus/min** (was Saldo), volledig uit MyManus. Bovenaan het saldo per het einde van de laatst afgesloten periode en wat MyManus verwacht aan het einde van de lopende periode, met de week tot waar het rooster loopt. Daaronder de lopende periode en de afgesloten periodes met begin, plus/min, eind en de uren per week. Gaat het saldo omlaag door een opname of uitbetaling, dan staat dat als "Opgenomen of uitbetaald"; MyManus geeft alleen het verschil.
+- Het saldo loopt door over de jaren en begint niet meer op nul. Begint het saldo bij je werkgever wel in januari op nul, dan staat dat zo in MyManus en volgt de app dat.
+- Nieuw onder Instellingen, Geavanceerd: **Saldi**. Kies welk saldo van MyManus het plus/min-saldo is (standaard automatisch) en zet andere saldi, zoals compensatie, erbij.
+- De eigen jaarsom, de jaarprojectie en de tekst dat het saldo eind december wordt verrekend zijn weg. `/saldo` stuurt door naar `/plusmin`.
+- Het tabblad Maand heeft zijn eigen plus/min nog; dat gaat in de volgende versie over op MyManus.
+
+## 1.15.0
+
+Eerste stap van het nieuwe plus/min-systeem: de gegevens kloppen en blijven actueel. Er verandert nog weinig op het scherm.
+
+- De lopende en de volgende periode worden nu elke synchronisatie opnieuw opgehaald. Eerder werd een periode één keer bewaard en bleef de lopende periode (bijvoorbeeld december) op een oude tussenstand staan.
+- De app onthoudt per periode of MyManus hem heeft afgesloten of dat het een verwachting uit het rooster is. Een verwachting wordt op de huidige schermen niet meer als definitief getoond.
+- Een periode die inmiddels dicht is maar als verwachting was bewaard, wordt één keer opnieuw opgehaald, net als periodes uit een eerdere versie. Hooguit 20 periodes per sync; de eerste sync na de update kan daardoor wat langer duren.
+- Per periode bewaart de app nu ook de uren per week en alle saldi die MyManus geeft (met de naam van MyManus), voor de nieuwe schermen.
+
 ## 1.14.6
 
 - Verlof, opgenomen verlof: "begon eerder" en "loopt door" zijn weg. Een verlofregel die nog niet is goedgekeurd, krijgt de toevoeging "aangevraagd".
