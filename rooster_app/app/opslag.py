@@ -239,6 +239,13 @@ def init_db() -> None:
         for kolom, soort in (("afgesloten", "INTEGER"), ("weken", "TEXT"), ("saldi", "TEXT"), ("opgehaald", "TEXT")):
             if kolom not in periode_kolommen:
                 conn.execute(f"ALTER TABLE periodesamenvatting ADD COLUMN {kolom} {soort}")
+        # Een periode van vóór 1.15.0 heeft geen vlag. Eindigt hij nog niet, dan
+        # is het een verwachting (de lopende of een komende periode), geen
+        # afgesloten overzicht.
+        conn.execute(
+            "UPDATE periodesamenvatting SET afgesloten = 0 WHERE afgesloten IS NULL AND tot > ?",
+            (date.today().isoformat(),),
+        )
         # Elke start, niet eenmalig: een sync van vóór deze versie kan de
         # dubbele rijen al hebben gezet, en een latere start moet ze ook
         # weghalen als ze tussendoor terugkomen.
@@ -654,6 +661,15 @@ def _json_lijst(ruw) -> list:
     except ValueError:
         return []
     return waarde if isinstance(waarde, list) else []
+
+
+def markeer_komende_periodes(afgesloten_tot: date) -> None:
+    """Een periode zonder vlag die na de laatst afgesloten periode eindigt, is een verwachting."""
+    with verbinding() as conn:
+        conn.execute(
+            "UPDATE periodesamenvatting SET afgesloten = 0 WHERE afgesloten IS NULL AND tot > ?",
+            (afgesloten_tot.isoformat(),),
+        )
 
 
 def afgesloten_samenvattingen() -> list[dict]:
