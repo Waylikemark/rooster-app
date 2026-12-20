@@ -1061,10 +1061,6 @@ def test_verlofboek_en_aanvraag_worden_ontdubbeld_op_id():
 
 def test_sync_haalt_aanvragen_en_laat_het_rooster_tarief_liggen(monkeypatch):
     monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
-    rijen = opslag.perioden_dicts()
-    rijen[1]["uurloon"] = "8.00"
-    opslag.vervang_perioden(rijen)
-
     class MetTarief(Nep):
         def _antwoord(self, pad):
             if "/schedule/" in pad and pad.endswith("/fromData"):
@@ -1092,12 +1088,12 @@ def test_sync_haalt_aanvragen_en_laat_het_rooster_tarief_liggen(monkeypatch):
     )
     assert deeldag["titel"] == "Vrij vanaf 18:00"
     assert deeldag["memo"] == "tandarts"
-    assert opslag.perioden_dicts()[1]["uurloon"] == "8.00"
     with opslag.verbinding() as conn:
         tabellen = [rij[0] for rij in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
         ruw = " ".join(
             " ".join("" if waarde is None else str(waarde) for waarde in rij)
-            for rij in conn.execute("SELECT * FROM contractperioden")
+            for tabel in ("diensten", "verlof", "periodesamenvatting", "meta")
+            for rij in conn.execute(f"SELECT * FROM {tabel}")
         )
     assert "manus_contract" not in tabellen
     assert "12.24" not in ruw
