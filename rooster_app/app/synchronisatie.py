@@ -21,6 +21,7 @@ from datums import (
     weken_in_bereik,
 )
 from manus import ManusFout
+from verlof import weken_nodig
 
 # Een jaar zonder afgesloten periodes. Geen storing: de lijst is dan leeg.
 _GEEN_AFGESLOTEN_PERIODES = "ERR_NO_AGREED_PERIODS"
@@ -161,6 +162,8 @@ def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=N
             opslag.wis_verlofsaldo()
         else:
             verslag["waarschuwingen"].append("Het verlofsaldo is niet opgehaald.")
+
+    _haal_verlofdagen(client, opslag, basis, vandaag, gebruikersnaam, wachtwoord, verslag, pauze)
 
     _haal_afgesloten_periodes(
         client,
@@ -590,6 +593,80 @@ def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels) -> li
         if dienst:
             uit.append(dienst)
     return uit
+
+
+# Per sync hooguit zoveel weken extra: de eerste keer duurt het zo hooguit een
+# paar keer synchroniseren, en een sync blijft kort.
+MAX_VERLOFWEKEN = 25
+
+
+def verlofdagen_uit_rooster(payload) -> dict[str, int | None]:
+    """{datum: minuten} van de dagen waarop het rooster verlof zegt.
+
+    Op een verlofdag staan in het rooster de uren die je die dag had moeten
+    werken; die gaan van het verlof af. Een dag waarop maar een deel verlof is,
+    geeft None: daar is niet te zien welk deel van de uren verlof is.
+    """
+    uit: dict[str, int | None] = {}
+    dagen = payload.get("schedule") if isinstance(payload, dict) else None
+    for dag in dagen or []:
+        if not isinstance(dag, dict):
+            continue
+        datum = excel_naar_datum(dag.get("date"))
+        verlof = [v for v in (dag.get("vacation") or []) if isinstance(v, dict)]
+        if datum is None or not verlof:
+            continue
+        if any(v.get("isPartial") for v in verlof):
+            uit[datum.isoformat()] = None
+            continue
+        totaal = 0
+        for entry in dag.get("entries") or []:
+            minuten = _minuten_getal(entry.get("totalTime")) if isinstance(entry, dict) else None
+            totaal += minuten or 0
+        uit[datum.isoformat()] = int(totaal)
+    return uit
+
+
+def _haal_verlofdagen(client, opslag, basis, vandaag, gebruikersnaam, wachtwoord, verslag, pauze=0.15) -> None:
+    """Haal het rooster van afgelopen verlofweken één keer op.
+
+    MyManus zet geen uren bij een verlofregel, maar het rooster wel bij elke
+    verlofdag. Een voorbije week verandert niet meer, dus hij wordt bewaard
+    en niet opnieuw opgehaald.
+    """
+    saldo = opslag.lees_verlofsaldo() or {}
+    try:
+        vanaf = date.fromisoformat(saldo.get("jaar_van") or "")
+    except ValueError:
+        vanaf = date(vandaag.year, 1, 1)
+    bewaard = opslag.lees_verlofdagen()
+    dagen, klaar = bewaard["dagen"], set(bewaard["klaar"])
+    nodig = [
+        (jaar, week) for jaar, week in weken_nodig(opslag.alle_verlof(), vanaf, vandaag)
+        if f"{jaar}-{week:02d}" not in klaar
+    ][:MAX_VERLOFWEKEN]
+    if not nodig:
+        return
+    veranderd = False
+    for jaar, week in nodig:
+        pad = f"{basis}/schedule/{jaar}/{week}/fromData"
+        try:
+            payload = _get_opnieuw(client, pad, gebruikersnaam, wachtwoord, opslag)
+        except ManusFout as fout:
+            if fout.status == 404:
+                continue
+            _waarschuw(verslag, "De uren van het opgenomen verlof zijn niet allemaal opgehaald.")
+            break
+        maandag, zondag = iso_week_dagen(jaar, week)
+        for sleutel in [k for k in dagen if maandag.isoformat() <= k <= zondag.isoformat()]:
+            del dagen[sleutel]
+        dagen.update(verlofdagen_uit_rooster(payload))
+        klaar.add(f"{jaar}-{week:02d}")
+        veranderd = True
+        if pauze:
+            time.sleep(pauze)
+    if veranderd:
+        opslag.bewaar_verlofdagen(dagen, list(klaar))
 
 
 def _verlof_lijst(client, pad, gebruikersnaam, wachtwoord, opslag, verslag, melding):
