@@ -41,6 +41,11 @@
   </tbody>
 </table>
 {% endmacro %}
+{% macro dagen(regel) -%}
+{%- if regel.dagen and regel.dagen|length > 1 -%}
+<span class="vt-d">{% for d in regel.dagen %}{{ d.datum|kort }} {{ d.uren|uren }} uur{% if not loop.last %} · {% endif %}{% endfor %}</span>
+{%- endif -%}
+{%- endmacro %}
 {% macro regels(lijst) %}
 {% for regel in lijst %}
 <div class="dienst">
@@ -113,7 +118,7 @@
 {% if stand.later %}
 <section class="kaart">
   <h2>Verlof na {{ grens_tekst }}</h2>
-  <p class="zacht">Opgenomen of ingepland, maar nog niet verwerkt in het saldo. De uren staan er alleen bij als MyManus ze bij die regel zet.</p>
+  <p class="zacht">Opgenomen of ingepland, maar nog niet verwerkt in het saldo. De uren komen er pas bij als de week voorbij is.</p>
   {{ regels(stand.later) }}
 </section>
 {% endif %}
@@ -137,7 +142,7 @@
 <details class="kaart">
   <summary>Opgenomen verlof dit jaar{% if stand.opgenomen and stand.in_dagen and stand.opgenomen.dagen is not none %} ({{ stand.opgenomen.dagen|nummer }} dagen){% elif stand.opgenomen and stand.opgenomen.uren is not none %} ({{ stand.opgenomen.uren|uren }} uur){% endif %}</summary>
   {% if stand.groepen or stand.zonder_periode %}
-  <p class="zacht">Per periode van MyManus, met de uren die MyManus voor die periode heeft afgeschreven. De uren per verlofregel geeft MyManus niet; een regel die over twee periodes loopt staat bij allebei.</p>
+  <p class="zacht">Per periode van MyManus, met de uren die MyManus voor die periode heeft afgeschreven. De uren per verlofregel en per dag komen uit je rooster: op een verlofdag staan de uren die je die dag had moeten werken. Een regel die over twee periodes loopt staat bij allebei.</p>
   {% for groep in stand.groepen %}
   <div class="per">
     <div class="per-kop">
@@ -146,7 +151,7 @@
     </div>
     <ul>
       {% for regel in groep.regels %}
-      <li><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.soort %} · {{ regel.soort }}{% endif %}{% if regel.begon_eerder %} · begon in de vorige periode{% endif %}{% if regel.loopt_door %} · loopt door in de volgende{% endif %}</li>
+      <li><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.soort %} · {{ regel.soort }}{% endif %}{% if regel.begon_eerder %} · begon in de vorige periode{% endif %}{% if regel.loopt_door %} · loopt door in de volgende{% endif %}{% if regel.uren is not none %}<span class="per-uren"> · {{ regel.uren|uren }} uur</span>{% endif %}{{ dagen(regel) }}</li>
       {% endfor %}
     </ul>
   </div>
@@ -156,7 +161,7 @@
     <div class="per-kop"><div><b>Zonder periodegegevens</b><small>MyManus heeft hier nog geen uren voor opgehaald</small></div></div>
     <ul>
       {% for regel in stand.zonder_periode %}
-      <li><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.soort %} · {{ regel.soort }}{% endif %}</li>
+      <li><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.soort %} · {{ regel.soort }}{% endif %}{% if regel.uren is not none %}<span class="per-uren"> · {{ regel.uren|uren }} uur</span>{% endif %}{{ dagen(regel) }}</li>
       {% endfor %}
     </ul>
   </div>
