@@ -18,7 +18,7 @@ VELDEN = [
     ("afdeling", "Afdeling, leeg als er geen echte is"),
     ("uurcode", "Uurcode, bijvoorbeeld 99"),
     ("uurcodenaam", "Naam van de uurcode, bijvoorbeeld Gewerkt"),
-    ("uren", "Aantal uren, bijvoorbeeld 7,5"),
+    ("uren", "Aantal uren, bijvoorbeeld 7:30"),
     ("pauze", "Pauze in minuten"),
 ]
 NAMEN = {naam for naam, _ in VELDEN}
@@ -46,8 +46,8 @@ def controleer(sjabloon: str) -> str | None:
 
 
 def _uren(minuten) -> str:
-    uren = (int(minuten or 0)) / 60
-    return f"{uren:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+    totaal = max(0, int(minuten or 0))
+    return f"{totaal // 60}:{totaal % 60:02d}"
 
 
 def waarden(dienst: dict, codes: dict | None = None) -> dict[str, str]:
