@@ -64,7 +64,7 @@ met filiaal, afdeling, pauze en uren, ook voorbije dagen. Een dienst in een
 ander filiaal heeft groene tijden, verlof is oranje en een feestdag heeft een ★.
 De pijltjes bladeren per week of per dag.
 
-Het vorige startscherm staat onder **Maand**.
+Uren, plus/min en salaris van een periode staan onder **Periode**.
 
 ## Uurcodes
 
@@ -76,7 +76,7 @@ per code of je ze toch wilt zien. Staat de markering aan (**Instellingen →
 Rooster**), dan krijgt zo'n dienst een rode streep en de naam van de code.
 Een dienst zonder bekende code is altijd zichtbaar. Dezelfde keuze bepaalt wat
 naar je agenda's gaat (iCloud en Home Assistant); verborgen diensten verdwijnen daar bij de volgende
-synchronisatie. Het tabblad Maand en Saldo houden hier nog geen rekening mee.
+synchronisatie. De tabbladen Periode, Plus/min en Verlof gebruiken de uren van MyManus zelf en hebben dit filter niet nodig.
 
 ## MyManus-gegevens exporteren
 
@@ -90,7 +90,7 @@ MyManus. Het bestand is bedoeld om mee te sturen bij een vraag of fout.
 
 ## Wat er wordt opgehaald
 
-Eens per paar uur (standaard 4, instelbaar onder Instellingen → Synchroniseren), en als je op **Nu synchroniseren** of op het tabblad Maand op **Vernieuwen** tikt:
+Eens per paar uur (standaard 4, instelbaar onder Instellingen → Synchroniseren), en als je op **Nu synchroniseren** of op **Vernieuwen** tikt:
 
 - het rooster van ongeveer twee maanden terug tot vijf weken vooruit. Dit venster stel je in onder **Instellingen → Synchroniseren**: tussen 0 en 12 maanden terug en tussen 1 en 26 weken vooruit. Een groter venster kost meer tijd bij het ophalen. Oudere diensten blijven bewaard, ook als ze buiten het venster vallen. Kijk je naar een maand die helemaal buiten het venster valt, dan zegt de app dat je alleen ziet wat eerder is opgehaald. Het venster geldt ook voor je agenda's.
   Een week die MyManus nog niet gepubliceerd heeft, telt als leeg en geeft
@@ -123,7 +123,7 @@ hoe de titel van je volgende dienst wordt.
 | `{afdeling}` | Afdeling, leeg als er geen echte afdeling is |
 | `{uurcode}` | Uurcode, bijvoorbeeld 99 |
 | `{uurcodenaam}` | Naam van de uurcode, bijvoorbeeld Gewerkt |
-| `{uren}` | Aantal uren, bijvoorbeeld 7,5 |
+| `{uren}` | Aantal uren, bijvoorbeeld 7:30 |
 | `{pauze}` | Pauze in minuten |
 
  Standaard blijft de titel
@@ -162,8 +162,8 @@ er niets bij en niets af.
 - **Na de stand van MyManus**: verlof dat na de datum van het saldo valt. De
   uren komen erbij zodra de week voorbij is.
 
-Levert je werkgever geen saldo, dan staat er een uitleg en blijft de kaart op
-Maand leeg. Het saldo komt mee met elke synchronisatie.
+Levert je werkgever geen saldo, dan staat er een uitleg. Het saldo komt mee met elke
+synchronisatie.
 
 ## Plus/min
 
@@ -188,38 +188,36 @@ er niets bij en niets af.
   bijvoorbeeld compensatie. Het verlofsaldo staat altijd bij Verlof.
 - Geeft MyManus geen plus/min-saldo, dan staat er een uitleg.
 
-## Het maandscherm
+## Periode
 
-Elke maand is **gepland/geschat** zolang er nog geen afgesloten periode voor is,
-en **definitief** zodra die er is. Bij een definitieve maand komen de uren en de
-toeslag uit MyManus. Bij een geplande maand telt de app ze uit het rooster,
-volgens de cao Doe-het-zelfbranche (artikel 8.2.1): 50% maandag tot en met
-zaterdag van 0:00 tot 6:00, 50% maandag tot en met vrijdag van 21:00 tot
-24:00, 50% van zaterdag 18:00 tot en met zondag, en 100% op een feestdag.
-De feestdag vervangt de 50%. Feestdagen worden uitgerekend, inclusief
-Pasen. Koningsdag schuift naar 26 april als 27 april een zondag is.
-Bevrijdingsdag telt alleen in een lustrumjaar. Die regels staan bij
-Instellingen.
+Het tabblad **Periode** laat één periode van MyManus zien, onder de naam die
+MyManus er zelf aan geeft (bijvoorbeeld Periode 12-2026), met de datums. Met de
+pijlen bladeren je door de periodes, op datum. De periode van vandaag staat
+open. MyManus geeft voor het nieuwe jaar sommige periodes dezelfde naam als voor
+het jaar ervoor; de datums bij de naam laten zien welke het is.
 
-Het contract per maand is de weekuren × 52/12. Dertig uur per week is daarmee
-130 uur, niet dertig keer het aantal dagen gedeeld door zeven. Verlofdagen
-(maandag tot en met vrijdag) tellen mee als gewerkte uren in die plus/min:
-een vijfde van de weekuren per vrije dag. Verlof dat maar een deel van
-de dag is, telt daar niet als hele vrije dag. Als MyManus een eigen plus/min
-meestuurt, staat dat er los bij. Dat is hun cijfer voor die maand, niet
-automatisch hetzelfde als jouw contracturen.
+- **Afgesloten**: MyManus heeft de periode afgesloten. De uren zijn definitief.
+- **Lopend, verwacht** en **komend, verwacht**: de uren volgen het rooster en
+  MyManus maakt ze definitief bij het afsluiten. De app haalt de lopende en de
+  volgende periode bij elke synchronisatie opnieuw op.
+- **Nog niet afgesloten**: de periode is voorbij maar MyManus heeft hem nog niet
+  afgesloten.
 
-Bij vast maandloon loopt het verschil tussen die uren en de contracturen
-op als urensaldo. Alleen de maanden van zo'n periode tellen mee, en een
-maand die halverwege ingaat naar rato van de dagen. Verlof telt mee.
-Een afgesloten maand gebruikt de gerealiseerde uren uit MyManus; de
-lopende maand en wat er nog op het rooster staat, is gepland. Het saldo
-geldt per kalenderjaar en begint in januari weer op nul. Op het maandscherm
-staat het tot en met die maand, met een indicatie: het saldo maal het
-uurloon. Het saldo van MyManus staat onder Plus/min. Heeft MyManus zelf een saldo (plus/min van de maand, of een
-begin- en eindsaldo), dan staat dat ernaast als "Volgens MyManus". Het
-wordt niet bij onze telling opgeteld. De opgehaalde maanden blijven in de
-gegevensmap staan, dus een eerder jaar blijft zichtbaar.
+De kaart **Uren** toont de gerealiseerde uren van de periode, het plus/min dat
+daarbij kwam en de uren per week, allemaal zoals MyManus ze geeft en als uu:mm. De app telt
+niets zelf op en rekent geen verlof of overwerk uit het rooster. Compensatie en
+toeslagen staan erbij zoals MyManus ze noemt. Het hele saldo en de geschiedenis
+staan onder Plus/min, het verlof onder Verlof.
+
+Daaronder staat een schatting van het salaris over de uren van die periode. Een
+periode hoort bij de kalendermaand waarin hij eindigt. Heeft je contract geen
+vast maandloon, dan is het salaris uren × uurloon; bij vast maandloon staat de
+regel "Extra uren" voor uren boven het maandcontract (weekuren × 52/12). Gaan
+de uren boven je contract bij je werkgever als tijd naar het plus/min-saldo,
+zet dan bij Instellingen, bij dat contract, het vinkje **Uren boven het
+contract: naar het plus/min-saldo** aan. De regel Extra uren verdwijnt dan.
+Zonder dat vinkje kan een periode van vijf weken meer extra uren laten zien dan
+je betaald krijgt.
 
 Bruto en netto zijn een schatting. De loonheffing op gewoon loon is de
 witte maandtabel van de Belastingdienst, mét loonheffingskorting, in
@@ -228,12 +226,11 @@ gebruikt hij de laatste die hij kent en zegt het scherm "tabellen van" dat
 jaar. Het netto heet een schatting omdat het uurloon, de uren en de
 premies een benadering van de strook zijn. De heffing zelf is de tabel.
 
-### Wat een maand laat zien
+### Wat een periode laat zien
 
-Het scherm toont het loon van de uren die je in die maand hebt gewerkt.
-Oktober laat alleen de oktoberuren zien, september alleen die van september.
-De loonheffing is de witte maandtabel over dat maandloon, alsof die maand
-op zichzelf staat. Twee maanden worden niet bij elkaar opgeteld.
+Het scherm toont het loon van de uren van die periode. De loonheffing is de
+witte maandtabel over dat loon, alsof de periode op zichzelf staat. Twee
+periodes worden niet bij elkaar opgeteld.
 
 De meegeleverde perioden, die je zelf aanpast:
 
@@ -256,11 +253,12 @@ de maand van de verjaardag. De geboortedatum blijft in de gegevensmap.
 
 ### Hoe de bedragen zijn opgebouwd
 
-Voor een all-in maand, in de volgorde van de strook:
+Voor een all-in periode, in de volgorde van de strook:
 
 - salaris = uren × uurloon, of bij vast maandloon de contracturen × uurloon
   plus de uren erboven
-- overwerk, als dat aan staat: boven 9 uur op een dag, of boven gemiddeld
+- overwerk: dit rekent het tabblad Periode niet meer uit het rooster, omdat
+  MyManus de uren en het plus/min levert. De oude regel was: boven 9 uur op een dag, of boven gemiddeld
   40 uur per week over 4 aaneengesloten weken. De eerste twee van die uren
   zijn 125% van het uurloon, de rest 150%. Het uur zelf zit al in het
   salaris, dus alleen de 25% of 50% komt erbij. Uren tussen het contract en
