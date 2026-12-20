@@ -81,7 +81,7 @@ def _rijen(huidig: dict | None, einde: dict | None) -> list[dict]:
     return uit
 
 
-def _uren_uit_rooster(verlof: dict, dagen: dict, klaar: set) -> tuple[int | None, list[dict]]:
+def _uren_uit_rooster(verlof: dict, dagen: dict, klaar: set, van: date | None = None, tot: date | None = None) -> tuple[int | None, list[dict]]:
     """De uren van een verlofregel uit het rooster, en per dag.
 
     Een dag met verlof staat in het rooster met de uren die je die dag had
@@ -90,8 +90,9 @@ def _uren_uit_rooster(verlof: dict, dagen: dict, klaar: set) -> tuple[int | None
     geen totaal: liever geen getal dan een verkeerd getal.
     """
     totaal, per_dag, volledig = 0, [], True
-    dag = verlof["van"]
-    while dag <= verlof["tot"]:
+    dag = max(verlof["van"], van) if van else verlof["van"]
+    einde = min(verlof["tot"], tot) if tot else verlof["tot"]
+    while dag <= einde:
         if weeksleutel(dag) not in klaar:
             return None, []
         if dag.isoformat() in dagen:
@@ -106,15 +107,15 @@ def _uren_uit_rooster(verlof: dict, dagen: dict, klaar: set) -> tuple[int | None
     return (totaal if volledig else None), per_dag
 
 
-def _regel(verlof: dict, dagen: dict | None = None, klaar: set | None = None) -> dict:
+def _regel(verlof: dict, dagen: dict | None = None, klaar: set | None = None, van: date | None = None, tot: date | None = None) -> dict:
     minuten = verlof.get("uren_minuten")
     per_dag: list[dict] = []
     if minuten in (None, "") and dagen is not None:
-        minuten, per_dag = _uren_uit_rooster(verlof, dagen, klaar or set())
+        minuten, per_dag = _uren_uit_rooster(verlof, dagen, klaar or set(), van, tot)
     return {
         "titel": verlof.get("titel") or "Verlof",
-        "van": verlof["van"],
-        "tot": verlof["tot"],
+        "van": max(verlof["van"], van) if van else verlof["van"],
+        "tot": min(verlof["tot"], tot) if tot else verlof["tot"],
         "soort": verlof.get("soort") or "",
         "aangevraagd": bool(verlof.get("aangevraagd")),
         "uren": None if minuten in (None, "") else Decimal(str(minuten)) / Decimal(60),
@@ -149,7 +150,7 @@ def _per_periode(eerder: list[dict], perioden: list[dict], jaar_van: date, jaar_
             "tot": tot,
             "uren": Decimal(str(minuten)) / Decimal(60),
             "regels": [
-                {**_regel(v, dagen, klaar), "begon_eerder": v["van"] < van, "loopt_door": v["tot"] > tot}
+                {**_regel(v, dagen, klaar, van, tot), "begon_eerder": v["van"] < van, "loopt_door": v["tot"] > tot}
                 for _, v in sorted(regels, key=lambda r: r[1]["van"], reverse=True)
             ],
         })
