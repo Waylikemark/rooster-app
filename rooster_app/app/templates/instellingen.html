@@ -64,6 +64,28 @@ details.iset > .binnen { padding-top: 4px; }
   <summary>Geavanceerd</summary>
   <div class="binnen">
     <section class="kaart">
+      <h2>Saldi</h2>
+      {% if not saldi_keuze.namen %}
+      <p class="zacht">Er zijn nog geen saldi opgehaald. Vernieuw eerst.</p>
+      {% else %}
+      <p class="zacht">Het tabblad Plus/min toont het saldo dat de app als plus/min herkent. Herkent hij het verkeerde saldo, of geeft je werkgever het onder een andere naam, kies het hier. Andere saldi die MyManus geeft kun je erbij zetten. Het verlofsaldo staat altijd op het tabblad Verlof.</p>
+      <form method="post" action="{{ url_for('saldi_opslaan') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="veld">Plus/min-saldo
+          <select name="plusmin">
+            <option value="">Automatisch{% if saldi_keuze.automatisch %} ({{ saldi_keuze.automatisch }}){% endif %}</option>
+            {% for n in saldi_keuze.namen %}<option value="{{ n.naam }}" {% if saldi_keuze.gekozen == n.naam %}selected{% endif %}>{{ n.label }}{% if n.label != n.naam %} ({{ n.naam }}){% endif %}</option>{% endfor %}
+          </select>
+        </label>
+        <h3>Ook tonen</h3>
+        {% for n in saldi_keuze.namen %}
+        <label class="vink"><input type="checkbox" name="extra" value="{{ n.naam }}" {% if n.extra %}checked{% endif %}><span>{{ n.label }}{% if n.label != n.naam %} <small>({{ n.naam }})</small>{% endif %}</span></label>
+        {% endfor %}
+        <button type="submit">Opslaan</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="kaart">
       <h2>Uurcodes</h2>
       <p class="zacht">Elke dienst heeft een uurcode. Diensten die MyManus niet als aanwezigheid ziet, bijvoorbeeld opname plus/min, zijn standaard verborgen. De standaard klopt meestal; pas dit alleen aan als je weet wat je doet. Dit geldt voor het tabblad Rooster en je agenda's.</p>
       {% if not uurcodes %}
