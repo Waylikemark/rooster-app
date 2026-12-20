@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.1
+
+- **Opruiming na 1.17.0.** De oude bestanden `periode.py` en `templates/periode.html` (het weggehaalde tabblad Periode) zijn weg, evenals het ongebruikte euro-filter en een paar ongebruikte imports.
+- Als de bedrijfsnaam (`tenant`) in de configuratie leeg is, zegt het vernieuwen dat nu duidelijk, in plaats van naar een ongeldig adres te gaan.
+- Tests bijgewerkt: de bedrijfsnaam komt nu uit de testconfiguratie (sinds `manus.py` de naam uit de configuratie leest), en twee tests die nog op het oude maandscherm uitgingen kijken nu naar de weekweergave en de gegevens zelf. Nieuwe test voor de lege bedrijfsnaam.
+
 ## 1.17.0
 
 - **De salarisberekening is weg**, en daarmee het tabblad Periode (dat in 1.16.0 de plaats van Maand innam). Alles wat de app over je uren en saldo laat zien, komt nu van MyManus: de uren per periode en het plus/min staan onder Plus/min, het verlof onder Verlof. De app rekent geen salaris, loonheffing, vakantiegeld, pensioen of overwerk meer uit.
