@@ -257,8 +257,9 @@ def test_uitzetten_wist_alleen_eigen_afspraken():
 def test_instellingen_toont_de_nieuwe_indeling_zonder_addon(client, monkeypatch):
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
-    for kop in ("Rooster", "Agenda's", "iCloud", "Home Assistant-agenda", "Geavanceerd", "Legacy"):
+    for kop in ("Rooster", "Agenda's", "iCloud", "Home Assistant-agenda", "Geavanceerd"):
         assert f"<summary>{kop}</summary>" in html
+    assert "<summary>Legacy</summary>" not in html
     assert "werkt alleen in de add-on" in html
     assert "Verlof ook in de agenda's zetten" in html
     assert "iCloud-agenda zetten" not in html
