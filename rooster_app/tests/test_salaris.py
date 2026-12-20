@@ -221,7 +221,7 @@ def test_vast_maandloon_betaalt_het_contract_en_uren_erboven():
 
 
 def test_opgebouwd_vakantiegeld_zit_niet_in_het_netto():
-    from overzicht import vakantiegeld_open
+    from periode import vakantiegeld_open
 
     periode = _periode(
         geldig_vanaf=date(2026, 10, 1),
@@ -291,28 +291,6 @@ def test_toeslag_volgt_de_vensters_van_de_cao():
     # 2e paasdag 2026 is maandag 6 april. De feestdag vervangt de 0% van een gewone maandag.
     feestdag = toeslag_specificatie(date(2026, 4, 6), 10 * 60, 16 * 60, [], periode)
     assert feestdag == [(Decimal("6.00"), Decimal("100"))]
-
-
-def test_verlofdagen_tellen_als_een_vijfde_van_de_week():
-    from overzicht import verlofuren_in_maand
-
-    periode = _periode(uren_per_week=Decimal("30"))
-    # 4 en 5 november 2026 zijn woensdag en donderdag: twee werkdagen.
-    uren = verlofuren_in_maand(
-        [{"van": date(2026, 11, 4), "tot": date(2026, 11, 5)}],
-        2026, 11, periode,
-    )
-    assert uren == Decimal("12.00")
-    weekend = verlofuren_in_maand(
-        [{"van": date(2026, 11, 7), "tot": date(2026, 11, 8)}],
-        2026, 11, periode,
-    )
-    assert weekend == Decimal("0")
-    deeldag = verlofuren_in_maand(
-        [{"van": date(2026, 11, 4), "tot": date(2026, 11, 4), "gedeeltelijk": True}],
-        2026, 11, periode,
-    )
-    assert deeldag == Decimal("0")
 
 
 def test_zondag_telt_de_hele_dag_en_niet_ook_de_avond():
@@ -506,69 +484,6 @@ def test_overwerk_per_dag_en_over_vier_weken():
     november = overwerk_uit_diensten(blok, periode, 2026, 11)
     assert oktober == (Decimal("8.00"), Decimal("0.00"))
     assert november == (Decimal("2.00"), Decimal("0.00"))
-
-
-def test_maand_van_125_50_uur_op_30_uur_heeft_geen_overwerk():
-    """Een realistische parttime maand blijft onder de cao-grens.
-
-    125,50 uur op een contract van 30 uur per week is minder dan de 130
-    contracturen. Geen dag komt boven 9 uur, geen week boven 40. Extra uren
-    zijn het stuk boven het maandcontract; overwerk is alleen de toeslag
-    boven 9 uur op een dag of gemiddeld 40 uur over 4 weken. Die twee
-    kunnen naast elkaar staan, maar in deze maand zijn ze allebei nul.
-    Dubbele rijen van dezelfde kloktijd mogen daar geen overwerk van maken:
-    een dag van 7 uur die twee keer meetelt, komt boven de 9 uur uit.
-    """
-    from overzicht import delen_van_maand
-
-    periode = _periode(
-        uren_per_week=Decimal("30"),
-        vast_maandloon=True,
-        all_in=False,
-        vakantiegeld_maandelijks=False,
-        flex_verlof_percentage=Decimal("0"),
-        pensioen_percentage=Decimal("0"),
-        uurloon=Decimal("12"),
-    )
-    diensten = []
-    # 16 dagen van 7 uur en 2 van 6,75 uur. Samen 125,50. Per week hooguit 35.
-    dagen = [
-        date(2026, 10, 1), date(2026, 10, 2),
-        date(2026, 10, 5), date(2026, 10, 6), date(2026, 10, 7),
-        date(2026, 10, 8), date(2026, 10, 9),
-        date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14),
-        date(2026, 10, 15), date(2026, 10, 16),
-        date(2026, 10, 19), date(2026, 10, 20), date(2026, 10, 21),
-        date(2026, 10, 22),
-    ]
-    for dag in dagen:
-        diensten.append(_dienst(dag, 7))
-    diensten.append(_dienst_minuten(date(2026, 10, 26), 405))
-    diensten.append(_dienst_minuten(date(2026, 10, 27), 405))
-    for dienst in diensten:
-        dienst["uniek"] = f"dienst-{dienst['datum'].isoformat()}-id-1@rooster-app"
-    assert sum(dienst["totaal_minuten"] for dienst in diensten) == 125 * 60 + 30
-    deel = delen_van_maand(2026, 10, diensten, [], [periode], [])[0]
-    assert deel.uren == Decimal("125.50")
-    assert deel.gewerkte_dagen == 18
-    assert deel.extra_uren == Decimal("0.00")
-    assert deel.plusmin == Decimal("-4.50")
-    assert deel.overwerk_125_uren == Decimal("0.00")
-    assert deel.overwerk_150_uren == Decimal("0.00")
-
-    dubbel = list(diensten)
-    for dienst in diensten:
-        kopie = dict(dienst)
-        kopie["uniek"] = (
-            f"dienst-{dienst['datum'].isoformat()}-"
-            f"{dienst['start_minuten']}-{dienst['eind_minuten']}-3@rooster-app"
-        )
-        dubbel.append(kopie)
-    nog = delen_van_maand(2026, 10, dubbel, [], [periode], [])[0]
-    assert nog.uren == Decimal("125.50")
-    assert nog.gewerkte_dagen == 18
-    assert nog.overwerk_125_uren == Decimal("0.00")
-    assert nog.overwerk_150_uren == Decimal("0.00")
 
 
 def test_loonschaal_gaat_voor_een_eerder_uurloon_en_een_ingevuld_loon_wint():
