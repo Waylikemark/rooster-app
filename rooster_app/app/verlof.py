@@ -7,7 +7,7 @@ ze bij die regel zet; anders staat er geen getal.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 # (label, sleutel in het saldoblok)
@@ -19,6 +19,29 @@ RIJEN = (
     ("Vervalt", "verval"),
     ("Saldo", "eind"),
 )
+
+
+def weeksleutel(dag: date) -> str:
+    jaar, week, _ = dag.isocalendar()
+    return f"{jaar}-{week:02d}"
+
+
+def weken_nodig(verloven: list[dict], vanaf: date, vandaag: date) -> list[tuple[int, int]]:
+    """De afgelopen ISO-weken waarin verlof valt, nieuwste eerst.
+
+    Alleen weken die helemaal voorbij zijn: een week die nog loopt, kan nog
+    veranderen. Afgesloten weken veranderen niet meer, dus die hoeven maar
+    één keer opgehaald.
+    """
+    weken: set[tuple[int, int]] = set()
+    for verlof in verloven:
+        dag = max(verlof["van"], vanaf)
+        while dag <= verlof["tot"] and dag < vandaag:
+            jaar, week, weekdag = dag.isocalendar()
+            if dag + timedelta(days=7 - weekdag) < vandaag:
+                weken.add((jaar, week))
+            dag += timedelta(days=1)
+    return sorted(weken, reverse=True)
 
 
 def _datum(tekst) -> date | None:
@@ -58,8 +81,36 @@ def _rijen(huidig: dict | None, einde: dict | None) -> list[dict]:
     return uit
 
 
-def _regel(verlof: dict) -> dict:
+def _uren_uit_rooster(verlof: dict, dagen: dict, klaar: set) -> tuple[int | None, list[dict]]:
+    """De uren van een verlofregel uit het rooster, en per dag.
+
+    Een dag met verlof staat in het rooster met de uren die je die dag had
+    moeten werken; die uren gaan van het saldo af. Staan niet alle weken van
+    de regel al binnen, of is een dag maar gedeeltelijk verlof, dan geven we
+    geen totaal: liever geen getal dan een verkeerd getal.
+    """
+    totaal, per_dag, volledig = 0, [], True
+    dag = verlof["van"]
+    while dag <= verlof["tot"]:
+        if weeksleutel(dag) not in klaar:
+            return None, []
+        if dag.isoformat() in dagen:
+            minuten = dagen[dag.isoformat()]
+            if minuten is None:
+                volledig = False
+            else:
+                totaal += minuten
+                if minuten:
+                    per_dag.append({"datum": dag, "uren": Decimal(str(minuten)) / Decimal(60)})
+        dag += timedelta(days=1)
+    return (totaal if volledig else None), per_dag
+
+
+def _regel(verlof: dict, dagen: dict | None = None, klaar: set | None = None) -> dict:
     minuten = verlof.get("uren_minuten")
+    per_dag: list[dict] = []
+    if minuten in (None, "") and dagen is not None:
+        minuten, per_dag = _uren_uit_rooster(verlof, dagen, klaar or set())
     return {
         "titel": verlof.get("titel") or "Verlof",
         "van": verlof["van"],
@@ -67,10 +118,11 @@ def _regel(verlof: dict) -> dict:
         "soort": verlof.get("soort") or "",
         "aangevraagd": bool(verlof.get("aangevraagd")),
         "uren": None if minuten in (None, "") else Decimal(str(minuten)) / Decimal(60),
+        "dagen": per_dag,
     }
 
 
-def _per_periode(eerder: list[dict], perioden: list[dict], jaar_van: date, jaar_tot: date, grens: date):
+def _per_periode(eerder: list[dict], perioden: list[dict], jaar_van: date, jaar_tot: date, grens: date, dagen=None, klaar=None):
     """Het opgenomen verlof per salarisperiode van MyManus.
 
     De uren per periode staan in de samenvatting van MyManus (vacationUsed) en
@@ -97,15 +149,15 @@ def _per_periode(eerder: list[dict], perioden: list[dict], jaar_van: date, jaar_
             "tot": tot,
             "uren": Decimal(str(minuten)) / Decimal(60),
             "regels": [
-                {**_regel(v), "begon_eerder": v["van"] < van, "loopt_door": v["tot"] > tot}
+                {**_regel(v, dagen, klaar), "begon_eerder": v["van"] < van, "loopt_door": v["tot"] > tot}
                 for _, v in sorted(regels, key=lambda r: r[1]["van"], reverse=True)
             ],
         })
-    zonder = [_regel(v) for index, v in enumerate(eerder) if index not in gebruikt]
+    zonder = [_regel(v, dagen, klaar) for index, v in enumerate(eerder) if index not in gebruikt]
     return groepen, zonder
 
 
-def weergave(saldo: dict | None, verloven: list[dict], vandaag: date, perioden: list[dict] | None = None) -> dict | None:
+def weergave(saldo: dict | None, verloven: list[dict], vandaag: date, perioden: list[dict] | None = None, verlofdagen: dict | None = None) -> dict | None:
     """None als MyManus geen saldo geeft: dan toont het scherm een uitleg."""
     if not saldo:
         return None
@@ -124,7 +176,9 @@ def weergave(saldo: dict | None, verloven: list[dict], vandaag: date, perioden: 
     binnen = [v for v in verloven if v["tot"] >= jaar_van and v["van"] <= jaar_tot]
     eerder = sorted((v for v in binnen if v["tot"] <= grens), key=lambda v: v["van"], reverse=True)
     later = sorted((v for v in binnen if v["tot"] > grens), key=lambda v: v["van"])
-    groepen, zonder = _per_periode(eerder, perioden or [], jaar_van, jaar_tot, grens)
+    dagen = (verlofdagen or {}).get("dagen") or {}
+    klaar = set((verlofdagen or {}).get("klaar") or [])
+    groepen, zonder = _per_periode(eerder, perioden or [], jaar_van, jaar_tot, grens, dagen, klaar)
     return {
         "in_dagen": in_dagen,
         "eenheid": "dagen" if in_dagen else "uur",
@@ -137,9 +191,9 @@ def weergave(saldo: dict | None, verloven: list[dict], vandaag: date, perioden: 
         "einde": _cel(einde, "eind"),
         "rijen": _rijen(huidig, einde),
         "rekeningen": rekeningen if len(rekeningen) > 1 else [],
-        "eerder": [_regel(v) for v in eerder],
+        "eerder": [_regel(v, dagen, klaar) for v in eerder],
         "groepen": groepen,
         "zonder_periode": zonder,
         "opgenomen": _cel(huidig, "gebruikt"),
-        "later": [_regel(v) for v in later],
+        "later": [_regel(v, dagen, klaar) for v in later],
     }
