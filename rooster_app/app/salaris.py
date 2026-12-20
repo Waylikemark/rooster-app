@@ -134,6 +134,9 @@ class Periode:
     overwerk_daarna_percentage: Decimal = Decimal("150")
     # Toeslag als tijd naar het plus/min-saldo in plaats van uitbetaald.
     toeslag_in_tijd: bool = False
+    # Bij vast maandloon: uren boven het contract gaan als tijd naar het
+    # plus/min-saldo in plaats van er los bij betaald te worden.
+    extra_uren_in_tijd: bool = False
 
     @property
     def max_pensioengevend_jaar(self) -> Decimal:
@@ -193,6 +196,7 @@ def standaard_periode_dicts() -> list[dict]:
             "vakantiegeld_maandelijks": True,
             "vast_maandloon": False,
             "toeslag_in_tijd": False,
+            "extra_uren_in_tijd": False,
             **gedeeld,
         },
         {
@@ -207,6 +211,7 @@ def standaard_periode_dicts() -> list[dict]:
             "vast_maandloon": True,
             # MyManus: Compensatie overgezet, betalen 0:00.
             "toeslag_in_tijd": True,
+            "extra_uren_in_tijd": False,
             **gedeeld,
         },
     ]
@@ -263,6 +268,7 @@ def periode_uit_dict(rij: dict) -> Periode:
         overwerk_eerste_percentage=_dec(rij.get("overwerk_eerste_percentage") or "125"),
         overwerk_daarna_percentage=_dec(rij.get("overwerk_daarna_percentage") or "150"),
         toeslag_in_tijd=bool(rij.get("toeslag_in_tijd")),
+        extra_uren_in_tijd=bool(rij.get("extra_uren_in_tijd")),
     )
 
 
@@ -789,9 +795,10 @@ def deel_uit_uren(
 
     if periode.vast_maandloon:
         # Het maandloon staat vast. Minuren blijven een saldo, ze gaan niet
-        # van het loon af. Uren boven het contract, verlof meegerekend, wel.
+        # van het loon af. Uren boven het contract, verlof meegerekend, komen
+        # er los bij, tenzij ze als tijd naar het saldo gaan (extra_uren_in_tijd).
         telling = rond_uren(uren + verlof_uren)
-        extra_uren = rond_uren(max(Decimal(0), telling - contracturen))
+        extra_uren = Decimal(0) if periode.extra_uren_in_tijd else rond_uren(max(Decimal(0), telling - contracturen))
         basis_bedrag = geld(contracturen * loon)
         salaris = geld(basis_bedrag + geld(extra_uren * loon))
         pensioen_uren = rond_uren(contracturen + extra_uren)
