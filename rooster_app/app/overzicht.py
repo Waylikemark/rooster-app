@@ -6,18 +6,13 @@ Het maandscherm met salaris en saldo is vervangen door het tabblad Periode
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from datums import maandnaam, minuten_naar_klok, verschuif_maand, WEEKDAGEN
-from salaris import periode_uit_dict, rond_uren
-
-
-def perioden_uit_rijen(rijen: list[dict]):
-    return [periode_uit_dict(rij) for rij in rijen]
 
 
 def _minuten_naar_uren(minuten) -> Decimal:
-    return rond_uren(Decimal(str(minuten)) / Decimal(60))
+    return (Decimal(str(minuten)) / Decimal(60)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def dienst_kaart(dienst: dict, vandaag: date) -> dict:
