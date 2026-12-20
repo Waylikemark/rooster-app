@@ -64,7 +64,7 @@ met filiaal, afdeling, pauze en uren, ook voorbije dagen. Een dienst in een
 ander filiaal heeft groene tijden, verlof is oranje en een feestdag heeft een ★.
 De pijltjes bladeren per week of per dag.
 
-Uren, plus/min en salaris van een periode staan onder **Periode**.
+De uren per periode en je plus/min staan onder **Plus/min**.
 
 ## Uurcodes
 
@@ -76,7 +76,7 @@ per code of je ze toch wilt zien. Staat de markering aan (**Instellingen →
 Rooster**), dan krijgt zo'n dienst een rode streep en de naam van de code.
 Een dienst zonder bekende code is altijd zichtbaar. Dezelfde keuze bepaalt wat
 naar je agenda's gaat (iCloud en Home Assistant); verborgen diensten verdwijnen daar bij de volgende
-synchronisatie. De tabbladen Periode, Plus/min en Verlof gebruiken de uren van MyManus zelf en hebben dit filter niet nodig.
+synchronisatie. De tabbladen Plus/min en Verlof gebruiken de uren van MyManus zelf en hebben dit filter niet nodig.
 
 ## MyManus-gegevens exporteren
 
@@ -187,129 +187,6 @@ er niets bij en niets af.
   Instellingen, Geavanceerd, Saldi. Daar zet je ook andere saldi van MyManus erbij,
   bijvoorbeeld compensatie. Het verlofsaldo staat altijd bij Verlof.
 - Geeft MyManus geen plus/min-saldo, dan staat er een uitleg.
-
-## Periode
-
-Het tabblad **Periode** laat één periode van MyManus zien, onder de naam die
-MyManus er zelf aan geeft (bijvoorbeeld Periode 12-2026), met de datums. Met de
-pijlen bladeren je door de periodes, op datum. De periode van vandaag staat
-open. MyManus geeft voor het nieuwe jaar sommige periodes dezelfde naam als voor
-het jaar ervoor; de datums bij de naam laten zien welke het is.
-
-- **Afgesloten**: MyManus heeft de periode afgesloten. De uren zijn definitief.
-- **Lopend, verwacht** en **komend, verwacht**: de uren volgen het rooster en
-  MyManus maakt ze definitief bij het afsluiten. De app haalt de lopende en de
-  volgende periode bij elke synchronisatie opnieuw op.
-- **Nog niet afgesloten**: de periode is voorbij maar MyManus heeft hem nog niet
-  afgesloten.
-
-De kaart **Uren** toont de gerealiseerde uren van de periode, het plus/min dat
-daarbij kwam en de uren per week, allemaal zoals MyManus ze geeft en als uu:mm. De app telt
-niets zelf op en rekent geen verlof of overwerk uit het rooster. Compensatie en
-toeslagen staan erbij zoals MyManus ze noemt. Het hele saldo en de geschiedenis
-staan onder Plus/min, het verlof onder Verlof.
-
-Daaronder staat een schatting van het salaris over de uren van die periode. Een
-periode hoort bij de kalendermaand waarin hij eindigt. Heeft je contract geen
-vast maandloon, dan is het salaris uren × uurloon; bij vast maandloon staat de
-regel "Extra uren" voor uren boven het maandcontract (weekuren × 52/12). Gaan
-de uren boven je contract bij je werkgever als tijd naar het plus/min-saldo,
-zet dan bij Instellingen, bij dat contract, het vinkje **Uren boven het
-contract: naar het plus/min-saldo** aan. De regel Extra uren verdwijnt dan.
-Zonder dat vinkje kan een periode van vijf weken meer extra uren laten zien dan
-je betaald krijgt.
-
-Bruto en netto zijn een schatting. De loonheffing op gewoon loon is de
-witte maandtabel van de Belastingdienst, mét loonheffingskorting, in
-stappen van € 4,50. Voor een jaar waarvoor de app nog geen tabel heeft,
-gebruikt hij de laatste die hij kent en zegt het scherm "tabellen van" dat
-jaar. Het netto heet een schatting omdat het uurloon, de uren en de
-premies een benadering van de strook zijn. De heffing zelf is de tabel.
-
-### Wat een periode laat zien
-
-Het scherm toont het loon van de uren van die periode. De loonheffing is de
-witte maandtabel over dat loon, alsof de periode op zichzelf staat. Twee
-periodes worden niet bij elkaar opgeteld.
-
-De meegeleverde perioden, die je zelf aanpast:
-
-- **Hulpkracht**, t/m 30 september 2026. Flex, vergeleken met 12 uur per week
-  (het contract is 3 tot 12; zet het aantal dat jij wilt aanhouden). All-in:
-  het uurloon plus 9,2308% verlofuren plus 8% vakantiegeld daarover. Dat
-  vakantiegeld zit in het bruto en het netto van die maand. 9,2308% is
-  24 dagen, 182,4 uur op een fulltimejaar van 1976 uur.
-- **Parttime verkoopmedewerker**, vanaf 1 oktober 2026. 30 uur per week, vast
-  maandloon (130 uur × uurloon). Verlof wordt gewoon doorbetaald; uren boven
-  het contract komen er los bij en minuren blijven een saldo. 8% vakantiegeld
-  bouwt op. Dat staat als reservering op het scherm en telt niet mee in het
-  netto. Je ziet wat er nog openstaat tot de mei waarin het vrijkomt.
-
-Het uurloon staat bewust leeg. Vul het in bij de hulpkracht; de parttime
-periode neemt dat over tot je daar een eigen bedrag neerzet. Of zet bij
-Instellingen een cao-loonschaal en een geboortedatum. De schaal stelt dan
-het uurloon voor zolang het veld leeg is, en een leeftijdsstap gaat in in
-de maand van de verjaardag. De geboortedatum blijft in de gegevensmap.
-
-### Hoe de bedragen zijn opgebouwd
-
-Voor een all-in periode, in de volgorde van de strook:
-
-- salaris = uren × uurloon, of bij vast maandloon de contracturen × uurloon
-  plus de uren erboven
-- overwerk: dit rekent het tabblad Periode niet meer uit het rooster, omdat
-  MyManus de uren en het plus/min levert. De oude regel was: boven 9 uur op een dag, of boven gemiddeld
-  40 uur per week over 4 aaneengesloten weken. De eerste twee van die uren
-  zijn 125% van het uurloon, de rest 150%. Het uur zelf zit al in het
-  salaris, dus alleen de 25% of 50% komt erbij. Uren tussen het contract en
-  die grens blijven op het gewone tarief. Een afgesloten maand heeft dit
-  niet apart, omdat MyManus daar één toeslaggetal levert
-- uitbetaald verlof = uren × flexpercentage × uurloon, alleen bij all-in
-- vakantiegeld = 8% over salaris plus dat verlof, niet over de toeslag en
-  niet over het overwerk. Uitbetaald vakantiegeld zit in de maand.
-  Opgebouwd vakantiegeld is een reservering. De tabel bijzondere
-  beloningen schat de loonheffing bij uitbetaling, op het jaarloon van die
-  maand maal twaalf, en rondt af in het voordeel van de werknemer. Dat
-  bedrag gaat niet van het netto af
-- pensioen = werknemersdeel 6,1875% over het brutoloon ná de eigen premie.
-  De grondslag is het sv-loon min de franchise, en minimaal nul. De
-  franchise van € 18.680 per jaar gaat naar rato van de uren tegenover een
-  fulltime maand van 38 × 52/12 uur. Fulltime is dat € 1.556,67 per maand.
-  Het pensioengevend loon stopt bij € 79.409 per jaar
-- loonheffing over het sv-loon van deze gewerkte maand, volgens de witte
-  maandtabel. Opgebouwd vakantiegeld hoort daar niet bij. Op de strook
-  heet dat loon het loon voor de loonheffing
-- WGA-premie = sv-loon × het percentage, afgerond op centen. Dat is
-  dezelfde grondslag als de loonheffing. Standaard 0,808%. De werkgever
-  verhaalt de premie voor het WGA-hiaat op de werknemer, dus het bedrag
-  gaat ná de loonheffing van het netto af. Het percentage stel je per
-  contractperiode in, bij Instellingen onder **WGA-premie werknemer (%)**,
-  zodat een ander jaar een ander tarief kan hebben. Bij 0% blijft de regel
-  van het scherm af. Een periode die nog op de oude standaard 0 stond,
-  krijgt eenmalig 0,808%
-
-Bij een definitieve maand komt de toeslag uit `compensationGained`: dat zijn
-de toeslagminuten zelf. 300 minuten bij 50% is 5 uur toeslag, oftewel
-10 bijzondere uren. De app rekent minuten / 60 en rondt pas op het eind af,
-zodat 562,5 minuten 9:22 uur toeslag is over 18:45 uur, niet 18,76.
-
-Met het vinkje **Toeslag omzetten in tijd** bij een contractperiode komt de
-toeslag niet in het salaris; zonder vinkje wordt hij uitbetaald en telt hij
-mee in het bruto. MyManus zet hem bij omzetten als tijd over naar het
-plus/min-saldo (Compensatie: opgebouwd, overgezet, betalen 0:00). Op het
-maandscherm staat hij daarom bij de uren, in uu:mm zoals MyManus, met
-ernaast wat hij ongeveer waard is (toeslaguren × uurloon × percentage). Dat
-bedrag telt niet mee in het bruto, het pensioen of het netto.
-
-## Bronnen
-
-De standaardbedragen komen uit openbare stukken. Je kunt ze in Instellingen
-aanpassen.
-
-- [Cao Doe-het-zelfbranche, 1 juli 2026 tot en met 30 juni 2027](https://www.fnv.nl/getmedia/5ab70fbb-60c4-4009-b7a8-b45529f19094/1040-doe-het-zelfbranche-cao-01-07-2026-tm-30-06-2027-v11082026.pdf)
-- [Pensioenfonds Detailhandel, premieoverzicht 2026](https://pensioenfondsdetailhandel.nl/content/Publicaties/Rekenvoorbeelden/Premieoverzicht-2026.pdf)
-- [Belastingdienst, witte maandtabel 2026](https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_mnd_nl_std_20260101.pdf)
-- [Belastingdienst, tabel bijzondere beloningen 2026](https://download.belastingdienst.nl/belastingdienst/dl/rekenhulpen/loonheffing/2026/v01/pdf/wit_bb_nl_std_20260101.pdf)
 
 ## Agenda van Home Assistant
 
@@ -432,11 +309,7 @@ overneemt en er geen tweede reeks ontstaat.
 
 1. Start de add-on en open hem via de zijbalk.
 2. Controleer bij Instellingen → Synchroniseren of het inloggen er staat, en tik op **Nu synchroniseren**.
-3. Vul het uurloon van de hulpkracht in. De periode erna neemt het over tot je
-   het vervangt.
-4. Loop de twee contractperioden na: uren per week, all-in, vakantiegeld,
-   pensioenpercentage en franchise, en de toeslagregels.
-5. Zet bij Instellingen de gedeelde iCloud-agenda aan als de diensten in een
+3. Zet bij Instellingen de gedeelde iCloud-agenda aan als de diensten in een
    agenda moeten die je al hebt. De agenda van Home Assistant staat al aan.
 
 Na een update: stop de add-on en start hem opnieuw. Alleen opslaan is niet
