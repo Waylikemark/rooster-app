@@ -1,74 +1,94 @@
 {% extends "_layout.html" %}
-{% block title %}Saldo {{ s.jaar }} · Rooster{% endblock %}
+{% block title %}Plus/min · Rooster{% endblock %}
+{% macro eenheid(waarde) %}{{ waarde|uren_teken }} <small>uur</small>{% endmacro %}
 {% block inhoud %}
-<div class="maandkop">
-  <a class="rond" href="{{ url_for('saldo', jaar=s.vorig_jaar) }}" aria-label="Vorig jaar">‹</a>
-  <div>
-    <h1>Saldo {{ s.jaar }}</h1>
-  </div>
-  <a class="rond" href="{{ url_for('saldo', jaar=s.volgend_jaar) }}" aria-label="Volgend jaar">›</a>
-</div>
+<style>
+  .pm-groot { font-size: clamp(2rem, 9vw, 2.4rem); font-weight: 750; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .pm-groot.negatief { color: var(--fout); }
+  .pm-groot small { font-size: 1.05rem; font-weight: 650; letter-spacing: 0; }
+  .pm-kop { color: var(--zacht); font-size: 0.85rem; font-weight: 650; }
+  .pm-sub { color: var(--zacht); font-size: 0.85rem; }
+  .pm-blok + .pm-blok { margin-top: 16px; }
+  .pm-rij { padding: 10px 0; border-top: 1px solid var(--lijn); }
+  .pm-rij > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .pm-rij > summary::-webkit-details-marker { display: none; }
+  .pm-rij > summary b { display: block; font-weight: 700; }
+  .pm-rij > summary small { display: block; color: var(--zacht); font-size: 0.8rem; font-weight: 400; }
+  .pm-eind { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pm-reken { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; margin: 8px 0 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  .pm-reken dt { color: var(--zacht); }
+  .pm-reken dd { margin: 0; text-align: right; }
+  .pm-reken .sluit { font-weight: 700; border-top: 1px solid var(--lijn); padding-top: 3px; }
+  .pm-weken { color: var(--zacht); font-size: 0.82rem; margin-top: 8px; }
+  .pm-weken span { display: inline-block; margin-right: 12px; font-variant-numeric: tabular-nums; }
+</style>
+<div class="maandkop"><div><h1 style="text-transform:none">Plus/min</h1></div></div>
+
+{% if not p %}
+<section class="kaart">
+  <p class="leeg">MyManus geeft voor jou geen plus/min-saldo, of de app heeft het nog niet opgehaald. Vernieuw eerst via Instellingen. Geeft jouw werkgever het saldo onder een andere naam, dan kies je het onder Instellingen, Geavanceerd, Saldi.</p>
+</section>
+{% else %}
 
 <section class="kaart">
-  <h2>Urensaldo</h2>
-  <p class="zacht">Alleen een periode met vast maandloon. Verlof telt mee als gewerkt. Een afgesloten maand komt uit MyManus; de rest staat op het rooster en is gepland. Het jaar begint weer op nul.</p>
-  {% if not s.maanden %}
-  <p class="leeg">In {{ s.jaar }} is er geen periode met vast maandloon.</p>
-  {% else %}
-  {% for rij in s.maanden %}
-  <div class="saldo-rij">
-    <div class="saldo-kopregel">
-      <h3>{{ rij.naam }}</h3>
-      {% if rij.status == 'definitief' %}
-      <span class="markering definitief">definitief</span>
-      {% elif rij.status == 'gepland' %}
-      <span class="markering">gepland</span>
-      {% else %}
-      <span class="markering leeg">geen rooster</span>
-      {% endif %}
-    </div>
-    <dl class="saldo-getallen">
-      <div>
-        <dt>Contract</dt>
-        <dd>{{ rij.contracturen|uren }}{% if rij.naar_rato %}<small>naar rato</small>{% endif %}</dd>
-      </div>
-      <div>
-        <dt>Gewerkt</dt>
-        <dd>{% if rij.gewerkt is not none %}{{ rij.gewerkt|uren }}{% else %}—{% endif %}</dd>
-      </div>
-      <div>
-        <dt>Plus/min</dt>
-        <dd>{% if rij.plusmin is not none %}{{ rij.plusmin|uren_teken }}{% else %}—{% endif %}</dd>
-      </div>
-      <div>
-        <dt>Saldo</dt>
-        <dd>{% if rij.cumulatief is not none %}{{ rij.cumulatief|uren_teken }}{% else %}—{% endif %}</dd>
-      </div>
-    </dl>
-    {% if rij.manus_plusmin is not none or rij.manus_eind is not none %}
-    <p class="zacht">Volgens MyManus:{% if rij.manus_plusmin is not none %} plus/min {{ rij.manus_plusmin|uren_teken }}{% endif %}{% if rij.manus_eind is not none %} · saldo {{ rij.manus_eind|uren_teken }}{% endif %}. Los van deze telling.</p>
+  <div class="pm-blok">
+    <div class="pm-kop">{% if p.stand %}Saldo per {{ p.stand.tot.day }} {{ maandnaam(p.stand.tot.year, p.stand.tot.month).split()[0] }}{% else %}Saldo{% endif %}</div>
+    {% if p.stand %}
+    <div class="pm-groot{% if p.stand.eind < 0 %} negatief{% endif %}">{{ p.stand.eind|uren_teken }} <small>uur</small></div>
+    <div class="pm-sub">Einde van {{ p.stand.naam }}, de laatst afgesloten periode</div>
+    {% else %}
+    <p class="leeg">Er is nog geen afgesloten periode.</p>
     {% endif %}
   </div>
-  {% endfor %}
+  {% if p.verwacht %}
+  <div class="pm-blok">
+    <div class="pm-kop">Verwacht per {{ p.verwacht.tot.day }} {{ maandnaam(p.verwacht.tot.year, p.verwacht.tot.month).split()[0] }}</div>
+    <div class="pm-groot{% if p.verwacht.eind < 0 %} negatief{% endif %}">{{ p.verwacht.eind|uren_teken }} <small>uur</small></div>
+    <div class="pm-sub">Einde van {{ p.verwacht.naam }}, volgens je rooster{% if p.verwacht.rooster_tot_week %} tot en met week {{ p.verwacht.rooster_tot_week }}{% endif %}{% if p.verwacht.verschil is not none %} · {{ p.verwacht.verschil|uren_teken }} uur ten opzichte van de stand hierboven{% endif %}. Verandert met je rooster.</div>
+  </div>
   {% endif %}
+  {% for a in p.andere %}
+  <div class="pm-blok">
+    <div class="pm-kop">{{ a.label }}{% if a.tot %} per {{ a.tot.day }} {{ maandnaam(a.tot.year, a.tot.month).split()[0] }}{% endif %}</div>
+    <div class="pm-sub" style="font-size:1.05rem;color:var(--tekst);font-weight:650">{{ a.uren|uren_teken }} uur</div>
+  </div>
+  {% endfor %}
 </section>
 
-{% if s.maanden %}
+{% if p.verwacht %}
+{% set v = p.verwacht %}
 <section class="kaart">
-  <h2>Einde van het jaar</h2>
-  {% if s.projectie is not none %}
-  <div class="regel">
-    <span class="links">Saldo eind {{ s.jaar }}{% if s.projectie_heeft_gepland %}<small>waarvan {{ s.projectie_gepland|uren_teken }} uur nog gepland</small>{% endif %}</span>
-    <span class="getal">{{ s.projectie|uren_teken }} uur</span>
-  </div>
-  {% if s.projectie_indicatie is not none %}
-  <p class="zacht">Indicatie: {{ s.projectie_indicatie|euro }}. Het saldo maal {{ s.projectie_uurloon|euro }} per uur, geen bedrag op de strook.</p>
-  {% endif %}
-  {% else %}
-  <p class="leeg">Er zijn dit jaar nog geen uren om op te tellen.</p>
-  {% endif %}
-  {% if s.rooster_zin %}<p class="zacht">{{ s.rooster_zin }}</p>{% endif %}
-  <p class="zacht">Volgens de cao wordt het saldo uiterlijk eind december verrekend; vraag je werkgever hoe minuren worden behandeld.</p>
+  <h2>Lopende periode · {{ v.naam }}</h2>
+  <p class="zacht">{{ v.van|kort }} – {{ v.tot|kort }}. Een verwachting: MyManus rekent hem uit je rooster en hij is nog niet afgesloten.</p>
+  <dl class="pm-reken">
+    <dt>Saldo aan het begin</dt><dd>{{ v.begin|uren_teken }}</dd>
+    <dt>Plus/min deze periode</dt><dd>{{ v.plusmin|uren_teken }}</dd>
+    {% if v.overig is not none %}<dt>{{ v.overig_label }}</dt><dd>{{ v.overig|uren_teken }}</dd>{% endif %}
+    <dt class="sluit">Verwacht saldo aan het eind</dt><dd class="sluit">{{ v.eind|uren_teken }}</dd>
+  </dl>
+  {% if v.weken %}<div class="pm-weken">{% for w in v.weken %}<span>week {{ w.week }}: {{ w.uren|uren }} uur</span>{% endfor %}</div>{% endif %}
+</section>
+{% endif %}
+
+<section class="kaart">
+  <h2>Afgesloten periodes</h2>
+  {% if not p.geschiedenis %}<p class="leeg">Er zijn nog geen afgesloten periodes opgehaald.</p>{% endif %}
+  {% for r in p.geschiedenis %}
+  <details class="pm-rij">
+    <summary>
+      <span><b>{{ r.naam }}</b><small>{{ r.van|kort }} – {{ r.tot|kort }}{% if r.overig is not none %} · {{ r.overig_label|lower }} {{ r.overig|uren_teken }} uur{% endif %}</small></span>
+      <span class="pm-eind">{{ r.eind|uren_teken }}</span>
+    </summary>
+    <dl class="pm-reken">
+      <dt>Saldo aan het begin</dt><dd>{{ r.begin|uren_teken }}</dd>
+      {% if r.plusmin is not none %}<dt>Plus/min deze periode</dt><dd>{{ r.plusmin|uren_teken }}</dd>{% endif %}
+      {% if r.overig is not none %}<dt>{{ r.overig_label }}</dt><dd>{{ r.overig|uren_teken }}</dd>{% endif %}
+      <dt class="sluit">Saldo aan het eind</dt><dd class="sluit">{{ r.eind|uren_teken }}</dd>
+    </dl>
+    <div class="pm-sub" style="margin-top:8px">Gerealiseerd {{ r.gewerkt|uren }} uur{% if r.verlof %}, waarvan verlof {{ r.verlof|uren }} uur{% endif %}</div>
+    {% if r.weken %}<div class="pm-weken">{% for w in r.weken %}<span>week {{ w.week }}: {{ w.uren|uren }}</span>{% endfor %}</div>{% endif %}
+  </details>
+  {% endfor %}
 </section>
 {% endif %}
 {% endblock %}
