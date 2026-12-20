@@ -650,6 +650,25 @@ def wis_verlofsaldo() -> None:
     meta_set("verlofsaldo_opgehaald", None)
 
 
+def lees_verlofdagen() -> dict:
+    """De uren per verlofdag uit het rooster: {"dagen": {datum: minuten}, "klaar": [week]}."""
+    try:
+        data = json.loads(meta_get("verlofdagen") or "")
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        data = {}
+    return {"dagen": dict(data.get("dagen") or {}), "klaar": list(data.get("klaar") or [])}
+
+
+def bewaar_verlofdagen(dagen: dict, klaar: list[str]) -> None:
+    meta_set("verlofdagen", json.dumps({"dagen": dagen, "klaar": sorted(set(klaar))}, ensure_ascii=False))
+
+
+def wis_verlofdagen() -> None:
+    meta_set("verlofdagen", None)
+
+
 def perioden_dicts() -> list[dict]:
     with verbinding() as conn:
         rijen = conn.execute("SELECT * FROM contractperioden ORDER BY volgorde, geldig_vanaf").fetchall()
