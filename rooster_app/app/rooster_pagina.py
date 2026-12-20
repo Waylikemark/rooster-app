@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 
 import opslag
 from datums import WEEKDAGEN, maandnaam, parse_maand
-from overzicht import bouw_maand, dienst_kaart
+from overzicht import dienst_kaart, kalender_maand
 
 WEERGAVEN = {"maand", "week", "dag"}
 
@@ -130,7 +130,7 @@ def _dagen(begin, aantal, dag, diensten, verlof, feestdagen) -> list[dict]:
     return uit
 
 
-def bouw_context(args, dag: date, moment: datetime, geboortedatum, laatste_sync: str) -> dict:
+def bouw_context(args, dag: date, moment: datetime, laatste_sync: str) -> dict:
     """Alles wat rooster.html nodig heeft. Gooit OngeldigeAanvraag bij een fout adres."""
     weergave, anker, jaar, maand = kies_periode(args, dag)
     verlof = opslag.alle_verlof()
@@ -140,19 +140,7 @@ def bouw_context(args, dag: date, moment: datetime, geboortedatum, laatste_sync:
     afwijkend_ids = opslag.afwijkende_uurcodes()
     feestdagen = opslag.alle_feestdagen()
     namen = {c["id"]: f"{c['code']} {c['naam']}".strip() for c in opslag.lees_uurcodes()}
-    overzicht = bouw_maand(
-        jaar,
-        maand,
-        diensten,
-        verlof,
-        opslag.perioden_dicts(),
-        opslag.afgesloten_samenvattingen(),
-        opslag.lees_verlofsaldo(),
-        moment.date(),
-        moment.hour * 60 + moment.minute,
-        geboortedatum=geboortedatum,
-        loonschaal=opslag.meta_get("loonschaal") or "",
-    )
+    overzicht = kalender_maand(jaar, maand, diensten, moment.date())
     weken = _kalenderweken(jaar, maand, dag, overzicht["diensten"], verlof, feestdagen, markeren, afwijkend_ids)
     dagen = []
     titel, vorige, volgende = overzicht["titel"], overzicht["vorige"], overzicht["volgende"]
