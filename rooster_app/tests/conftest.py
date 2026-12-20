@@ -27,7 +27,6 @@ TABELLEN = [
     "diensten",
     "verlof",
     "periodesamenvatting",
-    "contractperioden",
     "meta",
 ]
 
@@ -51,7 +50,6 @@ def _leeg():
     if toegang.exists():
         toegang.unlink()
     main.MISLUKT.clear()
-    opslag.zorg_voor_standen()
 
 
 @pytest.fixture(autouse=True)
