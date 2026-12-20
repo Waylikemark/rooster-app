@@ -1,11 +1,11 @@
 """Pagina's en ingress. Een periode toont alleen de uren van die periode."""
 import pathlib
+import pytest
 from datetime import date
 from decimal import Decimal
 
 import opslag
 from conftest import INGRESS, csrf_uit
-from main import _euro
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -235,7 +235,7 @@ def test_ingress_alleen_het_proxy_adres():
     assert 'ip_network("172.30.32.0/23")' not in bron
 
 
-def test_maand_toont_dienst_en_deeldagverlof_apart(client):
+def test_week_toont_dienst_en_deeldagverlof_apart(client):
     from agenda import uid_dienst
 
     opslag.bewaar_diensten([{
@@ -264,7 +264,7 @@ def test_maand_toont_dienst_en_deeldagverlof_apart(client):
         "tot_minuten": 23 * 60 + 59,
         "uniek": "verlof-id-42@rooster-app",
     }])
-    html = client.get("/?maand=2026-12", headers=INGRESS).get_data(as_text=True)
+    html = client.get("/?weergave=week&datum=2026-12-01", headers=INGRESS).get_data(as_text=True)
     assert "09:00–18:00" in html
     assert "Vrij vanaf 18:00" in html
 
@@ -329,3 +329,14 @@ def test_een_oude_database_verliest_de_salaristabel_en_de_geboortedatum(tmp_path
         meta = conn.execute("SELECT waarde FROM meta WHERE sleutel = 'geboortedatum'").fetchone()
     assert "contractperioden" not in tabellen
     assert meta is None
+
+
+def test_zonder_bedrijfsnaam_vraagt_de_sync_er_eerst_om(monkeypatch):
+    import manus
+    import synchronisatie
+    from manus import ManusFout
+
+    monkeypatch.setattr(manus, "TENANT", "")
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    with pytest.raises(ManusFout, match="bedrijfsnaam"):
+        synchronisatie.synchroniseer(object(), opslag, date(2026, 12, 20))
