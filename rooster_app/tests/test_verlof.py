@@ -202,3 +202,77 @@ def test_pagina_toont_uren_per_periode(client):
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
     assert "Periode 09-2026" in html and "89,00 uur" in html and "loopt door in de volgende" in html
     assert "hele verlofjaar hetzelfde" in html
+
+
+def _dag(datum, verlof=False, deel=False, minuten=()):
+    return {
+        "date": datum,
+        "vacation": [{"hourCode": None, "isPartial": deel, "memo": None, "fromDate": datum, "startTime": 0, "endTime": 1440}] if verlof else [],
+        "holiday": [], "illness": [],
+        "entries": [{"hourCodeId": 1, "totalTime": m, "isPresence": True} for m in minuten],
+    }
+
+
+def test_rooster_geeft_de_uren_per_verlofdag():
+    from synchronisatie import verlofdagen_uit_rooster
+    from datums import datum_naar_excel
+    nr = datum_naar_excel(date(2026, 11, 9))
+    payload = {"schedule": [
+        _dag(nr, minuten=(420,)),                       # gewone werkdag: geen verlof
+        _dag(nr + 2, verlof=True, minuten=(480,)),
+        _dag(nr + 3, verlof=True, minuten=(480,)),
+        _dag(nr + 4, verlof=True, minuten=(75,)),
+        _dag(nr + 5, verlof=True),                      # weekend zonder rooster: 0
+        _dag(nr + 6, verlof=True, deel=True, minuten=(240,)),
+    ]}
+    uit = verlofdagen_uit_rooster(payload)
+    assert uit == {"2026-11-11": 480, "2026-11-12": 480, "2026-11-13": 75, "2026-11-14": 0, "2026-11-15": None}
+    assert sum(v for v in uit.values() if v) == 1035
+
+
+def test_weken_nodig_slaat_lopende_en_toekomstige_weken_over():
+    from verlof import weken_nodig
+    verloven = [
+        {"van": date(2026, 11, 11), "tot": date(2026, 11, 15)},
+        {"van": date(2026, 12, 18), "tot": date(2026, 12, 23)},   # week 51 loopt nog, 52 is nog niet
+    ]
+    assert weken_nodig(verloven, date(2026, 1, 1), date(2026, 12, 21)) == [(2026, 51), (2026, 46)]
+    assert weken_nodig(verloven, date(2026, 1, 1), date(2026, 12, 20)) == [(2026, 46)]
+
+
+def test_verlofregel_krijgt_uren_en_dagen_uit_het_rooster():
+    verloven = [
+        {"van": date(2026, 11, 11), "tot": date(2026, 11, 15), "titel": "verlof", "soort": "Verlof opname", "aangevraagd": False, "uren_minuten": None},
+        {"van": date(2026, 10, 3), "tot": date(2026, 10, 3), "titel": "v", "soort": "Verlof opname", "aangevraagd": False, "uren_minuten": None},
+        {"van": date(2026, 12, 11), "tot": date(2026, 12, 11), "titel": "nieuw", "soort": "", "aangevraagd": False, "uren_minuten": None},
+    ]
+    data = {
+        "dagen": {"2026-11-11": 480, "2026-11-12": 480, "2026-11-13": 75, "2026-11-14": 0, "2026-11-15": 0, "2026-10-03": 0},
+        "klaar": ["2026-46", "2026-40"],
+    }
+    uit = weergave(saldo_uit(_antwoord()), verloven, date(2026, 12, 19), None, data)
+    per_datum = {r["van"]: r for r in uit["eerder"]}
+    nov = per_datum[date(2026, 11, 11)]
+    assert nov["uren"] == Decimal("17.25") and [d["uren"] for d in nov["dagen"]] == [8, 8, Decimal("1.25")]
+    assert per_datum[date(2026, 10, 3)]["uren"] == 0
+    # De week van 11 december is niet opgehaald: geen getal in plaats van een verkeerd getal.
+    assert uit["later"][0]["uren"] is None
+
+
+def test_pagina_toont_uren_per_verlofregel_en_per_dag(client):
+    opslag.bewaar_verlofsaldo(saldo_uit(_antwoord()))
+    opslag.bewaar_verlofdagen(
+        {"2026-11-11": 480, "2026-11-12": 480, "2026-11-13": 75}, ["2026-46"]
+    )
+    with opslag.verbinding() as conn:
+        conn.execute(
+            "INSERT INTO verlof (van, tot, code, omschrijving, uniek, gedeeltelijk, memo, soort, aangevraagd) "
+            "VALUES ('2026-11-11', '2026-11-13', '01', 'verlof', 'v', 0, '', 'Verlof opname', 0)"
+        )
+        conn.execute(
+            "INSERT INTO periodesamenvatting (periode_id, naam, van, tot, jaar, gerealiseerd_minuten, verlof_minuten) "
+            "VALUES (494, 'Periode 11-2026', '2026-10-26', '2026-11-29', 2026, 11445, 1035)"
+        )
+    html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
+    assert "17,25 uur" in html          # 8 + 8 + 1,25
+    assert "1,25 uur" in html           # de dag zelf
