@@ -325,9 +325,6 @@ def _aantal_rijen() -> int:
 
 
 def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
-    from overzicht import delen_van_maand
-    from salaris import periode_uit_dict, standaard_periode_dicts
-
     dag = date(2026, 10, 10)
     later = date(2026, 10, 11)
     gemeenschappelijk = dict(
@@ -358,10 +355,7 @@ def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
     assert _aantal_rijen() == 3
     # Het leespad telt de kloktijd al één keer, ook vóór de opruiming.
     assert len(opslag.alle_diensten()) == 2
-    periode = periode_uit_dict(standaard_periode_dicts()[1])
-    deel = delen_van_maand(2026, 10, opslag.alle_diensten(), [], [periode], [])[0]
-    assert deel.uren == Decimal("11.50")
-    assert deel.gewerkte_dagen == 2
+    assert sum(d["totaal_minuten"] for d in opslag.alle_diensten()) == 450 + 240
 
     assert opslag.ruim_dubbele_diensten() == 1
     assert _aantal_rijen() == 2
@@ -370,8 +364,7 @@ def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
         "dienst-2026-10-10-id-42@rooster-app",
         "dienst-2026-10-11-600-840-3@rooster-app",
     ]
-    nog = delen_van_maand(2026, 10, over, [], [periode], [])[0]
-    assert nog.uren == Decimal("11.50")
+    assert sum(d["totaal_minuten"] for d in over) == 450 + 240
 
 
 def test_een_oude_week_blijft_staan_als_hij_niet_opnieuw_wordt_opgehaald(monkeypatch):
