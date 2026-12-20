@@ -120,3 +120,29 @@ def test_pagina_en_instelling(client):
 def test_pagina_zonder_gegevens_legt_uit_wat_er_aan_de_hand_is(client):
     html = client.get("/plusmin", headers=INGRESS).get_data(as_text=True)
     assert "geeft voor jou geen plus/min-saldo" in html
+
+
+def test_komende_periodes_zonder_vlag_staan_niet_bij_de_afgesloten_periodes():
+    """MyManus noemt de periodes van 2027 óók 'Periode 01-2026' t/m 'Periode 12-2026'."""
+    rijen = _jaar()
+    for rij in rijen:
+        rij["afgesloten"] = None                      # bewaard door een versie van vóór de vlag
+    toekomst = []
+    for nummer in range(13):
+        rij = _rij(600 + nummer, f"Periode {nummer + 1:02d}-2026", date(2027, 1, 1), date(2027, 1, 31), 6795.0, 6795.0, 0.0)
+        rij["afgesloten"] = None
+        toekomst.append(rij)
+    uit = weergave(rijen + toekomst, date(2026, 12, 20))
+    namen = [(p["naam"], p["tot"].year) for p in uit["geschiedenis"]]
+    assert all(jaar == 2026 for _naam, jaar in namen) and len(namen) == 3
+    assert uit["verwacht"]["naam"] == "Periode 12-2026" and uit["verwacht"]["tot"].year == 2026
+
+
+def test_opstart_zet_een_periode_zonder_vlag_die_nog_loopt_op_verwachting(client):
+    opslag.bewaar_samenvatting({"periode_id": 1, "naam": "oud", "van": date(2020, 1, 1), "tot": date(2020, 1, 31), "jaar": 2020})
+    opslag.bewaar_samenvatting({"periode_id": 2, "naam": "komend", "van": date(2999, 1, 1), "tot": date(2999, 1, 31), "jaar": 2999})
+    with opslag.verbinding() as conn:
+        conn.execute("UPDATE periodesamenvatting SET afgesloten = NULL")
+    opslag.init_db()
+    vlaggen = {s["periode_id"]: s["afgesloten"] for s in opslag.alle_samenvattingen()}
+    assert vlaggen == {1: None, 2: False}
