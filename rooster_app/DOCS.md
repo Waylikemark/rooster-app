@@ -153,8 +153,14 @@ er niets bij en niets af.
 - **Rekeningen**: heeft MyManus meer dan één rekening (bijvoorbeeld wettelijk
   en bovenwettelijk), dan staat elke rekening apart, met de namen van MyManus.
 - Het verlofjaar en de eenheid (uren of dagen) komen ook van MyManus.
+- **Opgenomen verlof dit jaar**: per periode van MyManus, met de uren die MyManus
+  afschreef. Bij elke verlofregel staan de uren, bij meerdere dagen ook per dag.
+  MyManus geeft die uren niet bij het verlof zelf, maar het rooster zet bij een
+  verlofdag de uren die je die dag had moeten werken. De app haalt het rooster
+  van een voorbije verlofweek eenmalig op en bewaart de uren. Is een dag maar
+  deels verlof, of is de week nog niet opgehaald, dan staat er geen getal.
 - **Na de stand van MyManus**: verlof dat na de datum van het saldo valt. De
-  uren staan er alleen bij als MyManus ze bij die regel zet.
+  uren komen erbij zodra de week voorbij is.
 
 Levert je werkgever geen saldo, dan staat er een uitleg en blijft de kaart op
 Maand leeg. Het saldo komt mee met elke synchronisatie.
