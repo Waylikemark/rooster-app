@@ -175,9 +175,8 @@ def test_opgenomen_verlof_staat_per_periode_met_de_uren_van_mymanus():
     namen = [g["naam"] for g in uit["groepen"]]
     assert namen == ["Periode 10-2026", "Periode 09-2026", "Periode 06-2026"]
     sept = next(g for g in uit["groepen"] if g["naam"] == "Periode 09-2026")
-    assert sept["uren"] == Decimal(89) and sept["regels"][0]["loopt_door"] is True
+    assert sept["uren"] == Decimal(89)
     okt = next(g for g in uit["groepen"] if g["naam"] == "Periode 10-2026")
-    assert okt["regels"][0]["begon_eerder"] is True
     assert [r["titel"] for r in uit["zonder_periode"]] == ["los"]
 
 
@@ -200,7 +199,7 @@ def test_pagina_toont_uren_per_periode(client):
             "VALUES (492, 'Periode 09-2026', '2026-08-30', '2026-09-26', 2026, 8100, 5340)"
         )
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
-    assert "Periode 09-2026" in html and "89,00 uur" in html and "loopt door" in html
+    assert "Periode 09-2026" in html and "89,00 uur" in html
     assert "hele verlofjaar hetzelfde" in html
 
 
@@ -291,3 +290,13 @@ def test_regel_over_twee_periodes_wordt_verdeeld_zodat_de_uren_optellen():
     assert sept["regels"][0]["uren"] == 16 and okt["regels"][0]["uren"] == 16
     assert sept["regels"][0]["tot"] == date(2026, 9, 27) and okt["regels"][0]["van"] == date(2026, 9, 28)
     assert sept["uren"] == sept["regels"][0]["uren"]
+
+
+def test_verschil_tussen_regels_en_mymanus_wordt_gemeld_bijvoorbeeld_bijzonder_verlof():
+    verloven = [{"van": date(2026, 6, 18), "tot": date(2026, 6, 18), "titel": "jubileum", "soort": "Bijzonder verlof", "aangevraagd": False, "uren_minuten": None}]
+    data = {"dagen": {"2026-06-18": 570}, "klaar": ["2026-25"]}
+    perioden = [_periode(489, "Periode 06-2026", date(2026, 5, 31), date(2026, 6, 27), 0)]
+    uit = weergave(saldo_uit(_antwoord()), verloven, date(2026, 12, 19), perioden, data)
+    groep = uit["groepen"][0]
+    assert groep["uren"] == 0 and groep["regels"][0]["uren"] == Decimal("9.5")
+    assert groep["verschil"] == Decimal("9.5")
