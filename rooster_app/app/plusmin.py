@@ -79,7 +79,7 @@ def _saldo_van(s: dict, naam: str | None) -> tuple[float | None, float | None]:
     return None, None
 
 
-def _periode(s: dict, naam: str | None) -> dict:
+def _periode(s: dict, naam: str | None, vandaag: date) -> dict:
     begin, eind = _saldo_van(s, naam)
     gewonnen = s.get("plusmin_minuten")
     overig = None
@@ -94,7 +94,8 @@ def _periode(s: dict, naam: str | None) -> dict:
         "naam": s.get("naam") or "",
         "van": s.get("van"),
         "tot": s.get("tot"),
-        "afgesloten": s.get("afgesloten") is not False,
+        # Zonder vlag (van vóór 1.15.0) telt een periode die nog niet is afgelopen als verwachting.
+        "afgesloten": s["afgesloten"] if s.get("afgesloten") is not None else not (s.get("tot") and s["tot"] > vandaag),
         "begin": _uren(begin),
         "eind": _uren(eind),
         "plusmin": _uren(gewonnen),
@@ -120,7 +121,7 @@ def weergave(
     if naam is None:
         return None
     perioden = [
-        _periode(s, naam)
+        _periode(s, naam, vandaag)
         for s in sorted(samenvattingen, key=lambda s: (s.get("tot") or date.min, s.get("periode_id") or 0))
     ]
     perioden = [p for p in perioden if p["eind"] is not None]
@@ -139,7 +140,7 @@ def weergave(
         if extra_naam == naam:
             continue
         for s in sorted(samenvattingen, key=lambda s: (s.get("tot") or date.min), reverse=True):
-            if s.get("afgesloten") is False:
+            if s.get("afgesloten") is False or (s.get("afgesloten") is None and (s.get("tot") or date.min) > vandaag):
                 continue
             _begin, eind = _saldo_van(s, extra_naam)
             if eind is not None:
