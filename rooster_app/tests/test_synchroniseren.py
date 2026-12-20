@@ -30,14 +30,14 @@ def test_interval_komt_alleen_uit_de_app_en_de_addon_optie_telt_niet_meer_mee():
     assert opslag.sync_uren() == 4
 
 
-def test_instellingen_toont_de_nieuwe_groep_en_legacy_heeft_het_blok_niet_meer(client):
+def test_instellingen_toont_de_nieuwe_groep_en_er_is_geen_legacy_meer(client):
     html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
     assert "<summary>Synchroniseren</summary>" in html
     assert "Nu synchroniseren" in html and "Elke zoveel uur" in html
-    legacy = html.split("<summary>Legacy</summary>")[1]
-    assert "Nu vernieuwen" not in legacy and "Laatst gezien" not in html
-    assert "Cao-loonschaal" in legacy
-    assert "Agenda's opnieuw vullen" not in html.split("<summary>Geavanceerd</summary>")[1].split("<summary>Legacy</summary>")[0]
+    assert "<summary>Legacy</summary>" not in html
+    assert "Nu vernieuwen" not in html and "Laatst gezien" not in html
+    assert "Cao-loonschaal" not in html and "Contractperiode" not in html
+    assert "Agenda's opnieuw vullen" not in html.split("<summary>Geavanceerd</summary>")[1]
 
 
 def test_opslaan_wijzigt_interval_en_venster_en_herstellen_zet_terug(client):
