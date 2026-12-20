@@ -1210,3 +1210,27 @@ def test_404_op_een_week_blijft_leeg_zonder_melding(monkeypatch):
     )
     assert verslag["weken"] == 1
     assert verslag["waarschuwingen"] == []
+
+
+def test_sync_haalt_de_week_van_voorbij_verlof_een_keer_op(monkeypatch):
+    """Uren per verlofdag komen uit het rooster en worden niet steeds opnieuw opgehaald."""
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+
+    class MetVerlof(Nep):
+        def _antwoord(self, pad):
+            if "/schedule/2026/45/fromData" in pad:
+                dag = datum_naar_excel(date(2026, 11, 4))
+                return {"schedule": [{
+                    "date": dag, "illness": [], "holiday": [],
+                    "vacation": [{"isPartial": False, "fromDate": dag, "startTime": 0, "endTime": 1440}],
+                    "entries": [{"hourCodeId": 1, "totalTime": 480.0, "isPresence": True}],
+                }]}
+            return super()._antwoord(pad)
+
+    nep = MetVerlof()
+    synchroniseer(nep, opslag, date(2026, 12, 19), pauze=0, weken=[(2026, 41)])
+    assert opslag.lees_verlofdagen() == {"dagen": {"2026-11-04": 480}, "klaar": ["2026-45"]}
+    eerste = [p for _m, p in nep.aanroepen if "/schedule/2026/45/" in p]
+    assert len(eerste) == 1
+    synchroniseer(nep, opslag, date(2026, 12, 19), pauze=0, weken=[(2026, 41)])
+    assert len([p for _m, p in nep.aanroepen if "/schedule/2026/45/" in p]) == 1
