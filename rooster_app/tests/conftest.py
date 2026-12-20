@@ -19,6 +19,8 @@ os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rooster-tests-")
 os.environ["SECRET_KEY"] = "sleutel-voor-de-tests"
 os.environ["INGRESS_NETWERK"] = "127.0.0.0/8"
 os.environ["ROOSTER_GEEN_ACHTERGROND"] = "1"
+# De bedrijfsnaam staat in de add-on-configuratie; de tests gebruiken een voorbeeldnaam.
+pathlib.Path(os.environ["DATA_DIR"], "options.json").write_text('{"tenant": "intergamma"}', encoding="utf-8")
 
 import main  # noqa: E402
 import opslag  # noqa: E402
