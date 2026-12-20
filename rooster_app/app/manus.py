@@ -1,4 +1,4 @@
-"""Read-only client voor MyManus (MANUS Workforce Management, tenant intergamma).
+"""Read-only client voor MyManus (MANUS Workforce Management, bedrijfsnaam uit de configuratie).
 
 Alleen de token-aanvraag is een POST. Al het andere is een GET. Een PUT of
 een andere POST wijst de client zelf af, nog vóór er iets het netwerk op
