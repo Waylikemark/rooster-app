@@ -1,9 +1,9 @@
 ---
 name: Rooster
-version: "1.16.5"
+version: "1.17.0"
 slug: rooster_app
 description: >-
-  Rooster, uren, verlofsaldo en een geschat salaris uit MyManus, met
+  Rooster, uren, verlofsaldo en plus/min uit MyManus, met
   je diensten in een iCloud-agenda en in een agenda van Home Assistant
 url: https://github.com/stsanders06/rooster-app/tree/main/rooster_app
 arch:
