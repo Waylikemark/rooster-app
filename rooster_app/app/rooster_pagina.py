@@ -146,7 +146,7 @@ def bouw_context(args, dag: date, moment: datetime, geboortedatum, laatste_sync:
         diensten,
         verlof,
         opslag.perioden_dicts(),
-        opslag.alle_samenvattingen(),
+        opslag.afgesloten_samenvattingen(),
         opslag.lees_verlofsaldo(),
         moment.date(),
         moment.hour * 60 + moment.minute,
