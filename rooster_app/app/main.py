@@ -42,7 +42,7 @@ from plusmin import weergave as plusmin_weergave
 import plusmin as plusmin_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.15.1"
+VERSIE = "1.15.2"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
