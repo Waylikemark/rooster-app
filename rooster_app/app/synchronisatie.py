@@ -20,6 +20,7 @@ from datums import (
     iso_week_dagen,
     weken_in_bereik,
 )
+import manus
 from manus import ManusFout
 from plusmin import lijkt_plusmin, lijkt_verlof
 from verlof import weken_nodig
@@ -31,6 +32,8 @@ _GEEN_AFGESLOTEN_PERIODES = "ERR_NO_AGREED_PERIODS"
 def synchroniseer(client, opslag, vandaag: date, *, pauze: float = 0.15, weken=None) -> dict:
     """Retourneert een kort verslag. Persoonsgegevens zitten er niet in."""
     gebruikersnaam, wachtwoord, bron = opslag.inloggegevens()
+    if not manus.TENANT:
+        raise ManusFout("Vul eerst je bedrijfsnaam (tenant) in bij de configuratie van de add-on.")
     if bron == "geen":
         raise ManusFout("Vul eerst je MyManus-gebruikersnaam en wachtwoord in.")
 
@@ -1175,4 +1178,3 @@ def samenvattingen_uit_antwoord(payload) -> list[dict]:
                 uit.append(gevonden)
         return uit
     return []
-
