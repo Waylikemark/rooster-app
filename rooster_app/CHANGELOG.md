@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.5
+
+- Verlof, opgenomen verlof dit jaar is opgeruimd. Elke verlofregel staat op twee regels: de datums met rechts de uren, en eronder de soort verlof. De uren per dag staan ingeklapt achter "n dagen", als nette lijst met de datum links en de uren rechts.
+- Een verlofregel die over twee periodes loopt, is nu verdeeld: elke periode toont alleen zijn eigen dagen en uren. Zo tellen de regels onder een periode op tot het totaal van die periode, en staat dezelfde 89 uur niet meer onder twee periodes.
+
 ## 1.14.4
 
 - Verlof, opgenomen verlof dit jaar: bij elke verlofregel staan nu de uren, en bij een regel van meerdere dagen ook de uren per dag. MyManus zet geen uren bij een verlofregel, maar het rooster wel bij elke verlofdag: dat zijn de uren die je die dag had moeten werken, en die gaan van je verlof af. Gecontroleerd met echte gegevens: de dagen van 11 tot en met 13 november komen samen op 17,25 uur, precies wat MyManus voor die periode heeft afgeschreven, en 18 juni (bijzonder verlof) staat op 9,5 uur.
