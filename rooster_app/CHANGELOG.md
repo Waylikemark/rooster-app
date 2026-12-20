@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.2
+
+- Plus/min: onder "Afgesloten periodes" stonden periodes dubbel, met allemaal hetzelfde saldo. MyManus geeft de periodes van 2027 dezelfde namen als die van 2026 (Periode 01-2026 tot en met Periode 12-2026). Oudere versies hadden die komende periodes bewaard zonder te weten dat ze nog niet waren afgesloten, en de app telde ze als afgesloten. Een periode die nog niet is afgelopen wordt nu altijd als verwachting gezien, ook als hij uit een oudere versie komt: bij het opstarten, bij elke synchronisatie, en op het scherm zelf.
+
 ## 1.15.1
 
 - **Nieuw tabblad Plus/min** (was Saldo), volledig uit MyManus. Bovenaan het saldo per het einde van de laatst afgesloten periode en wat MyManus verwacht aan het einde van de lopende periode, met de week tot waar het rooster loopt. Daaronder de lopende periode en de afgesloten periodes met begin, plus/min, eind en de uren per week. Gaat het saldo omlaag door een opname of uitbetaling, dan staat dat als "Opgenomen of uitbetaald"; MyManus geeft alleen het verschil.
