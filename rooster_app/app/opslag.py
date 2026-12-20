@@ -131,7 +131,8 @@ def init_db() -> None:
                 overwerk_eerste_uren TEXT,
                 overwerk_eerste_percentage TEXT,
                 overwerk_daarna_percentage TEXT,
-                toeslag_in_tijd INTEGER
+                toeslag_in_tijd INTEGER,
+                extra_uren_in_tijd INTEGER
             );
             """
         )
@@ -177,6 +178,7 @@ def init_db() -> None:
             ("overwerk_eerste_uren", "TEXT"),
             ("overwerk_eerste_percentage", "TEXT"),
             ("overwerk_daarna_percentage", "TEXT"),
+            ("extra_uren_in_tijd", "INTEGER"),
         )
         aanwezig = {rij[1] for rij in conn.execute("PRAGMA table_info(contractperioden)")}
         for naam, soort in extra:
@@ -751,6 +753,7 @@ def _periode_dict(rij: sqlite3.Row) -> dict:
         "zaterdag_percentage": rij["zaterdag_percentage"] or "",
         "vast_maandloon": bool(rij["vast_maandloon"]) if "vast_maandloon" in rij.keys() else False,
         "toeslag_in_tijd": bool(rij["toeslag_in_tijd"]) if "toeslag_in_tijd" in rij.keys() else False,
+        "extra_uren_in_tijd": bool(rij["extra_uren_in_tijd"]) if "extra_uren_in_tijd" in rij.keys() else False,
         "nacht_tot": (rij["nacht_tot"] if "nacht_tot" in rij.keys() else None) or "06:00",
         "nacht_percentage": (rij["nacht_percentage"] if "nacht_percentage" in rij.keys() else None) or "50",
         "zaterdag_vanaf": (rij["zaterdag_vanaf"] if "zaterdag_vanaf" in rij.keys() else None) or "18:00",
@@ -784,8 +787,8 @@ def vervang_perioden(perioden: list[dict]) -> None:
                     vast_maandloon, nacht_tot, nacht_percentage, zaterdag_vanaf,
                     feestdag_percentage, overwerk, overwerk_daguren, overwerk_weekuren,
                     overwerk_weken, overwerk_eerste_uren, overwerk_eerste_percentage,
-                    overwerk_daarna_percentage, toeslag_in_tijd
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    overwerk_daarna_percentage, toeslag_in_tijd, extra_uren_in_tijd
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     volgorde,
@@ -819,6 +822,7 @@ def vervang_perioden(perioden: list[dict]) -> None:
                     _tekst(periode.get("overwerk_eerste_percentage") or "125"),
                     _tekst(periode.get("overwerk_daarna_percentage") or "150"),
                     1 if periode.get("toeslag_in_tijd") else 0,
+                    1 if periode.get("extra_uren_in_tijd") else 0,
                 ),
             )
 
