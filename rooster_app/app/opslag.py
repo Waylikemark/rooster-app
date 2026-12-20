@@ -93,7 +93,11 @@ def init_db() -> None:
                 verlof_minuten REAL,
                 toeslagen REAL,
                 manus_begin_minuten REAL,
-                manus_eind_minuten REAL
+                manus_eind_minuten REAL,
+                afgesloten INTEGER,
+                weken TEXT,
+                saldi TEXT,
+                opgehaald TEXT
             );
             CREATE TABLE IF NOT EXISTS contractperioden (
                 id INTEGER PRIMARY KEY,
@@ -232,6 +236,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE periodesamenvatting ADD COLUMN manus_begin_minuten REAL")
         if "manus_eind_minuten" not in periode_kolommen:
             conn.execute("ALTER TABLE periodesamenvatting ADD COLUMN manus_eind_minuten REAL")
+        for kolom, soort in (("afgesloten", "INTEGER"), ("weken", "TEXT"), ("saldi", "TEXT"), ("opgehaald", "TEXT")):
+            if kolom not in periode_kolommen:
+                conn.execute(f"ALTER TABLE periodesamenvatting ADD COLUMN {kolom} {soort}")
         # Elke start, niet eenmalig: een sync van vóór deze versie kan de
         # dubbele rijen al hebben gezet, en een latere start moet ze ook
         # weghalen als ze tussendoor terugkomen.
@@ -574,8 +581,9 @@ def bewaar_samenvatting(samenvatting: dict) -> None:
             INSERT INTO periodesamenvatting (
                 periode_id, naam, van, tot, jaar, gerealiseerd_minuten,
                 compensatie_minuten, plusmin_minuten, verlof_minuten, toeslagen,
-                manus_begin_minuten, manus_eind_minuten
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                manus_begin_minuten, manus_eind_minuten,
+                afgesloten, weken, saldi, opgehaald
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(periode_id) DO UPDATE SET
                 naam = excluded.naam,
                 van = excluded.van,
@@ -587,7 +595,11 @@ def bewaar_samenvatting(samenvatting: dict) -> None:
                 verlof_minuten = excluded.verlof_minuten,
                 toeslagen = excluded.toeslagen,
                 manus_begin_minuten = excluded.manus_begin_minuten,
-                manus_eind_minuten = excluded.manus_eind_minuten
+                manus_eind_minuten = excluded.manus_eind_minuten,
+                afgesloten = excluded.afgesloten,
+                weken = excluded.weken,
+                saldi = excluded.saldi,
+                opgehaald = excluded.opgehaald
             """,
             (
                 int(samenvatting["periode_id"]),
@@ -602,6 +614,10 @@ def bewaar_samenvatting(samenvatting: dict) -> None:
                 samenvatting.get("toeslagen"),
                 samenvatting.get("manus_begin_minuten"),
                 samenvatting.get("manus_eind_minuten"),
+                None if samenvatting.get("afgesloten") is None else int(bool(samenvatting["afgesloten"])),
+                json.dumps(samenvatting.get("weken") or [], ensure_ascii=False),
+                json.dumps(samenvatting.get("saldi") or [], ensure_ascii=False),
+                datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
             ),
         )
 
@@ -624,8 +640,30 @@ def alle_samenvattingen() -> list[dict]:
             "toeslagen": rij["toeslagen"],
             "manus_begin_minuten": rij["manus_begin_minuten"],
             "manus_eind_minuten": rij["manus_eind_minuten"],
+            "afgesloten": None if rij["afgesloten"] is None else bool(rij["afgesloten"]),
+            "weken": _json_lijst(rij["weken"]),
+            "saldi": _json_lijst(rij["saldi"]),
+            "opgehaald": rij["opgehaald"],
         })
     return uit
+
+
+def _json_lijst(ruw) -> list:
+    try:
+        waarde = json.loads(ruw or "[]")
+    except ValueError:
+        return []
+    return waarde if isinstance(waarde, list) else []
+
+
+def afgesloten_samenvattingen() -> list[dict]:
+    """Alleen periodes die MyManus heeft afgesloten.
+
+    Een lopende of komende periode is een verwachting uit het rooster en geen
+    definitief overzicht. Een rij van vóór 1.15.0 heeft nog geen vlag en telt
+    als afgesloten tot de sync haar opnieuw ophaalt.
+    """
+    return [s for s in alle_samenvattingen() if s.get("afgesloten") is not False]
 
 
 def bewaar_verlofsaldo(saldo: dict) -> None:
