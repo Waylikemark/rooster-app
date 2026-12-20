@@ -60,7 +60,7 @@
   {% if not o.saldoregel.telt_mee %}
   <p class="zacht">{{ o.saldoregel.deze_maand|capitalize }} heeft nog geen rooster en telt nog niet mee.</p>
   {% endif %}
-  <p class="zacht"><a href="{{ url_for('saldo', jaar=o.jaar) }}">Saldo van {{ o.jaar }}</a></p>
+  <p class="zacht"><a href="{{ url_for('plusmin') }}">Plus/min</a></p>
   {% endif %}
 </section>
 
