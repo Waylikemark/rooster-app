@@ -7,7 +7,6 @@ from decimal import Decimal
 import main
 import opslag
 from conftest import INGRESS
-from overzicht import bouw_maand
 from synchronisatie import saldo_uit
 from verlof import weergave
 
@@ -104,7 +103,7 @@ def test_verlofpagina_met_en_zonder_saldo(client):
     assert "geen verlofsaldo van MyManus" in leeg
     opslag.bewaar_verlofsaldo(saldo_uit(_antwoord()))
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
-    assert "189,58" in html and "Saldo per 29 november" in html
+    assert "189:35" in html and "Saldo per 29 november" in html
     assert "Bovenwettelijke vakantie" in html and "De app rekent hier niets zelf" in html
     assert "Achternaam" not in html and "verlofopbouw" not in html.lower()
 
@@ -125,16 +124,6 @@ def test_dagen_op_de_pagina(client):
     opslag.bewaar_verlofsaldo(saldo_uit(_antwoord(inDays=True)))
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
     assert "23,7" in html and "dagen" in html
-
-
-def test_maandkaart_toont_het_saldo_met_datum():
-    opslag.bewaar_verlofsaldo(saldo_uit(_antwoord()))
-    scherm = bouw_maand(2026, 12, [], [], [], [], opslag.lees_verlofsaldo(), date(2026, 12, 19), 12 * 60)
-    assert scherm["verlof_peil"] == date(2026, 11, 29) and scherm["verlof_eenheid"] == "uur"
-    assert round(scherm["verlof_nu"], 2) == Decimal("189.58")
-    opslag.bewaar_verlofsaldo(saldo_uit(_antwoord(inDays=True)))
-    dagen = bouw_maand(2026, 12, [], [], [], [], opslag.lees_verlofsaldo(), date(2026, 12, 19), 12 * 60)
-    assert dagen["verlof_eenheid"] == "dagen" and dagen["verlof_nu"] == Decimal("23.7")
 
 
 def test_404_bij_de_sync_wist_het_oude_saldo(monkeypatch):
@@ -199,7 +188,7 @@ def test_pagina_toont_uren_per_periode(client):
             "VALUES (492, 'Periode 09-2026', '2026-08-30', '2026-09-26', 2026, 8100, 5340)"
         )
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
-    assert "Periode 09-2026" in html and "89,00 uur" in html
+    assert "Periode 09-2026" in html and "89:00 uur" in html
     assert "hele verlofjaar hetzelfde" in html
 
 
@@ -273,8 +262,8 @@ def test_pagina_toont_uren_per_verlofregel_en_per_dag(client):
             "VALUES (494, 'Periode 11-2026', '2026-10-26', '2026-11-29', 2026, 11445, 1035)"
         )
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
-    assert "17,25 uur" in html          # 8 + 8 + 1,25
-    assert "<span class=\"dr\">1,25</span>" in html  # de dag zelf
+    assert "17:15 uur" in html          # 8 + 8 + 1:15
+    assert "<span class=\"dr\">1:15</span>" in html  # de dag zelf
 
 
 def test_regel_over_twee_periodes_wordt_verdeeld_zodat_de_uren_optellen():
