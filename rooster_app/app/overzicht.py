@@ -1,7 +1,7 @@
 """Wat de kalender van het tabblad Rooster nodig heeft: diensten per maand.
 
-Het maandscherm met salaris en saldo is vervangen door het tabblad Periode
-(periode.py). Hier staan alleen nog de dienstkaarten.
+Hier staan alleen de dienstkaarten en de maandkalender; de uren en het saldo
+komen van MyManus (tabblad Plus/min).
 """
 from __future__ import annotations
 
