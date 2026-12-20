@@ -104,15 +104,15 @@ def test_pagina_en_instelling(client):
     for rij in _jaar():
         opslag.bewaar_samenvatting(rij)
     html = client.get("/plusmin", headers=INGRESS).get_data(as_text=True)
-    assert "Saldo per 29 november" in html and "+132,75" in html
-    assert "Verwacht per 27 december" in html and "+133,38" in html
+    assert "Saldo per 29 november" in html and "+132:45" in html
+    assert "Verwacht per 27 december" in html and "+133:23" in html
     assert "volgens je rooster tot en met week 52" in html
-    assert "opgenomen of uitbetaald −50,00" in html
+    assert "opgenomen of uitbetaald −50:00" in html
     assert client.get("/saldo", headers=INGRESS).status_code == 301
     # instelling: compensatie erbij
     opslag.meta_set("extra_saldi", '["COMPENSATION"]')
     html = client.get("/plusmin", headers=INGRESS).get_data(as_text=True)
-    assert "Compensatie" in html and "−0,25 uur" in html
+    assert "Compensatie" in html and "−0:15 uur" in html
     instellingen = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
     assert "Plus/min-saldo" in instellingen and "REPORT_PERIOD.BALANCE_PLUS_MINUS" in instellingen
 
