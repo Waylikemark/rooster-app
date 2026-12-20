@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.16.5
+
+- Agenda-titels: het veld `{uren}` staat als uu:mm (7:30), niet meer als decimaal (7,5). Een titel die `{uren}` gebruikt, krijgt dus bij de volgende synchronisatie een andere tekst en de afspraken worden bijgewerkt.
+
+## 1.16.4
+
+- Overal uu:mm in plaats van decimalen, ook bij Plus/min, Verlof en de salariskaart (bijvoorbeeld 132:45 in plaats van 132,75). Alleen bedragen houden hun komma.
+
+## 1.16.3
+
+- Tabblad Periode: uren, plus/min, uren per week en compensatie staan als uu:mm, zoals in MyManus (128:38, +0:38), en niet meer als decimalen. De uu:mm komt rechtstreeks uit de minuten van MyManus, zodat er niets wegrondt. Plus/min en Verlof volgen in 1.16.4.
+
+## 1.16.2
+
+- Nieuw bij Instellingen, onder een contract met vast maandloon: **Uren boven het contract: naar het plus/min-saldo, niet erbij uitbetaald**. Aan: de regel "Extra uren" verdwijnt uit de salarisschatting, want het vaste maandloon verandert niet en de extra uren gaan als tijd naar je saldo. Uit (standaard, zoals het was): extra uren komen erbovenop. Bestaande installaties houden het gedrag dat ze hadden.
+
+## 1.16.1
+
+- Opgeruimd: de oude eigen urenteller (`urensaldo.py`) en de eigen telling van verlofuren, overwerk en gewerkte dagen uit het rooster zijn weg. Niets in de app gebruikte ze nog. Het rooster-tabblad gebruikt alleen nog de diensten zelf.
+
+## 1.16.0
+
+- **Het tabblad Maand is nu Periode.** Je bladert door de periodes van MyManus, met de naam van MyManus en de datums erbij (Periode 12-2026, 30 nov – 27 dec), op datum. Staat er een periode tussen met dezelfde naam als een van het jaar ervoor, dan wijzen de datums de goede aan.
+- De kaart Uren toont de uren van de periode, het plus/min van de periode en de uren per week, volledig uit MyManus, ook voor de lopende en de volgende periode (met het label "verwacht" tot ze zijn afgesloten). Compensatie en toeslagen staan erbij zoals MyManus ze geeft.
+- De salarisschatting rekent met de uren van MyManus. Het opgebouwde vakantiegeld staat nu onderaan, met wat er nog openstaat.
+- Weg van dit tabblad: de verlofkaart (die staat onder Verlof), "Saldo dit jaar t/m …", "Los van deze telling" en de eigen telling van plus/min. Het plus/min staat onder Plus/min.
+- `/maand` stuurt door naar `/periode`.
+
 ## 1.15.2
 
 - Plus/min: onder "Afgesloten periodes" stonden periodes dubbel, met allemaal hetzelfde saldo. MyManus geeft de periodes van 2027 dezelfde namen als die van 2026 (Periode 01-2026 tot en met Periode 12-2026). Oudere versies hadden die komende periodes bewaard zonder te weten dat ze nog niet waren afgesloten, en de app telde ze als afgesloten. Een periode die nog niet is afgelopen wordt nu altijd als verwachting gezien, ook als hij uit een oudere versie komt: bij het opstarten, bij elke synchronisatie, en op het scherm zelf.
