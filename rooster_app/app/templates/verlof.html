@@ -164,9 +164,10 @@
     </div>
     <ul>
       {% for regel in groep.regels %}
-      <li class="vr"><div class="vr-kop"><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.uren is not none %}<span class="per-uren">{{ regel.uren|uren }} uur</span>{% endif %}</div><div class="vr-sub">{{ regel.soort or "Verlof" }}{% if regel.begon_eerder %} · begon eerder{% endif %}{% if regel.loopt_door %} · loopt door{% endif %}</div>{{ dagen(regel) }}</li>
+      <li class="vr"><div class="vr-kop"><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.uren is not none %}<span class="per-uren">{{ regel.uren|uren }} uur</span>{% endif %}</div><div class="vr-sub">{{ regel.soort or "Verlof" }}{% if regel.aangevraagd %} · aangevraagd{% endif %}</div>{{ dagen(regel) }}</li>
       {% endfor %}
     </ul>
+    {% if groep.verschil is not none %}<p class="vr-sub" style="margin:6px 0 0">{% if groep.verschil > 0 %}De regels samen zijn {{ groep.verschil|uren }} uur meer dan MyManus afschrijft. Dat verschil gaat niet van je saldo af, bijvoorbeeld bijzonder verlof.{% else %}MyManus schrijft {{ (0 - groep.verschil)|uren }} uur meer af dan de regels laten zien.{% endif %}</p>{% endif %}
   </div>
   {% endfor %}
   {% if stand.zonder_periode %}
@@ -174,7 +175,7 @@
     <div class="per-kop"><div><b>Zonder periodegegevens</b><small>MyManus heeft hier nog geen uren voor opgehaald</small></div></div>
     <ul>
       {% for regel in stand.zonder_periode %}
-      <li class="vr"><div class="vr-kop"><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.uren is not none %}<span class="per-uren">{{ regel.uren|uren }} uur</span>{% endif %}</div><div class="vr-sub">{{ regel.soort or "Verlof" }}</div>{{ dagen(regel) }}</li>
+      <li class="vr"><div class="vr-kop"><b>{{ regel.van|kort }}{% if regel.tot != regel.van %} – {{ regel.tot|kort }}{% endif %}</b>{% if regel.uren is not none %}<span class="per-uren">{{ regel.uren|uren }} uur</span>{% endif %}</div><div class="vr-sub">{{ regel.soort or "Verlof" }}{% if regel.aangevraagd %} · aangevraagd{% endif %}</div>{{ dagen(regel) }}</li>
       {% endfor %}
     </ul>
   </div>
