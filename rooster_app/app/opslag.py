@@ -12,7 +12,6 @@ import os
 import sqlite3
 from datetime import date, datetime, timezone
 
-from decimal import Decimal, InvalidOperation
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 DB_PATH = os.path.join(DATA_DIR, "rooster.db")
@@ -99,46 +98,19 @@ def init_db() -> None:
                 saldi TEXT,
                 opgehaald TEXT
             );
-            CREATE TABLE IF NOT EXISTS contractperioden (
-                id INTEGER PRIMARY KEY,
-                volgorde INTEGER NOT NULL,
-                naam TEXT,
-                geldig_vanaf TEXT,
-                geldig_tot TEXT,
-                uren_per_week TEXT,
-                uurloon TEXT,
-                all_in INTEGER,
-                flex_verlof_percentage TEXT,
-                vakantiegeld_percentage TEXT,
-                vakantiegeld_maandelijks INTEGER,
-                pensioen_percentage TEXT,
-                jaarfranchise TEXT,
-                fulltime_uren_per_week TEXT,
-                wga_percentage TEXT,
-                avond_vanaf TEXT,
-                avond_percentage TEXT,
-                zondag_percentage TEXT,
-                zaterdag_percentage TEXT,
-                vast_maandloon INTEGER NOT NULL DEFAULT 0,
-                nacht_tot TEXT,
-                nacht_percentage TEXT,
-                zaterdag_vanaf TEXT,
-                feestdag_percentage TEXT,
-                overwerk INTEGER NOT NULL DEFAULT 1,
-                overwerk_daguren TEXT,
-                overwerk_weekuren TEXT,
-                overwerk_weken INTEGER NOT NULL DEFAULT 4,
-                overwerk_eerste_uren TEXT,
-                overwerk_eerste_percentage TEXT,
-                overwerk_daarna_percentage TEXT,
-                toeslag_in_tijd INTEGER,
-                extra_uren_in_tijd INTEGER
-            );
             """
         )
         # Het tarief uit het rooster is geen uurloon. Een eerdere proef
         # bewaarde het; die tabel hoort weg.
         conn.execute("DROP TABLE IF EXISTS manus_contract")
+        # Sinds 1.17.0 berekent de app geen salaris meer. De oude tabel met
+        # contractgegevens (uurloon e.d.) en de bijbehorende instellingen,
+        # waaronder de geboortedatum, worden bij het opstarten gewist.
+        conn.execute("DROP TABLE IF EXISTS contractperioden")
+        conn.execute(
+            "DELETE FROM meta WHERE sleutel IN "
+            "('loonschaal', 'geboortedatum', 'perioden_gezaaid', 'wga_standaard_gezet', 'cao_2026_regels')"
+        )
         # Een bestaande installatie heeft de deeltijd-kolommen nog niet.
         verlof_kolommen = {rij[1] for rij in conn.execute("PRAGMA table_info(verlof)")}
         extra_verlof = (
@@ -153,72 +125,6 @@ def init_db() -> None:
         for naam, soort in extra_verlof:
             if naam not in verlof_kolommen:
                 conn.execute(f"ALTER TABLE verlof ADD COLUMN {naam} {soort}")
-        kolommen = {rij[1] for rij in conn.execute("PRAGMA table_info(contractperioden)")}
-        if "vast_maandloon" not in kolommen:
-            conn.execute(
-                "ALTER TABLE contractperioden ADD COLUMN vast_maandloon INTEGER NOT NULL DEFAULT 0"
-            )
-        # Versie 1.0 bewaarde of een periode een maand later uitbetaalde.
-        # Het scherm rekent nu per gewerkte maand, dus die kolom heeft geen
-        # betekenis meer.
-        if "achteraf" in kolommen:
-            conn.execute("ALTER TABLE contractperioden DROP COLUMN achteraf")
-        # Een bestaande installatie heeft de cao-kolommen nog niet. De
-        # standaard vult ze; de eenmalige update hieronder zet alleen de
-        # oude meegeleverde 18:00/9,23 om, niet een zelf gekozen regel.
-        extra = (
-            ("nacht_tot", "TEXT"),
-            ("nacht_percentage", "TEXT"),
-            ("zaterdag_vanaf", "TEXT"),
-            ("feestdag_percentage", "TEXT"),
-            ("overwerk", "INTEGER NOT NULL DEFAULT 1"),
-            ("overwerk_daguren", "TEXT"),
-            ("overwerk_weekuren", "TEXT"),
-            ("overwerk_weken", "INTEGER NOT NULL DEFAULT 4"),
-            ("overwerk_eerste_uren", "TEXT"),
-            ("overwerk_eerste_percentage", "TEXT"),
-            ("overwerk_daarna_percentage", "TEXT"),
-            ("extra_uren_in_tijd", "INTEGER"),
-        )
-        aanwezig = {rij[1] for rij in conn.execute("PRAGMA table_info(contractperioden)")}
-        for naam, soort in extra:
-            if naam not in aanwezig:
-                conn.execute(f"ALTER TABLE contractperioden ADD COLUMN {naam} {soort}")
-        # Vóór 1.8.1 telde de toeslag altijd als geld. Bij Karwei gaat hij
-        # sinds het vaste maandloon (1 oktober 2026) als tijd naar het saldo,
-        # en daarvoor werd hij uitbetaald. Een bestaande periode volgt daarom
-        # eenmalig het vaste maandloon; daarna geldt het vinkje.
-        if "toeslag_in_tijd" not in aanwezig:
-            conn.execute("ALTER TABLE contractperioden ADD COLUMN toeslag_in_tijd INTEGER")
-            conn.execute("UPDATE contractperioden SET toeslag_in_tijd = vast_maandloon")
-        vlag = conn.execute(
-            "SELECT waarde FROM meta WHERE sleutel = ?", ("cao_2026_regels",)
-        ).fetchone()
-        if vlag is None:
-            conn.execute(
-                """
-                UPDATE contractperioden
-                SET flex_verlof_percentage = '9.2308'
-                WHERE flex_verlof_percentage IN ('9.23', '9.230', '9.2300')
-                """
-            )
-            conn.execute(
-                """
-                UPDATE contractperioden
-                SET avond_vanaf = '21:00',
-                    zaterdag_percentage = '50',
-                    nacht_tot = COALESCE(nacht_tot, '06:00'),
-                    nacht_percentage = COALESCE(nacht_percentage, '50'),
-                    zaterdag_vanaf = COALESCE(zaterdag_vanaf, '18:00'),
-                    feestdag_percentage = COALESCE(feestdag_percentage, '100')
-                WHERE avond_vanaf IN ('18:00', '18:00:00')
-                  AND COALESCE(zaterdag_percentage, '0') IN ('0', '0.0', '0.00', '')
-                  AND zondag_percentage IN ('50', '50.0', '50.00')
-                """
-            )
-            conn.execute(
-                "INSERT INTO meta (sleutel, waarde) VALUES ('cao_2026_regels', 'ja')"
-            )
         # Codes horen bij de notitie van de agenda. Een bestaande database
         # heeft de kolommen nog niet; de namen blijven bruikbaar zonder code.
         dienst_kolommen = {rij[1] for rij in conn.execute("PRAGMA table_info(diensten)")}
@@ -723,164 +629,6 @@ def bewaar_verlofdagen(dagen: dict, klaar: list[str]) -> None:
 
 def wis_verlofdagen() -> None:
     meta_set("verlofdagen", None)
-
-
-def perioden_dicts() -> list[dict]:
-    with verbinding() as conn:
-        rijen = conn.execute("SELECT * FROM contractperioden ORDER BY volgorde, geldig_vanaf").fetchall()
-    return [_periode_dict(rij) for rij in rijen]
-
-
-def _periode_dict(rij: sqlite3.Row) -> dict:
-    return {
-        "id": rij["id"],
-        "naam": rij["naam"] or "",
-        "geldig_vanaf": rij["geldig_vanaf"] or "",
-        "geldig_tot": rij["geldig_tot"] or "",
-        "uren_per_week": rij["uren_per_week"] or "",
-        "uurloon": rij["uurloon"] or "",
-        "all_in": bool(rij["all_in"]),
-        "flex_verlof_percentage": rij["flex_verlof_percentage"] or "",
-        "vakantiegeld_percentage": rij["vakantiegeld_percentage"] or "",
-        "vakantiegeld_maandelijks": bool(rij["vakantiegeld_maandelijks"]),
-        "pensioen_percentage": rij["pensioen_percentage"] or "",
-        "jaarfranchise": rij["jaarfranchise"] or "",
-        "fulltime_uren_per_week": rij["fulltime_uren_per_week"] or "",
-        "wga_percentage": rij["wga_percentage"] or "",
-        "avond_vanaf": rij["avond_vanaf"] or "21:00",
-        "avond_percentage": rij["avond_percentage"] or "",
-        "zondag_percentage": rij["zondag_percentage"] or "",
-        "zaterdag_percentage": rij["zaterdag_percentage"] or "",
-        "vast_maandloon": bool(rij["vast_maandloon"]) if "vast_maandloon" in rij.keys() else False,
-        "toeslag_in_tijd": bool(rij["toeslag_in_tijd"]) if "toeslag_in_tijd" in rij.keys() else False,
-        "extra_uren_in_tijd": bool(rij["extra_uren_in_tijd"]) if "extra_uren_in_tijd" in rij.keys() else False,
-        "nacht_tot": (rij["nacht_tot"] if "nacht_tot" in rij.keys() else None) or "06:00",
-        "nacht_percentage": (rij["nacht_percentage"] if "nacht_percentage" in rij.keys() else None) or "50",
-        "zaterdag_vanaf": (rij["zaterdag_vanaf"] if "zaterdag_vanaf" in rij.keys() else None) or "18:00",
-        "feestdag_percentage": (rij["feestdag_percentage"] if "feestdag_percentage" in rij.keys() else None) or "100",
-        "overwerk": bool(rij["overwerk"]) if "overwerk" in rij.keys() and rij["overwerk"] is not None else True,
-        "overwerk_daguren": (rij["overwerk_daguren"] if "overwerk_daguren" in rij.keys() else None) or "9",
-        "overwerk_weekuren": (rij["overwerk_weekuren"] if "overwerk_weekuren" in rij.keys() else None) or "40",
-        "overwerk_weken": str(rij["overwerk_weken"]) if "overwerk_weken" in rij.keys() and rij["overwerk_weken"] is not None else "4",
-        "overwerk_eerste_uren": (rij["overwerk_eerste_uren"] if "overwerk_eerste_uren" in rij.keys() else None) or "2",
-        "overwerk_eerste_percentage": (
-            rij["overwerk_eerste_percentage"] if "overwerk_eerste_percentage" in rij.keys() else None
-        ) or "125",
-        "overwerk_daarna_percentage": (
-            rij["overwerk_daarna_percentage"] if "overwerk_daarna_percentage" in rij.keys() else None
-        ) or "150",
-    }
-
-
-def vervang_perioden(perioden: list[dict]) -> None:
-    with verbinding() as conn:
-        conn.execute("DELETE FROM contractperioden")
-        for volgorde, periode in enumerate(perioden):
-            conn.execute(
-                """
-                INSERT INTO contractperioden (
-                    volgorde, naam, geldig_vanaf, geldig_tot, uren_per_week, uurloon,
-                    all_in, flex_verlof_percentage, vakantiegeld_percentage,
-                    vakantiegeld_maandelijks, pensioen_percentage,
-                    jaarfranchise, fulltime_uren_per_week, wga_percentage,
-                    avond_vanaf, avond_percentage, zondag_percentage, zaterdag_percentage,
-                    vast_maandloon, nacht_tot, nacht_percentage, zaterdag_vanaf,
-                    feestdag_percentage, overwerk, overwerk_daguren, overwerk_weekuren,
-                    overwerk_weken, overwerk_eerste_uren, overwerk_eerste_percentage,
-                    overwerk_daarna_percentage, toeslag_in_tijd, extra_uren_in_tijd
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    volgorde,
-                    periode.get("naam") or "",
-                    periode.get("geldig_vanaf") or "",
-                    periode.get("geldig_tot") or "",
-                    _tekst(periode.get("uren_per_week")),
-                    _tekst(periode.get("uurloon")),
-                    1 if periode.get("all_in") else 0,
-                    _tekst(periode.get("flex_verlof_percentage")),
-                    _tekst(periode.get("vakantiegeld_percentage")),
-                    1 if periode.get("vakantiegeld_maandelijks") else 0,
-                    _tekst(periode.get("pensioen_percentage")),
-                    _tekst(periode.get("jaarfranchise")),
-                    _tekst(periode.get("fulltime_uren_per_week")),
-                    _tekst(periode.get("wga_percentage")),
-                    periode.get("avond_vanaf") or "21:00",
-                    _tekst(periode.get("avond_percentage")),
-                    _tekst(periode.get("zondag_percentage")),
-                    _tekst(periode.get("zaterdag_percentage")),
-                    1 if periode.get("vast_maandloon") else 0,
-                    periode.get("nacht_tot") or "06:00",
-                    _tekst(periode.get("nacht_percentage") if periode.get("nacht_percentage") not in (None, "") else "50"),
-                    periode.get("zaterdag_vanaf") or "18:00",
-                    _tekst(periode.get("feestdag_percentage") if periode.get("feestdag_percentage") not in (None, "") else "100"),
-                    1 if periode.get("overwerk", True) else 0,
-                    _tekst(periode.get("overwerk_daguren") or "9"),
-                    _tekst(periode.get("overwerk_weekuren") or "40"),
-                    int(periode.get("overwerk_weken") or 4),
-                    _tekst(periode.get("overwerk_eerste_uren") or "2"),
-                    _tekst(periode.get("overwerk_eerste_percentage") or "125"),
-                    _tekst(periode.get("overwerk_daarna_percentage") or "150"),
-                    1 if periode.get("toeslag_in_tijd") else 0,
-                    1 if periode.get("extra_uren_in_tijd") else 0,
-                ),
-            )
-
-
-def _wga_ongevuld(waarde) -> bool:
-    """0 en leeg waren de oude standaard: de premie stond nog niet aan."""
-    if waarde is None:
-        return True
-    tekst = str(waarde).strip().replace(",", ".")
-    if not tekst:
-        return True
-    try:
-        return Decimal(tekst) == 0
-    except Exception:
-        return False
-
-
-def vul_wga_standaard() -> None:
-    """Eenmalig de oude 0 vullen met 0,808%.
-
-    Een bestaande installatie heeft die 0 al opgeslagen, omdat dat 'nog
-    niet ingevuld' betekende. Zonder deze stap blijft de premie van de
-    strook af. Wie het percentage daarna zelf op 0 zet, houdt dat: de
-    vlag staat dan al.
-    """
-    if meta_get("wga_standaard_gezet") == "ja":
-        return
-    from salaris import STANDAARD_WGA_PERCENTAGE
-
-    standaard = format(STANDAARD_WGA_PERCENTAGE, "f")
-    with verbinding() as conn:
-        rijen = conn.execute("SELECT id, wga_percentage FROM contractperioden").fetchall()
-        for rij in rijen:
-            if _wga_ongevuld(rij["wga_percentage"]):
-                conn.execute(
-                    "UPDATE contractperioden SET wga_percentage = ? WHERE id = ?",
-                    (standaard, rij["id"]),
-                )
-    meta_set("wga_standaard_gezet", "ja")
-
-
-def zorg_voor_standen() -> None:
-    """Alleen de allereerste keer. Een leegschoongemaakte lijst blijft leeg."""
-    from salaris import standaard_periode_dicts
-
-    if meta_get("perioden_gezaaid") != "ja":
-        if not perioden_dicts():
-            vervang_perioden(standaard_periode_dicts())
-        meta_set("perioden_gezaaid", "ja")
-    vul_wga_standaard()
-
-
-def _tekst(waarde) -> str:
-    if waarde is None:
-        return ""
-    if isinstance(waarde, Decimal):
-        return format(waarde, "f")
-    return str(waarde)
 
 
 def lees_opties() -> dict:
