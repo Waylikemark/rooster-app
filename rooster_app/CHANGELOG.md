@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.6
+
+- Verlof, opgenomen verlof: "begon eerder" en "loopt door" zijn weg. Een verlofregel die nog niet is goedgekeurd, krijgt de toevoeging "aangevraagd".
+- Wijkt de som van de verlofregels in een periode af van wat MyManus voor die periode afschrijft (bijvoorbeeld bijzonder verlof, dat niet van je saldo afgaat), dan staat er onder de periode een korte regel met het verschil, in plaats van dat de cijfers zonder uitleg niet kloppen.
+
 ## 1.14.5
 
 - Verlof, opgenomen verlof dit jaar is opgeruimd. Elke verlofregel staat op twee regels: de datums met rechts de uren, en eronder de soort verlof. De uren per dag staan ingeklapt achter "n dagen", als nette lijst met de datum links en de uren rechts.
