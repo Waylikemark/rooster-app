@@ -1,4 +1,4 @@
-"""Pagina's en ingress. Een maand toont alleen de uren van die maand."""
+"""Pagina's en ingress. Een periode toont alleen de uren van die periode."""
 import pathlib
 from datetime import date
 from decimal import Decimal
@@ -6,7 +6,7 @@ from decimal import Decimal
 import opslag
 from conftest import INGRESS, csrf_uit
 from main import _euro
-from overzicht import bouw_maand
+from periode import bouw_periode
 from salaris import periode_uit_dict, standaard_periode_dicts
 
 
@@ -47,6 +47,35 @@ def _oktober_dienst():
         "pauzes": [(12 * 60, 12 * 60 + 30)],
         "uniek": "dienst-2026-10-11-600-960-3@rooster-app",
     }])
+
+
+def _oktober_open():
+    """Lopende periode volgens MyManus: 5:30 uur, daarvan 2:45 toeslag (op een zondag, 50%)."""
+    opslag.bewaar_samenvatting({
+        "periode_id": 4243,
+        "naam": "oktober 2026",
+        "van": date(2026, 10, 1),
+        "tot": date(2026, 10, 31),
+        "jaar": 2026,
+        "gerealiseerd_minuten": 330,
+        "compensatie_minuten": 165,
+        "plusmin_minuten": 0,
+        "verlof_minuten": 0,
+        "toeslagen": 0,
+        "afgesloten": False,
+    })
+
+
+def _pagina(client, periode_id):
+    antwoord = client.get(f"/periode?periode={periode_id}", headers=INGRESS)
+    assert antwoord.status_code == 200
+    return antwoord.get_data(as_text=True)
+
+
+def _scherm(periode_id, vandaag=date(2026, 10, 10)):
+    return bouw_periode(
+        opslag.alle_samenvattingen(), periode_id, opslag.perioden_dicts(), vandaag
+    )
 
 
 def test_kalender_standaard_maand_en_wisselen_met_geselecteerde_datum(client, monkeypatch):
@@ -164,72 +193,83 @@ def test_ingress_prefix_komt_in_de_links(client):
     assert 'href="/api/hassio_ingress/abc/instellingen"' in html
 
 
-def _scherm(jaar, maand):
-    return bouw_maand(
-        jaar,
-        maand,
-        opslag.alle_diensten(),
-        opslag.alle_verlof(),
-        opslag.perioden_dicts(),
-        opslag.alle_samenvattingen(),
-        opslag.lees_verlofsaldo(),
-        date(2026, 10, 10),
-        12 * 60,
-    )
-
-
-def test_oktober_toont_alleen_de_oktoberuren(client):
+def test_een_periode_toont_alleen_de_uren_van_die_periode(client):
     _perioden_met_loon()
     _september_dicht()
-    _oktober_dienst()
-    oktober = _scherm(2026, 10)
-    september = _scherm(2026, 9)
-    assert len(oktober["werk"]) == 1
-    assert len(september["werk"]) == 1
-    assert oktober["werk"][0].uren == Decimal("5.50")
-    assert september["werk"][0].uren == Decimal("80.00")
-    assert oktober["werk"][0].bruto != september["werk"][0].bruto
-    assert oktober["werk"][0].vakantiegeld_opbouw > 0
-    assert oktober["vakantiegeld_open"] == oktober["werk"][0].vakantiegeld_opbouw
-    assert oktober["werk"][0].netto == (
-        oktober["werk"][0].sv_loon - oktober["werk"][0].wga - oktober["werk"][0].loonheffing
+    _oktober_open()
+    oktober = _scherm(4243)
+    september = _scherm(4242)
+    assert oktober["deel"].uren == Decimal("5.50")
+    assert september["deel"].uren == Decimal("80.00")
+    assert oktober["deel"].bruto != september["deel"].bruto
+    assert oktober["deel"].vakantiegeld_opbouw > 0
+    assert oktober["vakantiegeld_open"] == oktober["deel"].vakantiegeld_opbouw + september["deel"].vakantiegeld_opbouw
+    assert oktober["deel"].netto == (
+        oktober["deel"].sv_loon - oktober["deel"].wga - oktober["deel"].loonheffing
     )
 
-    antwoord = client.get("/?maand=2026-10", headers=INGRESS)
-    html = antwoord.get_data(as_text=True)
-    assert antwoord.status_code == 200
+    html = _pagina(client, 4243)
     assert "oktober 2026" in html
     loonheffing = html.index("Loonheffing")
     wga = html.index("WGA-premie")
     netto = html.index('class="netto"')
     assert loonheffing < wga < netto
     assert "over het sv-loon" in html
-    assert "gepland/geschat" in html
-    assert "Twee maanden in één uitbetaling" not in html
-    assert "Uitbetaald in" not in html
-    assert "80,00" not in html
+    assert "nog niet afgesloten" in html
+    assert "80:00" not in html
     assert "Hulpkracht" not in html
-    assert "Parttime verkoopmedewerker" in html
-    # Zondag 10:00–16:00 is 50% toeslag. 50 mag niet als 5% op het scherm.
+    # 2:45 uur toeslag bij 50% is 5:30 uur waarover hij is berekend. 50 mag niet als 5% op het scherm.
     assert "uur à 50%" in html
     assert "uur à 5%" not in html
-    assert "Bouwmarkt Voorbeeld" in html
-    assert _euro(oktober["werk"][0].netto) in html
-    assert _euro(september["werk"][0].bruto) not in html
-    assert _euro(september["werk"][0].netto) not in html
+    assert _euro(oktober["deel"].netto) in html
+    assert _euro(september["deel"].bruto) not in html
+    assert _euro(september["deel"].netto) not in html
     assert "Vakantiegeld opgebouwd" in html
-    assert "Netto, schatting, over de uren van deze maand." in html
+    assert "Netto, schatting, over de uren van deze periode." in html
 
-    sep_html = client.get("/?maand=2026-09", headers=INGRESS).get_data(as_text=True)
+    sep_html = _pagina(client, 4242)
     assert "september 2026" in sep_html
-    assert "definitief" in sep_html
-    assert "80,00" in sep_html
-    assert "Twee maanden in één uitbetaling" not in sep_html
-    assert "Uitbetaald in" not in sep_html
+    assert "afgesloten" in sep_html
+    assert "80:00" in sep_html
     assert "Parttime" not in sep_html
-    assert _euro(september["werk"][0].netto) in sep_html
-    assert _euro(oktober["werk"][0].netto) not in sep_html
-    assert _euro(oktober["werk"][0].bruto) not in sep_html
+    assert _euro(september["deel"].netto) in sep_html
+    assert _euro(oktober["deel"].netto) not in sep_html
+    assert _euro(oktober["deel"].bruto) not in sep_html
+
+
+def test_de_kiezer_loopt_langs_de_periodes_op_datum(client):
+    _perioden_met_loon()
+    _september_dicht()
+    _oktober_open()
+    oktober = _scherm(4243)
+    assert oktober["vorige"] == 4242
+    assert oktober["volgende"] is None
+    assert _scherm(4242)["volgende"] == 4243
+    html = _pagina(client, 4243)
+    assert "periode=4242" in html
+    assert "1 okt – 31 okt 2026" in html
+
+
+def test_zonder_periode_staat_er_een_uitleg_en_geen_salaris(client):
+    html = client.get("/periode", headers=INGRESS).get_data(as_text=True)
+    assert "Er zijn nog geen periodes van MyManus opgehaald" in html
+    assert "Loonheffing" not in html
+
+
+def test_verlof_en_eigen_saldo_staan_niet_meer_op_het_tabblad(client):
+    _perioden_met_loon()
+    _september_dicht()
+    html = _pagina(client, 4242)
+    assert "Verlof en vakantiegeld" not in html
+    assert "Los van deze telling" not in html
+    assert "Saldo dit jaar" not in html
+    assert 'href="/plusmin"' in html
+
+
+def test_het_oude_adres_van_de_maand_gaat_naar_de_periode(client):
+    antwoord = client.get("/maand?maand=2026-10", headers=INGRESS)
+    assert antwoord.status_code == 301
+    assert antwoord.headers["Location"].endswith("/periode")
 
 
 def test_oude_wga_nul_wordt_eenmalig_de_standaard():
@@ -331,7 +371,8 @@ def test_instellingen_bewaart_een_uurloon(client):
     assert opslag.perioden_dicts()[1]["uurloon"] == ""
     assert opslag.perioden_dicts()[1]["vast_maandloon"] is True
     assert opslag.perioden_dicts()[0]["vast_maandloon"] is False
-    maand = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
+    _oktober_open()
+    maand = _pagina(client, 4243)
     assert "15,00" in maand or "€ 15,00" in maand
 
 
@@ -431,7 +472,7 @@ def test_onbekend_jaar_noemt_de_gebruikte_tabellen(client):
             "verlof_minuten": 0,
             "toeslagen": 0,
         })
-    html = client.get("/?maand=2027-05", headers=INGRESS).get_data(as_text=True)
+    html = _pagina(client, 2)
     assert "tabellen van 2026" in html
     assert "Twee maanden in één uitbetaling" not in html
     assert "Uitbetaald in" not in html
@@ -473,7 +514,8 @@ def test_loonschaal_blijft_in_de_gegevens_en_vult_een_leeg_uurloon(client):
     tekst = antwoord.get_data(as_text=True)
     assert voorstel is not None
     assert _euro(voorstel) in tekst
-    maand = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
+    _oktober_open()
+    maand = _pagina(client, 4243)
     assert "12,24" in maand
     assert "volgens de cao-schaal" in maand
     for pad in (ROOT / "rooster_app" / "app").rglob("*.py"):
@@ -586,11 +628,8 @@ def _maand_dicht(periode_id, naam, van, tot):
     })
 
 
-def _deel(jaar, maand):
-    return bouw_maand(
-        jaar, maand, opslag.alle_diensten(), [], opslag.perioden_dicts(),
-        opslag.alle_samenvattingen(), None, date(2026, 11, 20), 600,
-    )["werk"][0]
+def _deel(periode_id):
+    return _scherm(periode_id, date(2026, 11, 20))["deel"]
 
 
 def test_vanaf_het_vaste_maandloon_is_de_toeslag_tijd_naar_het_saldo(client):
@@ -599,14 +638,14 @@ def test_vanaf_het_vaste_maandloon_is_de_toeslag_tijd_naar_het_saldo(client):
     rijen[1]["uurloon"] = "10"
     opslag.vervang_perioden(rijen)
     _maand_dicht(4343, "oktober 2026", date(2026, 10, 1), date(2026, 10, 31))
-    oktober = _deel(2026, 10)
+    oktober = _deel(4343)
     # Eerst afronden gaf 18,76; minuten / 60 en pas op het eind afronden.
     assert oktober.toeslag_uren == Decimal("18.75")
     assert oktober.toeslag_verdiend == Decimal("9.375")
     assert oktober.toeslag_bedrag == Decimal("93.75")
     assert oktober.bruto == oktober.salaris + oktober.vakantiegeld
 
-    html = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
+    html = _pagina(client, 4343)
     assert "Toeslag: <strong>9:22 uur</strong>, naar je saldo" in html
     assert "18:45 uur à 50%" in html
     assert "Niet uitbetaald, omgezet in tijd" in html
@@ -617,13 +656,13 @@ def test_vanaf_het_vaste_maandloon_is_de_toeslag_tijd_naar_het_saldo(client):
 def test_voor_het_vaste_maandloon_werd_de_toeslag_uitbetaald(client):
     _perioden_met_loon("10")
     _maand_dicht(4344, "september 2026", date(2026, 9, 1), date(2026, 9, 30))
-    september = _deel(2026, 9)
+    september = _deel(4344)
     assert september.toeslag_uren == Decimal("18.75")
     assert september.bruto == (
         september.salaris + september.toeslag_bedrag + september.flex_bedrag + september.vakantiegeld
     )
 
-    html = client.get("/?maand=2026-09", headers=INGRESS).get_data(as_text=True)
+    html = _pagina(client, 4344)
     assert "Toeslag bijzondere uren" in html
     assert "18:45 uur à 50%, uitbetaald" in html
     assert "naar je saldo" not in html
@@ -650,3 +689,59 @@ def test_uu_mm_laat_halve_minuten_vallen_zoals_mymanus():
     assert _uu_mm(Decimal("18.75")) == "18:45"
     assert _uu_mm(Decimal("0.5")) == "0:30"
     assert _uu_mm(0) == "0:00"
+
+
+def test_de_periode_toont_uren_als_uu_mm_zoals_mymanus(client):
+    from main import _klok_minuten
+
+    # 7718 minuten is 128:38. Via twee decimalen was het 128:37.
+    assert _klok_minuten(7718) == "128:38"
+    assert _klok_minuten(38, teken=True) == "+0:38"
+    assert _klok_minuten(-60, teken=True) == "−1:00"
+    assert _klok_minuten(0, teken=True) == "0:00"
+    assert _klok_minuten(562.5) == "9:22"
+    opslag.bewaar_samenvatting({
+        "periode_id": 495, "naam": "Periode 12-2026", "van": date(2026, 11, 30), "tot": date(2026, 12, 27),
+        "jaar": 2026, "gerealiseerd_minuten": 7718, "compensatie_minuten": 147, "plusmin_minuten": 38,
+        "verlof_minuten": 0, "toeslagen": 0, "afgesloten": False,
+        "weken": [{"week": 52, "gerealiseerd_minuten": 878, "compensatie_minuten": 0}],
+    })
+    html = _pagina(client, 495)
+    assert "128:38" in html and "+0:38" in html
+    assert "14:38" in html  # week 52
+    assert "2:27" in html  # compensatie
+
+
+def test_extra_uren_naar_het_saldo_staan_niet_in_het_salaris(client):
+    rijen = standaard_periode_dicts()
+    rijen[1]["uurloon"] = "10"
+    opslag.vervang_perioden(rijen)
+    opslag.bewaar_samenvatting({
+        "periode_id": 5151, "naam": "oktober 2026", "van": date(2026, 10, 1), "tot": date(2026, 10, 31),
+        "jaar": 2026, "gerealiseerd_minuten": 150 * 60, "compensatie_minuten": 0, "plusmin_minuten": 0,
+        "verlof_minuten": 0, "toeslagen": 0,
+    })
+    betaald = _deel(5151)
+    assert betaald.extra_uren == Decimal("20.00")
+    assert "Extra uren" in _pagina(client, 5151)
+    rijen[1]["extra_uren_in_tijd"] = True
+    opslag.vervang_perioden(rijen)
+    assert opslag.perioden_dicts()[1]["extra_uren_in_tijd"] is True
+    in_tijd = _deel(5151)
+    assert in_tijd.extra_uren == Decimal("0")
+    assert in_tijd.salaris == in_tijd.basis_bedrag
+    assert in_tijd.salaris < betaald.salaris
+    assert "Extra uren" not in _pagina(client, 5151)
+
+
+def test_een_oude_database_krijgt_de_kolom_extra_uren_in_tijd(tmp_path, monkeypatch):
+    import sqlite3
+
+    pad = tmp_path / "oud2.db"
+    monkeypatch.setattr(opslag, "DB_PATH", str(pad))
+    opslag.init_db()
+    with sqlite3.connect(pad) as conn:
+        conn.execute("ALTER TABLE contractperioden DROP COLUMN extra_uren_in_tijd")
+        conn.execute("INSERT INTO contractperioden (volgorde, naam, vast_maandloon) VALUES (0, 'oud', 1)")
+    opslag.init_db()
+    assert [p["extra_uren_in_tijd"] for p in opslag.perioden_dicts()] == [False]
