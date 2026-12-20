@@ -90,14 +90,14 @@ def test_de_sync_haalt_precies_het_ingestelde_venster_op():
 
 def test_maand_buiten_het_venster_krijgt_een_melding_en_binnen_niet(client, monkeypatch):
     monkeypatch.setattr(main, "vandaag", lambda: date(2026, 10, 12))
-    binnen = client.get("/maand?maand=2026-10", headers=INGRESS).get_data(as_text=True)
+    binnen = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
     assert "buiten wat de app ophaalt" not in binnen
-    ver_weg = client.get("/maand?maand=2025-01", headers=INGRESS).get_data(as_text=True)
+    ver_weg = client.get("/?maand=2025-01", headers=INGRESS).get_data(as_text=True)
     assert "buiten wat de app ophaalt" in ver_weg and "t/m 16 november 2026" in ver_weg
     rooster = client.get("/?maand=2027-06", headers=INGRESS).get_data(as_text=True)
     assert "buiten wat de app ophaalt" in rooster
     opslag.zet_synchronisatie(4, 12, 26)
-    assert "buiten wat de app ophaalt" not in client.get("/maand?maand=2026-01", headers=INGRESS).get_data(as_text=True)
+    assert "buiten wat de app ophaalt" not in client.get("/?maand=2026-01", headers=INGRESS).get_data(as_text=True)
 
 
 def test_diensten_buiten_een_kleiner_venster_blijven_bewaard(client, monkeypatch):
@@ -107,7 +107,7 @@ def test_diensten_buiten_een_kleiner_venster_blijven_bewaard(client, monkeypatch
     opslag.bewaar_diensten([_dienst(date(2026, 6, 3))])
     opslag.zet_synchronisatie(4, 0, 1)
     assert len(opslag.alle_diensten()) == 1
-    html = client.get("/maand?maand=2026-06", headers=INGRESS).get_data(as_text=True)
+    html = client.get("/?maand=2026-06", headers=INGRESS).get_data(as_text=True)
     assert "buiten wat de app ophaalt" in html and "wijzigingen in het rooster komen hier niet binnen" in html
 
 
