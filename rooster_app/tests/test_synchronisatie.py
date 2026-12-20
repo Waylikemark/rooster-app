@@ -1234,3 +1234,57 @@ def test_sync_haalt_de_week_van_voorbij_verlof_een_keer_op(monkeypatch):
     assert len(eerste) == 1
     synchroniseer(nep, opslag, date(2026, 12, 19), pauze=0, weken=[(2026, 41)])
     assert len([p for _m, p in nep.aanroepen if "/schedule/2026/45/" in p]) == 1
+
+
+def test_lopende_en_volgende_periode_worden_elke_sync_ververst_en_zijn_geen_definitief_overzicht(monkeypatch, client):
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    augustus = _periode(8001, "Periode 08-2026", date(2026, 8, 1), date(2026, 8, 31))
+    september = _periode(9001, "Periode 09-2026", date(2026, 9, 1), date(2026, 9, 30))
+    oktober = _periode(10001, "Periode 10-2026", date(2026, 10, 1), date(2026, 10, 31))
+    november = _periode(11001, "Periode 11-2026", date(2026, 11, 1), date(2026, 11, 30))
+    december = _periode(12001, "Periode 12-2026", date(2026, 12, 1), date(2026, 12, 31))
+    nep = PeriodesNep(
+        lijsten={2026: [augustus, september, oktober, november, december]},
+        samenvattingen={
+            8001: _samenvatting(8001, "Periode 08-2026", date(2026, 8, 1), date(2026, 8, 31), 80 * 60),
+            9001: _samenvatting(9001, "Periode 09-2026", date(2026, 9, 1), date(2026, 9, 30), 90 * 60),
+            10001: _samenvatting(10001, "Periode 10-2026", date(2026, 10, 1), date(2026, 10, 31), 70 * 60),
+            11001: _samenvatting(11001, "Periode 11-2026", date(2026, 11, 1), date(2026, 11, 30), 5 * 60),
+            12001: _samenvatting(12001, "Periode 12-2026", date(2026, 12, 1), date(2026, 12, 31), 0),
+        },
+        laatste=september,
+    )
+    _sync(nep)
+    opgehaald = [p.rsplit("/", 1)[-1] for p in _paden(nep, "periodsummary/")]
+    assert sorted(opgehaald) == ["10001", "11001", "8001", "9001"]   # december is de derde open periode: nog niet
+    vlaggen = {s["periode_id"]: s["afgesloten"] for s in opslag.alle_samenvattingen()}
+    assert vlaggen == {8001: True, 9001: True, 10001: False, 11001: False}
+    assert [s["periode_id"] for s in opslag.afgesloten_samenvattingen()] == [8001, 9001]
+
+    nep.aanroepen.clear()
+    _sync(nep)
+    tweede = sorted(p.rsplit("/", 1)[-1] for p in _paden(nep, "periodsummary/"))
+    assert tweede == ["10001", "11001", "9001"]     # augustus is dicht en blijft met rust
+
+
+def test_periode_van_voor_de_vlag_wordt_een_keer_opnieuw_opgehaald(monkeypatch, client):
+    monkeypatch.setattr(opslag, "inloggegevens", lambda: ("voorbeeld", "geheim", "app"))
+    augustus = _periode(8001, "Periode 08-2026", date(2026, 8, 1), date(2026, 8, 31))
+    september = _periode(9001, "Periode 09-2026", date(2026, 9, 1), date(2026, 9, 30))
+    opslag.bewaar_samenvatting({"periode_id": 8001, "naam": "oud", "van": date(2026, 8, 1), "tot": date(2026, 8, 31), "jaar": 2026})
+    with opslag.verbinding() as conn:
+        conn.execute("UPDATE periodesamenvatting SET afgesloten = NULL WHERE periode_id = 8001")
+    nep = PeriodesNep(
+        lijsten={2026: [augustus, september]},
+        samenvattingen={
+            8001: _samenvatting(8001, "Periode 08-2026", date(2026, 8, 1), date(2026, 8, 31), 80 * 60),
+            9001: _samenvatting(9001, "Periode 09-2026", date(2026, 9, 1), date(2026, 9, 30), 90 * 60),
+        },
+        laatste=september,
+    )
+    _sync(nep)
+    assert "8001" in [p.rsplit("/", 1)[-1] for p in _paden(nep, "periodsummary/")]
+    assert {s["periode_id"]: s["afgesloten"] for s in opslag.alle_samenvattingen()}[8001] is True
+    nep.aanroepen.clear()
+    _sync(nep)
+    assert "8001" not in [p.rsplit("/", 1)[-1] for p in _paden(nep, "periodsummary/")]
