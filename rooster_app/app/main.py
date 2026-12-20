@@ -35,15 +35,12 @@ from datums import maandnaam, parse_maand, WEEKDAGEN
 from ha_agenda import beschikbaar as ha_beschikbaar, spiegel_naar_ha, tekst_van_verslag as ha_tekst_van_verslag
 from icloud import spiegel_naar_icloud, tekst_van_verslag
 from manus import ManusClient, ManusFout
-from overzicht import perioden_uit_rijen
-from periode import bouw_periode
-from salaris import standaard_periode_dicts
 from synchronisatie import synchroniseer
 from plusmin import weergave as plusmin_weergave
 import plusmin as plusmin_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.16.5"
+VERSIE = "1.17.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -149,7 +146,6 @@ app.config["SESSION_COOKIE_SECURE"] = schakelaar("SESSION_COOKIE_SECURE")
 app.config["TEMPLATES_AUTO_RELOAD"] = os.environ.get("TEMPLATES_AUTO_RELOAD") == "1"
 
 opslag.init_db()
-opslag.zorg_voor_standen()
 
 
 def nu() -> datetime:
@@ -365,7 +361,7 @@ def inloggen():
                 session["toegang"] = _kenmerk(_wachtwoord_hash())
                 session.permanent = True
                 flash("Je wachtwoord staat. Vanaf nu log je hiermee in.", "gelukt")
-                return redirect(url_for("periode"))
+                return redirect(url_for("rooster"))
         elif wacht:
             flash(f"Te veel mislukte pogingen. Probeer het over {wacht} minuten opnieuw.", "fout")
         elif check_password_hash(_wachtwoord_hash(), wachtwoord):
@@ -373,7 +369,7 @@ def inloggen():
             session["toegang"] = _kenmerk(_wachtwoord_hash())
             # Zonder het vinkje ben je eruit zodra je de browser sluit.
             session.permanent = request.form.get("onthoud") == "ja"
-            return redirect(url_for("periode"))
+            return redirect(url_for("rooster"))
         else:
             pogingen, _ = MISLUKT.get(request.remote_addr or "", (0, None))
             MISLUKT[request.remote_addr or ""] = (pogingen + 1, nu())
@@ -419,36 +415,6 @@ def rooster():
     return render_template("rooster.html", **context)
 
 
-@app.route("/periode")
-def periode():
-    try:
-        gekozen = int(request.args.get("periode") or "")
-    except ValueError:
-        gekozen = None
-    overzicht = bouw_periode(
-        opslag.alle_samenvattingen(),
-        gekozen,
-        opslag.perioden_dicts(),
-        nu().date(),
-        geboortedatum=_geboortedatum(),
-        loonschaal=opslag.meta_get("loonschaal") or "",
-    )
-    _naam, _wachtwoord, bron = opslag.inloggegevens()
-    return render_template(
-        "periode.html",
-        o=overzicht,
-        bron=bron,
-        laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
-        laatste_fout=opslag.meta_get("laatste_fout") or "",
-    )
-
-
-@app.route("/maand")
-def maand_oud():
-    # Het tabblad Maand is het tabblad Periode geworden.
-    return redirect(url_for("periode"), code=301)
-
-
 def _venster_melding(jaar: int, maand: int) -> str:
     """Een maand helemaal buiten het opgehaalde venster: wat er staat is van eerder, of er is niets."""
     van, tot = opslag.bereik(vandaag())
@@ -461,6 +427,13 @@ def _venster_melding(jaar: int, maand: int) -> str:
         "Je ziet alleen wat eerder is opgehaald, en wijzigingen in het rooster komen hier niet binnen. "
         "Het venster stel je in bij Instellingen, onder Synchroniseren."
     )
+
+
+@app.route("/maand")
+@app.route("/periode")
+def maand_oud():
+    # De tabbladen Maand en Periode bestaan niet meer: uren en plus/min staan onder Plus/min.
+    return redirect(url_for("rooster"), code=301)
 
 
 @app.route("/plusmin")
@@ -540,18 +513,6 @@ def instellingen():
 
 def _instellingen_context():
     naam, _wachtwoord, bron = opslag.inloggegevens()
-    rijen = opslag.perioden_dicts()
-    from salaris import periode_uit_dict, uurloon_van
-
-    perioden = []
-    objecten = [periode_uit_dict(rij) for rij in rijen]
-    for rij, periode in zip(rijen, objecten):
-        geerfd = None
-        if not (rij.get("uurloon") or "").strip():
-            loon = uurloon_van(objecten, periode)
-            if loon is not None:
-                geerfd = loon
-        perioden.append({**rij, "geerfd": geerfd})
     return {
         "bron": bron,
         "gebruikersnaam": naam if bron == "app" else "",
@@ -561,7 +522,6 @@ def _instellingen_context():
         "laatste_fout": opslag.meta_get("laatste_fout") or "",
         "winkel": opslag.meta_get("winkel") or "",
         "functie": opslag.meta_get("functie") or "",
-        "perioden": perioden,
         "sync_uren": opslag.sync_uren(),
         "venster_maanden": opslag.venster()[0],
         "venster_weken": opslag.venster()[1],
@@ -570,10 +530,6 @@ def _instellingen_context():
         "venster_tekst": _venster_tekst(),
         "sync_standaard": _sync_is_standaard(),
         "inlogformulier": ZELFSTANDIG or bron == "app",
-        "geboortedatum": opslag.meta_get("geboortedatum") or "",
-        "loonschaal": opslag.meta_get("loonschaal") or "",
-        "loonschaal_voorstel": _loonschaal_voorstel(),
-        "bronnen": _bronnen(),
         "saldi_keuze": _saldi_keuze(),
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
@@ -612,33 +568,6 @@ def _titel_voorbeeld() -> tuple[str, bool, dict]:
     if not sjabloon:
         return titel_dienst(int(dienst["eind_minuten"]), dienst.get("winkel") or ""), echt, waarden
     return agenda_titel.maak_titel(sjabloon, dienst, codes), echt, waarden
-
-
-def _geboortedatum():
-    tekst = opslag.meta_get("geboortedatum") or ""
-    if not tekst:
-        return None
-    try:
-        return date.fromisoformat(tekst)
-    except ValueError:
-        return None
-
-
-def _loonschaal_voorstel():
-    from salaris import cao_uurloon
-
-    schaal = opslag.meta_get("loonschaal") or ""
-    geboren = _geboortedatum()
-    if schaal not in ("1", "2") or geboren is None:
-        return None
-    dag = vandaag()
-    return cao_uurloon(geboren, schaal, dag.year, dag.month)
-
-
-def _bronnen():
-    from salaris import BRONNEN
-
-    return [{"naam": naam, "url": url} for naam, url in BRONNEN]
 
 
 @app.route("/instellingen/gegevens", methods=["POST"])
@@ -715,219 +644,6 @@ def uurcodes_herstellen():
     return redirect(url_for("instellingen"))
 
 
-@app.route("/instellingen/perioden", methods=["POST"])
-def perioden_opslaan():
-    actie = request.form.get("actie") or "opslaan"
-    rijen = _rijen_uit_formulier(request.form)
-    if actie.startswith("weg-"):
-        try:
-            index = int(actie.split("-", 1)[1])
-        except ValueError:
-            index = -1
-        actie = "weg"
-        rijen = [rij for nummer, rij in enumerate(rijen) if nummer != index]
-    fouten = _controleer_perioden(rijen)
-    if fouten and actie != "weg":
-        for fout in fouten:
-            flash(fout, "fout")
-        return redirect(url_for("instellingen"))
-    if actie == "weg" and fouten:
-        # Na het schrappen kan de rest alsnog ongeldig zijn; dan bewaren we
-        # niets en blijft de oude lijst staan.
-        for fout in fouten:
-            flash(fout, "fout")
-        return redirect(url_for("instellingen"))
-    if actie == "toevoegen":
-        if fouten:
-            for fout in fouten:
-                flash(fout, "fout")
-            return redirect(url_for("instellingen"))
-        rijen.append(_nieuwe_periode(rijen))
-    opslag.vervang_perioden(rijen)
-    if actie == "toevoegen":
-        flash("Periode toegevoegd. Vul aan wat er anders is en sla op.", "gelukt")
-    elif actie == "weg":
-        flash("Periode verwijderd.", "gelukt")
-    else:
-        flash("Contractperioden opgeslagen.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
-def _indices(form) -> list[int]:
-    gevonden = set()
-    for sleutel in form:
-        staart = sleutel.rsplit("_", 1)[-1]
-        if sleutel.endswith("_" + staart) and staart.isdigit():
-            gevonden.add(int(staart))
-    return sorted(gevonden)
-
-
-def _rijen_uit_formulier(form) -> list[dict]:
-    rijen = []
-    for index in _indices(form):
-        def veld(naam, idx=index):
-            return form.get(f"{naam}_{idx}")
-
-        rijen.append({
-            "naam": (veld("naam") or "").strip(),
-            "geldig_vanaf": (veld("geldig_vanaf") or "").strip(),
-            "geldig_tot": (veld("geldig_tot") or "").strip(),
-            "uren_per_week": (veld("uren_per_week") or "").strip().replace(",", "."),
-            "uurloon": (veld("uurloon") or "").strip().replace(",", "."),
-            "all_in": veld("all_in") == "ja",
-            "flex_verlof_percentage": (veld("flex_verlof_percentage") or "").strip().replace(",", "."),
-            "vakantiegeld_percentage": (veld("vakantiegeld_percentage") or "").strip().replace(",", "."),
-            "vakantiegeld_maandelijks": veld("vakantiegeld_maandelijks") == "ja",
-            "vast_maandloon": veld("vast_maandloon") == "ja",
-            "toeslag_in_tijd": veld("toeslag_in_tijd") == "ja",
-            "extra_uren_in_tijd": veld("extra_uren_in_tijd") == "ja",
-            "pensioen_percentage": (veld("pensioen_percentage") or "").strip().replace(",", "."),
-            "jaarfranchise": (veld("jaarfranchise") or "").strip().replace(",", "."),
-            "fulltime_uren_per_week": (veld("fulltime_uren_per_week") or "").strip().replace(",", "."),
-            "wga_percentage": (veld("wga_percentage") or "").strip().replace(",", "."),
-            "avond_vanaf": (veld("avond_vanaf") or "").strip(),
-            "avond_percentage": (veld("avond_percentage") or "").strip().replace(",", "."),
-            "zondag_percentage": (veld("zondag_percentage") or "").strip().replace(",", "."),
-            "zaterdag_percentage": (veld("zaterdag_percentage") or "").strip().replace(",", "."),
-            "nacht_tot": (veld("nacht_tot") or "").strip(),
-            "nacht_percentage": (veld("nacht_percentage") or "").strip().replace(",", "."),
-            "zaterdag_vanaf": (veld("zaterdag_vanaf") or "").strip(),
-            "feestdag_percentage": (veld("feestdag_percentage") or "").strip().replace(",", "."),
-            "overwerk": veld("overwerk") == "ja",
-            "overwerk_daguren": (veld("overwerk_daguren") or "").strip().replace(",", "."),
-            "overwerk_weekuren": (veld("overwerk_weekuren") or "").strip().replace(",", "."),
-            "overwerk_weken": (veld("overwerk_weken") or "").strip(),
-            "overwerk_eerste_uren": (veld("overwerk_eerste_uren") or "").strip().replace(",", "."),
-            "overwerk_eerste_percentage": (veld("overwerk_eerste_percentage") or "").strip().replace(",", "."),
-            "overwerk_daarna_percentage": (veld("overwerk_daarna_percentage") or "").strip().replace(",", "."),
-        })
-    return rijen
-
-
-def _getal(tekst: str, label: str, fouten: list[str], verplicht: bool = True) -> bool:
-    if tekst == "":
-        if verplicht:
-            fouten.append(f"Vul {label} in.")
-            return False
-        return True
-    try:
-        if Decimal(tekst) < 0:
-            raise ValueError
-    except Exception:
-        fouten.append(f"{label} moet een getal zijn van 0 of hoger.")
-        return False
-    return True
-
-
-def _controleer_perioden(rijen: list[dict]) -> list[str]:
-    from datums import klok_naar_minuten
-
-    fouten = []
-    if not rijen:
-        return fouten
-    for rij in rijen:
-        naam = rij["naam"] or "een periode"
-        if not rij["naam"]:
-            fouten.append("Elke periode heeft een naam nodig.")
-        try:
-            vanaf = date.fromisoformat(rij["geldig_vanaf"])
-        except ValueError:
-            fouten.append(f"De begindatum van {naam} klopt niet.")
-            vanaf = None
-        if rij["geldig_tot"]:
-            try:
-                tot = date.fromisoformat(rij["geldig_tot"])
-            except ValueError:
-                fouten.append(f"De einddatum van {naam} klopt niet.")
-                tot = None
-            if vanaf and tot and tot < vanaf:
-                fouten.append(f"Bij {naam} ligt de einddatum vóór de begindatum.")
-        _getal(rij["uren_per_week"], f"de contracturen van {naam}", fouten)
-        _getal(rij["uurloon"], f"het uurloon van {naam}", fouten, verplicht=False)
-        for label, sleutel in (
-            ("het flexverlof", "flex_verlof_percentage"),
-            ("het vakantiegeld", "vakantiegeld_percentage"),
-            ("de pensioenpremie", "pensioen_percentage"),
-            ("de WGA-premie", "wga_percentage"),
-            ("de avondtoeslag", "avond_percentage"),
-            ("de zondagtoeslag", "zondag_percentage"),
-            ("de zaterdagtoeslag", "zaterdag_percentage"),
-            ("de nachttoeslag", "nacht_percentage"),
-            ("de feestdagtoeslag", "feestdag_percentage"),
-        ):
-            if _getal(rij[sleutel], f"{label} van {naam}", fouten) and rij[sleutel]:
-                if Decimal(rij[sleutel]) > 100:
-                    fouten.append(f"{label.capitalize()} van {naam} kan niet boven de 100% liggen.")
-        for label, sleutel in (
-            ("de daggrens van het overwerk", "overwerk_daguren"),
-            ("de weekgrens van het overwerk", "overwerk_weekuren"),
-            ("de eerste overuren", "overwerk_eerste_uren"),
-            ("het eerste overwerkpercentage", "overwerk_eerste_percentage"),
-            ("het overwerkpercentage daarna", "overwerk_daarna_percentage"),
-        ):
-            _getal(rij[sleutel], f"{label} van {naam}", fouten)
-        if rij["overwerk_weken"]:
-            try:
-                if int(rij["overwerk_weken"]) < 1:
-                    raise ValueError
-            except ValueError:
-                fouten.append(f"Het aantal weken voor het overwerkgemiddelde van {naam} moet 1 of hoger zijn.")
-        else:
-            fouten.append(f"Vul het aantal weken voor het overwerk van {naam} in.")
-        _getal(rij["jaarfranchise"], f"de jaarfranchise van {naam}", fouten)
-        _getal(rij["fulltime_uren_per_week"], f"de fulltime-uren van {naam}", fouten)
-        if klok_naar_minuten(rij["avond_vanaf"] or "") is None:
-            fouten.append(f"Het avondtijdstip van {naam} moet eruitzien als 21:00.")
-        if klok_naar_minuten(rij["nacht_tot"] or "") is None:
-            fouten.append(f"Het nachttijdstip van {naam} moet eruitzien als 06:00.")
-        if klok_naar_minuten(rij["zaterdag_vanaf"] or "") is None:
-            fouten.append(f"Het zaterdagtijdstip van {naam} moet eruitzien als 18:00.")
-    return fouten
-
-
-def _nieuwe_periode(rijen: list[dict]) -> dict:
-    if rijen:
-        basis = dict(rijen[-1])
-        basis["naam"] = "Nieuwe periode"
-        basis["uurloon"] = ""
-        if basis.get("geldig_tot"):
-            # De dag ná de vorige einddatum, zodat twee perioden niet allebei
-            # dezelfde dag claimen.
-            try:
-                vorige_tot = date.fromisoformat(rijen[-1]["geldig_tot"])
-                basis["geldig_vanaf"] = (vorige_tot + timedelta(days=1)).isoformat()
-            except ValueError:
-                basis["geldig_vanaf"] = vandaag().isoformat()
-        else:
-            basis["geldig_vanaf"] = vandaag().isoformat()
-        basis["geldig_tot"] = ""
-        return basis
-    voorbeeld = standaard_periode_dicts()[0]
-    voorbeeld["naam"] = "Nieuwe periode"
-    voorbeeld["geldig_vanaf"] = vandaag().isoformat()
-    voorbeeld["geldig_tot"] = ""
-    return voorbeeld
-
-
-@app.route("/instellingen/loonschaal", methods=["POST"])
-def loonschaal_opslaan():
-    schaal = (request.form.get("loonschaal") or "").strip()
-    if schaal not in ("", "1", "2"):
-        flash("Kies geen schaal, schaal 1 of schaal 2.", "fout")
-        return redirect(url_for("instellingen"))
-    tekst = (request.form.get("geboortedatum") or "").strip()
-    if tekst:
-        try:
-            date.fromisoformat(tekst)
-        except ValueError:
-            flash("De geboortedatum klopt niet.", "fout")
-            return redirect(url_for("instellingen"))
-    opslag.meta_set("loonschaal", schaal)
-    opslag.meta_set("geboortedatum", tekst)
-    flash("Loonschaal opgeslagen. Een uurloon dat je zelf invult blijft gelden.", "gelukt")
-    return redirect(url_for("instellingen"))
-
-
 @app.route("/vernieuwen", methods=["POST"])
 def vernieuwen():
     uitkomst, bericht = voer_sync_uit()
@@ -937,7 +653,7 @@ def vernieuwen():
         flash(bericht, "fout")
     else:
         flash(bericht, "gelukt")
-    return redirect(_terug(url_for("periode")))
+    return redirect(_terug(url_for("rooster")))
 
 
 @app.route("/instellingen/diagnose", methods=["POST"])
