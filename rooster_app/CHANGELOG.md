@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.17.0
+
+- **De salarisberekening is weg**, en daarmee het tabblad Periode (dat in 1.16.0 de plaats van Maand innam). Alles wat de app over je uren en saldo laat zien, komt nu van MyManus: de uren per periode en het plus/min staan onder Plus/min, het verlof onder Verlof. De app rekent geen salaris, loonheffing, vakantiegeld, pensioen of overwerk meer uit.
+- Weg uit Instellingen: de contractperioden (uurloon, vast maandloon, all-in, toeslagen, overwerk, pensioen, WGA), de cao-loonschaal en de bronnen. De groep Legacy bestaat niet meer; alleen het uitloggen in de losse versie staat nu onder Account.
+- De oude tabel met contractgegevens en de geboortedatum en loonschaal worden bij het opstarten gewist.
+- `/maand` en `/periode` sturen door naar het rooster.
+- Het opruimen van de oude telling (urensaldo, verlofuren en overwerk uit het rooster) is hiermee af.
+
 ## 1.16.5
 
 - Agenda-titels: het veld `{uren}` staat als uu:mm (7:30), niet meer als decimaal (7,5). Een titel die `{uren}` gebruikt, krijgt dus bij de volgende synchronisatie een andere tekst en de afspraken worden bijgewerkt.
