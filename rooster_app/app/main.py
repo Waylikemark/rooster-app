@@ -38,10 +38,11 @@ from manus import ManusClient, ManusFout
 from overzicht import bouw_maand, perioden_uit_rijen
 from salaris import standaard_periode_dicts
 from synchronisatie import synchroniseer
-from urensaldo import jaarsaldo
+from plusmin import weergave as plusmin_weergave
+import plusmin as plusmin_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.14.6"
+VERSIE = "1.15.1"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -421,7 +422,7 @@ def index():
         opslag.alle_diensten(),
         opslag.alle_verlof(),
         opslag.perioden_dicts(),
-        opslag.alle_samenvattingen(),
+        opslag.afgesloten_samenvattingen(),
         opslag.lees_verlofsaldo(),
         moment.date(),
         moment.hour * 60 + moment.minute,
@@ -454,34 +455,56 @@ def _venster_melding(jaar: int, maand: int) -> str:
     )
 
 
-def _jaar_uit(tekst: str | None) -> int:
-    gekozen = vandaag().year
-    if not tekst:
-        return gekozen
-    try:
-        jaar = int(tekst)
-    except ValueError:
-        return gekozen
-    if jaar < 1990 or jaar > 2100:
-        return gekozen
-    return jaar
+@app.route("/plusmin")
+def plusmin():
+    stand = plusmin_weergave(
+        opslag.alle_samenvattingen(),
+        vandaag(),
+        opslag.meta_get("plusmin_saldo") or "",
+        _extra_saldi(),
+    )
+    return render_template("saldo.html", p=stand)
 
 
 @app.route("/saldo")
-def saldo():
-    jaar = _jaar_uit(request.args.get("jaar"))
-    moment = nu()
-    overzicht = jaarsaldo(
-        jaar,
-        perioden_uit_rijen(opslag.perioden_dicts()),
-        opslag.alle_diensten(),
-        opslag.alle_verlof(),
-        opslag.alle_samenvattingen(),
-        moment.date(),
-        geboortedatum=_geboortedatum(),
-        loonschaal=opslag.meta_get("loonschaal") or "",
-    )
-    return render_template("saldo.html", s=overzicht)
+def saldo_oud():
+    return redirect(url_for("plusmin"), code=301)
+
+
+def _extra_saldi() -> list[str]:
+    try:
+        lijst = json.loads(opslag.meta_get("extra_saldi") or "[]")
+    except ValueError:
+        return []
+    return [naam for naam in lijst if isinstance(naam, str)]
+
+
+@app.route("/instellingen/saldi", methods=["POST"])
+def saldi_opslaan():
+    namen = plusmin_module.saldo_namen(opslag.alle_samenvattingen())
+    gekozen = request.form.get("plusmin") or ""
+    opslag.meta_set("plusmin_saldo", gekozen if gekozen in namen else None)
+    extra = [naam for naam in request.form.getlist("extra") if naam in namen and naam != gekozen]
+    opslag.meta_set("extra_saldi", json.dumps(extra, ensure_ascii=False) if extra else None)
+    flash("Saldi opgeslagen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+def _saldi_keuze() -> dict:
+    samenvattingen = opslag.alle_samenvattingen()
+    namen = plusmin_module.saldo_namen(samenvattingen)
+    gekozen = opslag.meta_get("plusmin_saldo") or ""
+    automatisch = plusmin_module.kies_plusmin(namen)
+    actief = plusmin_module.kies_plusmin(namen, gekozen)
+    extra = set(_extra_saldi())
+    return {
+        "namen": [
+            {"naam": n, "label": plusmin_module.label(n), "extra": n in extra, "plusmin": n == actief}
+            for n in namen
+        ],
+        "gekozen": gekozen if gekozen in namen else "",
+        "automatisch": plusmin_module.label(automatisch) if automatisch else "",
+    }
 
 
 @app.route("/verlof")
@@ -543,6 +566,7 @@ def _instellingen_context():
         "loonschaal": opslag.meta_get("loonschaal") or "",
         "loonschaal_voorstel": _loonschaal_voorstel(),
         "bronnen": _bronnen(),
+        "saldi_keuze": _saldi_keuze(),
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
         "titel_sjabloon": opslag.icloud_titel() or "",
