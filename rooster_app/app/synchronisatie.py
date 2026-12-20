@@ -21,6 +21,7 @@ from datums import (
     weken_in_bereik,
 )
 from manus import ManusFout
+from plusmin import lijkt_plusmin, lijkt_verlof
 from verlof import weken_nodig
 
 # Een jaar zonder afgesloten periodes. Geen storing: de lijst is dan leeg.
@@ -217,12 +218,33 @@ def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtw
     nieuwste_id = _nieuwste_periode_id(
         client, medewerker, gebruikersnaam, wachtwoord, opslag, verslag, gevonden
     )
+    afgesloten_tot = (gevonden.get(nieuwste_id) or {}).get("tot") if nieuwste_id is not None else None
+
     nodig = {pid for pid in gevonden if pid not in bekend}
+    if afgesloten_tot is not None:
+        # Een komende periode die we nog niet kenden, halen we niet binnen:
+        # alleen de eerstvolgende twee tellen (hieronder).
+        nodig = {pid for pid in nodig if (gevonden[pid].get("tot") or date.min) <= afgesloten_tot}
     if nieuwste_id is not None:
         nodig.add(nieuwste_id)
+    if afgesloten_tot is not None:
+        # Een periode die nu dicht is maar als verwachting is bewaard (of van
+        # vóór 1.15.0 is, zonder vlag), nog één keer opnieuw: nu staat er het
+        # echte overzicht. Daarna staat de vlag goed en blijft hij met rust.
+        for samenvatting in opslag.alle_samenvattingen():
+            tot = samenvatting.get("tot")
+            if samenvatting.get("afgesloten") is not True and tot is not None and tot <= afgesloten_tot:
+                nodig.add(int(samenvatting["periode_id"]))
+        # De lopende en de volgende periode zijn een verwachting uit het
+        # rooster. Die verandert met het rooster, dus elke sync opnieuw.
+        open_periodes = sorted(
+            (p for p in gevonden.values() if p.get("tot") and p["tot"] > afgesloten_tot),
+            key=lambda p: (p["tot"], p["periode_id"]),
+        )
+        nodig.update(p["periode_id"] for p in open_periodes[:AANTAL_OPEN_PERIODES])
 
     opgehaald: set[int] = set()
-    for pid in sorted(nodig, key=lambda waarde: _sorteersleutel(waarde, gevonden)):
+    for pid in sorted(nodig, key=lambda waarde: _sorteersleutel(waarde, gevonden))[:MAX_PERIODES_PER_SYNC]:
         pad = f"additionalinfo/periodsummary/{medewerker}/{pid}"
         try:
             payload = _get_opnieuw(client, pad, gebruikersnaam, wachtwoord, opslag)
@@ -232,7 +254,7 @@ def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtw
             if not _geen_afgesloten_periodes(fout):
                 _waarschuw(verslag, "Een periodeoverzicht is niet opgehaald.")
             continue
-        opgehaald.update(_bewaar_samenvattingen(opslag, payload, verslag))
+        opgehaald.update(_bewaar_samenvattingen(opslag, payload, verslag, afgesloten_tot))
 
     if nieuwste_id is not None and nieuwste_id in opgehaald:
         return
@@ -243,7 +265,13 @@ def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtw
         if not _geen_afgesloten_periodes(fout):
             _waarschuw(verslag, "Een periodeoverzicht is niet opgehaald.")
         return
-    _bewaar_samenvattingen(opslag, payload, verslag)
+    _bewaar_samenvattingen(opslag, payload, verslag, afgesloten_tot or _datum_van_terugval(payload))
+
+
+def _datum_van_terugval(payload):
+    """lastagreedperiod-summary is per definitie afgesloten."""
+    een = samenvatting_uit(payload) if isinstance(payload, dict) else None
+    return (een or {}).get("tot")
 
 
 def _sorteersleutel(periode_id: int, gevonden: dict[int, dict]):
@@ -313,11 +341,16 @@ def _lege_jaarlijst(fout: ManusFout) -> bool:
     return _geen_afgesloten_periodes(fout)
 
 
-def _bewaar_samenvattingen(opslag, payload, verslag) -> set[int]:
+def _bewaar_samenvattingen(opslag, payload, verslag, afgesloten_tot=None) -> set[int]:
+    """Bewaar de samenvattingen. Een periode die eindigt op of voor de laatst
+    afgesloten periode is afgesloten; een latere is een verwachting."""
     ids = set()
     for samenvatting in samenvattingen_uit_antwoord(payload):
         if samenvatting.get("periode_id") is None:
             continue
+        tot = samenvatting.get("tot")
+        if afgesloten_tot is not None and tot is not None:
+            samenvatting["afgesloten"] = tot <= afgesloten_tot
         opslag.bewaar_samenvatting(samenvatting)
         verslag["periodes"] += 1
         ids.add(int(samenvatting["periode_id"]))
@@ -598,6 +631,10 @@ def _diensten_op_dag(datum, entries, winkel_fallback, afdelingen, winkels) -> li
 # Per sync hooguit zoveel weken extra: de eerste keer duurt het zo hooguit een
 # paar keer synchroniseren, en een sync blijft kort.
 MAX_VERLOFWEKEN = 25
+
+# De lopende en de volgende periode worden elke sync opnieuw opgehaald.
+AANTAL_OPEN_PERIODES = 2
+MAX_PERIODES_PER_SYNC = 20
 
 
 def verlofdagen_uit_rooster(payload) -> dict[str, int | None]:
@@ -1031,13 +1068,11 @@ def _minuten_getal(waarde):
 
 
 def _lijkt_plusmin(naam: str) -> bool:
-    tekst = naam.lower().replace(" ", "").replace("_", "").replace("-", "").replace("/", "")
-    return any(stuk in tekst for stuk in ("plus", "minuur", "minuren", "tvt", "overuur", "urensaldo"))
+    return lijkt_plusmin(naam)
 
 
 def _lijkt_verlof(naam: str) -> bool:
-    tekst = naam.lower()
-    return any(stuk in tekst for stuk in ("verlof", "vakant", "vacation", "leave"))
+    return lijkt_verlof(naam)
 
 
 def balans_uit_lijst(balances) -> tuple[float | None, float | None]:
@@ -1071,6 +1106,35 @@ def balans_uit_lijst(balances) -> tuple[float | None, float | None]:
     return gekozen[1], gekozen[2]
 
 
+def weken_uit_lijst(weeks) -> list[dict]:
+    """De weken van een periode: weeknummer, uren en toeslag, in minuten."""
+    uit = []
+    for week in weeks if isinstance(weeks, list) else []:
+        if not isinstance(week, dict) or week.get("weekId") is None:
+            continue
+        uit.append({
+            "week": week.get("weekId"),
+            "gerealiseerd_minuten": _minuten_getal(week.get("realization")) or 0,
+            "compensatie_minuten": _minuten_getal(week.get("compensation")) or 0,
+        })
+    return uit
+
+
+def saldi_uit_lijst(balances) -> list[dict]:
+    """Alle saldi van een periode, met de naam van MyManus, in minuten."""
+    uit = []
+    for item in balances if isinstance(balances, list) else []:
+        if not isinstance(item, dict):
+            continue
+        naam = str(item.get("name") or item.get("description") or "").strip()
+        begin = _minuten_getal(item.get("beginBalance"))
+        eind = _minuten_getal(item.get("endBalance"))
+        if not naam or (begin is None and eind is None):
+            continue
+        uit.append({"naam": naam, "begin_minuten": begin, "eind_minuten": eind})
+    return uit
+
+
 def samenvatting_uit(payload) -> dict | None:
     if not isinstance(payload, dict) or "selectedPeriod" not in payload:
         return None
@@ -1079,6 +1143,8 @@ def samenvatting_uit(payload) -> dict | None:
         return None
     begin, eind = balans_uit_lijst(payload.get("balances"))
     return {
+        "weken": weken_uit_lijst(payload.get("weeks")),
+        "saldi": saldi_uit_lijst(payload.get("balances")),
         "periode_id": gekozen.get("id"),
         "naam": gekozen.get("name") or "",
         "van": excel_naar_datum(gekozen.get("fromDate")),
