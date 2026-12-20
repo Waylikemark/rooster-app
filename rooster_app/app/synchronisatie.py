@@ -222,6 +222,7 @@ def _haal_afgesloten_periodes(client, opslag, wie, jaren, gebruikersnaam, wachtw
 
     nodig = {pid for pid in gevonden if pid not in bekend}
     if afgesloten_tot is not None:
+        opslag.markeer_komende_periodes(afgesloten_tot)
         # Een komende periode die we nog niet kenden, halen we niet binnen:
         # alleen de eerstvolgende twee tellen (hieronder).
         nodig = {pid for pid in nodig if (gevonden[pid].get("tot") or date.min) <= afgesloten_tot}
