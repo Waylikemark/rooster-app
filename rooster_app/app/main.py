@@ -41,7 +41,7 @@ from synchronisatie import synchroniseer
 from urensaldo import jaarsaldo
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.14.5"
+VERSIE = "1.14.6"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
