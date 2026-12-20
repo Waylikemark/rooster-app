@@ -1,16 +1,16 @@
 # Rooster — werkafspraken
 
-Home Assistant add-on: MyManus-rooster, uren en een geschat salaris.
+Home Assistant add-on: MyManus-rooster, uren, verlof en plus/min.
 Flask + SQLite + waitress. De rekenregels, de API en de pagina's zitten apart,
-omdat de salarisberekening en de sync zonder de webserver testbaar moeten zijn.
+omdat de sync en de weergave van verlof en plus/min zonder de webserver testbaar moeten zijn.
 
 - `rooster_app/app/datums.py` — dagnummers en ISO-weken
-- `rooster_app/app/salaris.py` — contractperioden, toeslag, pensioen, loonheffing
+- `rooster_app/app/plusmin.py` en `verlof.py` — saldo en verlof uit de cijfers van MyManus
 - `rooster_app/app/agenda.py` — ICS
 - `rooster_app/app/manus.py` — read-only client
 - `rooster_app/app/synchronisatie.py` — ophalen en bewaren
 - `rooster_app/app/opslag.py` — SQLite in `/data`
-- `rooster_app/app/overzicht.py` — van database naar het maandscherm
+- `rooster_app/app/overzicht.py` — dienstkaarten voor de kalender
 - `rooster_app/app/main.py` — pagina's
 
 Geen build-stap en geen frontend-framework: server-side Jinja, CSS in de layout.
@@ -64,8 +64,7 @@ zit op 8099. Bijwerken daar: DOCKER.md hoofdstuk 3.
 - **Elke wijziging krijgt tests.**
 - **Geen persoonsgegevens in de repository.** Geen namen, personeelsnummers,
   wachtwoorden, tokens of bedragen van een echte loonstrook. Tests rekenen
-  met verzonnen uren en een verzonnen uurloon, en controleren de formule,
-  niet een strook. Echte gegevens horen in de add-onopties of in `/data`.
+  met verzonnen uren, en controleren de formule, niet een strook. Echte gegevens horen in de add-onopties of in `/data`.
 - **Alleen lezen.** `ManusClient` weigert elke POST behalve de token-aanvraag,
   en elke andere methode. De sync mag dat niet omzeilen.
 
