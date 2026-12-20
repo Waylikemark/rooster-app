@@ -200,7 +200,7 @@ def test_pagina_toont_uren_per_periode(client):
             "VALUES (492, 'Periode 09-2026', '2026-08-30', '2026-09-26', 2026, 8100, 5340)"
         )
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
-    assert "Periode 09-2026" in html and "89,00 uur" in html and "loopt door in de volgende" in html
+    assert "Periode 09-2026" in html and "89,00 uur" in html and "loopt door" in html
     assert "hele verlofjaar hetzelfde" in html
 
 
@@ -275,4 +275,19 @@ def test_pagina_toont_uren_per_verlofregel_en_per_dag(client):
         )
     html = client.get("/verlof", headers=INGRESS).get_data(as_text=True)
     assert "17,25 uur" in html          # 8 + 8 + 1,25
-    assert "1,25 uur" in html           # de dag zelf
+    assert "<span class=\"dr\">1,25</span>" in html  # de dag zelf
+
+
+def test_regel_over_twee_periodes_wordt_verdeeld_zodat_de_uren_optellen():
+    verloven = [{"van": date(2026, 9, 24), "tot": date(2026, 9, 29), "titel": "v", "soort": "Verlof opname", "aangevraagd": False, "uren_minuten": None}]
+    data = {"dagen": {"2026-09-24": 480, "2026-09-25": 480, "2026-09-28": 480, "2026-09-29": 480}, "klaar": ["2026-39", "2026-40"]}
+    perioden = [
+        _periode(492, "Periode 09-2026", date(2026, 8, 31), date(2026, 9, 27), 960),
+        _periode(493, "Periode 10-2026", date(2026, 9, 28), date(2026, 10, 25), 960),
+    ]
+    uit = weergave(saldo_uit(_antwoord()), verloven, date(2026, 12, 19), perioden, data)
+    sept = next(g for g in uit["groepen"] if g["naam"] == "Periode 09-2026")
+    okt = next(g for g in uit["groepen"] if g["naam"] == "Periode 10-2026")
+    assert sept["regels"][0]["uren"] == 16 and okt["regels"][0]["uren"] == 16
+    assert sept["regels"][0]["tot"] == date(2026, 9, 27) and okt["regels"][0]["van"] == date(2026, 9, 28)
+    assert sept["uren"] == sept["regels"][0]["uren"]
