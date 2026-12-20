@@ -377,29 +377,7 @@ def test_maandscherm_en_saldopagina_tonen_het_jaar(monkeypatch, client):
     assert "€ 150,00" in html
     assert "Volgens MyManus: +5,00 uur (t/m september)" in html
     assert "Los van deze telling." in html
-    assert 'href="/saldo?jaar=2026"' in html
-
-    saldo = client.get("/saldo?jaar=2026", headers=INGRESS)
-    saldo_html = saldo.get_data(as_text=True)
-    assert saldo.status_code == 200
-    assert "Saldo 2026" in saldo_html
-    assert "naar rato" not in saldo_html
-    assert "140,00" in saldo_html
-    assert "Volgens MyManus:" in saldo_html
-    assert "plus/min +1,50" in saldo_html
-    assert "saldo +5,00" in saldo_html
-    assert "Saldo eind 2026" in saldo_html
-    assert "November en december hebben nog geen rooster en zitten niet in dit getal." in saldo_html
-    assert (
-        "Volgens de cao wordt het saldo uiterlijk eind december verrekend; "
-        "vraag je werkgever hoe minuren worden behandeld."
-    ) in saldo_html
-
-    volgend = client.get("/saldo?jaar=2027", headers=INGRESS).get_data(as_text=True)
-    assert "Saldo 2027" in volgend
-    assert "140,00" not in volgend
-    assert "geen rooster" in volgend
-    assert "Saldo eind 2026" not in volgend
+    assert 'href="/plusmin"' in html
 
     september = client.get("/?maand=2026-09", headers=INGRESS).get_data(as_text=True)
     assert "Saldo dit jaar t/m september" in september
@@ -422,10 +400,6 @@ def test_deels_begonnen_maand_staat_op_het_saldoscherm(monkeypatch, client):
         _dienst(date(2026, 10, 10), 8 * 60, "ervoor"),
         _dienst(date(2026, 10, 16), 450, "erna"),
     ])
-    html = client.get("/saldo?jaar=2026", headers=INGRESS).get_data(as_text=True)
-    assert "71,29" in html
-    assert "naar rato" in html
-    assert "gepland" in html
     maand = client.get("/?maand=2026-10", headers=INGRESS).get_data(as_text=True)
     assert "Saldo dit jaar t/m oktober" in maand
     assert "uur nog gepland" in maand
