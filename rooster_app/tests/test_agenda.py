@@ -186,3 +186,11 @@ def test_einde_op_2400_is_middernacht_de_volgende_dag():
     assert "DTSTART;TZID=Europe/Amsterdam:20261010T160000" in ics
     assert "DTEND;TZID=Europe/Amsterdam:20261011T000000" in ics
     assert "DTSTAMP:20261010T083000Z" in ics
+
+
+def test_titelveld_uren_is_uu_mm():
+    import agenda_titel
+
+    waarden = agenda_titel.waarden({"start_minuten": 540, "eind_minuten": 1020, "totaal_minuten": 450, "pauze_minuten": 30})
+    assert waarden["uren"] == "7:30"
+    assert agenda_titel.waarden({"start_minuten": 0, "eind_minuten": 60, "totaal_minuten": 5})["uren"] == "0:05"
