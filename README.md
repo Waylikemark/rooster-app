@@ -1,7 +1,7 @@
 # Rooster — Home Assistant add-on repository
 
 Home Assistant add-on repository met **Rooster**: je MyManus-rooster, uren,
-verlofsaldo en een geschat salaris in de zijbalk, en je diensten in een
+verlofsaldo en plus/min in de zijbalk, en je diensten in een
 gedeelde iCloud-agenda en in een agenda van Home Assistant.
 
 MyManus is de medewerkers-app van MANUS Workforce Management. Deze add-on leest
@@ -32,9 +32,9 @@ Deze repository is een aangepaste versie van
 
 | Add-on | Beschrijving |
 | --- | --- |
-| [Rooster](./rooster_app) | Rooster, uren, verlofsaldo, geschat salaris en een iCloud- en Home Assistant-agenda vanuit MyManus |
+| [Rooster](./rooster_app) | Rooster, uren, verlofsaldo, plus/min en een iCloud- en Home Assistant-agenda vanuit MyManus |
 
-Zie [de documentatie](./rooster_app/DOCS.md) voor installatie, de salarisperioden
+Zie [de documentatie](./rooster_app/DOCS.md) voor installatie
 en de agenda's.
 
 ## Zonder Home Assistant
