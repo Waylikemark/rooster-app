@@ -35,14 +35,15 @@ from datums import maandnaam, parse_maand, WEEKDAGEN
 from ha_agenda import beschikbaar as ha_beschikbaar, spiegel_naar_ha, tekst_van_verslag as ha_tekst_van_verslag
 from icloud import spiegel_naar_icloud, tekst_van_verslag
 from manus import ManusClient, ManusFout
-from overzicht import bouw_maand, perioden_uit_rijen
+from overzicht import perioden_uit_rijen
+from periode import bouw_periode
 from salaris import standaard_periode_dicts
 from synchronisatie import synchroniseer
 from plusmin import weergave as plusmin_weergave
 import plusmin as plusmin_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.15.2"
+VERSIE = "1.16.5"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -181,16 +182,15 @@ def _euro(waarde) -> str:
 
 
 def _uren(waarde, teken: bool = False) -> str:
+    """Uren (als decimaal getal) als uu:mm, zoals MyManus ze toont."""
     if waarde is None:
         return "—"
-    bedrag = Decimal(waarde).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    tekst = f"{abs(bedrag):.2f}".replace(".", ",")
-    if not teken:
-        return ("−" if bedrag < 0 else "") + tekst
-    if bedrag > 0:
-        return "+" + tekst
-    if bedrag < 0:
+    minuten = int((Decimal(str(waarde)) * 60).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    tekst = f"{abs(minuten) // 60}:{abs(minuten) % 60:02d}"
+    if minuten < 0:
         return "−" + tekst
+    if teken and minuten > 0:
+        return "+" + tekst
     return tekst
 
 
@@ -199,6 +199,15 @@ def _uu_mm(waarde) -> str:
     net als daar: 9,375 uur is 9:22."""
     minuten = int(Decimal(str(waarde or 0)) * 60)
     return f"{minuten // 60}:{minuten % 60:02d}"
+
+
+def _klok_minuten(minuten, teken: bool = False) -> str:
+    """Minuten als uu:mm, zoals MyManus ze toont. Halve minuten vallen weg."""
+    waarde = int(abs(Decimal(str(minuten or 0))))
+    tekst = f"{waarde // 60}:{waarde % 60:02d}"
+    if not teken or waarde == 0:
+        return tekst
+    return ("+" if Decimal(str(minuten)) > 0 else "−") + tekst
 
 
 def _nummer(waarde) -> str:
@@ -255,6 +264,8 @@ app.jinja_env.filters["uren"] = lambda waarde: _uren(waarde)
 app.jinja_env.filters["uren_teken"] = lambda waarde: _uren(waarde, teken=True)
 app.jinja_env.filters["nummer"] = _nummer
 app.jinja_env.filters["uu_mm"] = _uu_mm
+app.jinja_env.filters["klok"] = _klok_minuten
+app.jinja_env.filters["klok_teken"] = lambda minuten: _klok_minuten(minuten, teken=True)
 app.jinja_env.filters["kort"] = lambda dag: f"{WEEKDAGEN[dag.weekday()][:2]} {dag.day} {maandnaam(dag.year, dag.month).split()[0][:3]}"
 
 
@@ -354,7 +365,7 @@ def inloggen():
                 session["toegang"] = _kenmerk(_wachtwoord_hash())
                 session.permanent = True
                 flash("Je wachtwoord staat. Vanaf nu log je hiermee in.", "gelukt")
-                return redirect(url_for("index"))
+                return redirect(url_for("periode"))
         elif wacht:
             flash(f"Te veel mislukte pogingen. Probeer het over {wacht} minuten opnieuw.", "fout")
         elif check_password_hash(_wachtwoord_hash(), wachtwoord):
@@ -362,7 +373,7 @@ def inloggen():
             session["toegang"] = _kenmerk(_wachtwoord_hash())
             # Zonder het vinkje ben je eruit zodra je de browser sluit.
             session.permanent = request.form.get("onthoud") == "ja"
-            return redirect(url_for("index"))
+            return redirect(url_for("periode"))
         else:
             pogingen, _ = MISLUKT.get(request.remote_addr or "", (0, None))
             MISLUKT[request.remote_addr or ""] = (pogingen + 1, nu())
@@ -399,7 +410,6 @@ def rooster():
             request.args,
             vandaag(),
             nu(),
-            _geboortedatum(),
             _geleden(opslag.meta_get("laatste_gelukt")),
         )
     except rooster_pagina.OngeldigeAanvraag as fout:
@@ -409,36 +419,34 @@ def rooster():
     return render_template("rooster.html", **context)
 
 
-@app.route("/maand")
-def index():
-    gekozen = parse_maand(request.args.get("maand") or "")
-    if gekozen is None:
-        dag = vandaag()
-        gekozen = (dag.year, dag.month)
-    moment = nu()
-    overzicht = bouw_maand(
-        gekozen[0],
-        gekozen[1],
-        opslag.alle_diensten(),
-        opslag.alle_verlof(),
+@app.route("/periode")
+def periode():
+    try:
+        gekozen = int(request.args.get("periode") or "")
+    except ValueError:
+        gekozen = None
+    overzicht = bouw_periode(
+        opslag.alle_samenvattingen(),
+        gekozen,
         opslag.perioden_dicts(),
-        opslag.afgesloten_samenvattingen(),
-        opslag.lees_verlofsaldo(),
-        moment.date(),
-        moment.hour * 60 + moment.minute,
+        nu().date(),
         geboortedatum=_geboortedatum(),
         loonschaal=opslag.meta_get("loonschaal") or "",
     )
     _naam, _wachtwoord, bron = opslag.inloggegevens()
     return render_template(
-        "index.html",
+        "periode.html",
         o=overzicht,
         bron=bron,
         laatste_sync=_geleden(opslag.meta_get("laatste_gelukt")),
         laatste_fout=opslag.meta_get("laatste_fout") or "",
-        winkel=opslag.meta_get("winkel") or "",
-        venster_melding=_venster_melding(gekozen[0], gekozen[1]),
     )
+
+
+@app.route("/maand")
+def maand_oud():
+    # Het tabblad Maand is het tabblad Periode geworden.
+    return redirect(url_for("periode"), code=301)
 
 
 def _venster_melding(jaar: int, maand: int) -> str:
@@ -772,6 +780,7 @@ def _rijen_uit_formulier(form) -> list[dict]:
             "vakantiegeld_maandelijks": veld("vakantiegeld_maandelijks") == "ja",
             "vast_maandloon": veld("vast_maandloon") == "ja",
             "toeslag_in_tijd": veld("toeslag_in_tijd") == "ja",
+            "extra_uren_in_tijd": veld("extra_uren_in_tijd") == "ja",
             "pensioen_percentage": (veld("pensioen_percentage") or "").strip().replace(",", "."),
             "jaarfranchise": (veld("jaarfranchise") or "").strip().replace(",", "."),
             "fulltime_uren_per_week": (veld("fulltime_uren_per_week") or "").strip().replace(",", "."),
@@ -928,7 +937,7 @@ def vernieuwen():
         flash(bericht, "fout")
     else:
         flash(bericht, "gelukt")
-    return redirect(_terug(url_for("index")))
+    return redirect(_terug(url_for("periode")))
 
 
 @app.route("/instellingen/diagnose", methods=["POST"])
