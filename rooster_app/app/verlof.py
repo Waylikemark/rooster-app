@@ -144,13 +144,20 @@ def _per_periode(eerder: list[dict], perioden: list[dict], jaar_van: date, jaar_
         if not regels and not minuten:
             continue
         gebruikt.update(index for index, _ in regels)
+        uren_regels = [_regel(v, dagen, klaar, van, tot)["uren"] for _, v in regels]
+        verschil = None
+        if uren_regels and all(u is not None for u in uren_regels):
+            verschil = sum(uren_regels, Decimal(0)) - Decimal(str(minuten)) / Decimal(60)
+            if abs(verschil) < Decimal("0.01"):
+                verschil = None
         groepen.append({
+            "verschil": verschil,
             "naam": periode.get("naam") or "",
             "van": van,
             "tot": tot,
             "uren": Decimal(str(minuten)) / Decimal(60),
             "regels": [
-                {**_regel(v, dagen, klaar, van, tot), "begon_eerder": v["van"] < van, "loopt_door": v["tot"] > tot}
+                _regel(v, dagen, klaar, van, tot)
                 for _, v in sorted(regels, key=lambda r: r[1]["van"], reverse=True)
             ],
         })
