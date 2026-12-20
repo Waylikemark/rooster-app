@@ -165,6 +165,29 @@ er niets bij en niets af.
 Levert je werkgever geen saldo, dan staat er een uitleg en blijft de kaart op
 Maand leeg. Het saldo komt mee met elke synchronisatie.
 
+## Plus/min
+
+Onder **Plus/min** staat je plus/min-saldo zoals MyManus het geeft. De app rekent
+er niets bij en niets af.
+
+- **Saldo** per het einde van de laatst afgesloten periode, en eronder wat
+  MyManus verwacht aan het einde van de lopende periode, uit je rooster. Een
+  verwachting verandert met je rooster en staat erbij met de week tot waar het
+  rooster loopt.
+- **Afgesloten periodes**, nieuwste eerst, met de namen en datums van MyManus.
+  Tik op een periode voor het saldo aan het begin, de plus/min van die periode,
+  het saldo aan het eind, de gerealiseerde uren en de uren per week.
+- Gaat het saldo meer omlaag dan de plus/min van de periode verklaart, dan staat
+  er **Opgenomen of uitbetaald**: MyManus geeft alleen dat verschil, niet welk
+  van de twee het was. Gaat het omhoog, dan heet het **Correctie**.
+- Het saldo loopt door over de jaren. Laat je werkgever het jaar op nul
+  beginnen, dan staat dat in het saldo van MyManus en volgt de app dat vanzelf.
+- **Welk saldo?** De app herkent het plus/min-saldo aan de naam. Herkent hij het
+  verkeerde, of heet het bij je werkgever anders, dan kies je het onder
+  Instellingen, Geavanceerd, Saldi. Daar zet je ook andere saldi van MyManus erbij,
+  bijvoorbeeld compensatie. Het verlofsaldo staat altijd bij Verlof.
+- Geeft MyManus geen plus/min-saldo, dan staat er een uitleg.
+
 ## Het maandscherm
 
 Elke maand is **gepland/geschat** zolang er nog geen afgesloten periode voor is,
@@ -193,8 +216,7 @@ Een afgesloten maand gebruikt de gerealiseerde uren uit MyManus; de
 lopende maand en wat er nog op het rooster staat, is gepland. Het saldo
 geldt per kalenderjaar en begint in januari weer op nul. Op het maandscherm
 staat het tot en met die maand, met een indicatie: het saldo maal het
-uurloon. Onder Saldo staat het hele jaar, inclusief een inschatting tot
-eind december. Heeft MyManus zelf een saldo (plus/min van de maand, of een
+uurloon. Het saldo van MyManus staat onder Plus/min. Heeft MyManus zelf een saldo (plus/min van de maand, of een
 begin- en eindsaldo), dan staat dat ernaast als "Volgens MyManus". Het
 wordt niet bij onze telling opgeteld. De opgehaalde maanden blijven in de
 gegevensmap staan, dus een eerder jaar blijft zichtbaar.
