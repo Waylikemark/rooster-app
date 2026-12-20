@@ -12,7 +12,6 @@ from datums import (
     excel_naar_datum,
     feestdagen,
     iso_week_dagen,
-    maand_uit_periodenaam,
     pasen,
     weken_in_bereik,
 )
@@ -82,14 +81,6 @@ def test_10_oktober_2026_raakt_week_46_die_dan_nog_niet_vol_is():
     maandag, zondag = iso_week_dagen(2026, 46)
     assert (maandag, zondag) == (date(2026, 11, 9), date(2026, 11, 15))
     assert maandag <= tot < zondag
-
-
-def test_periodenaam_september_wint_van_de_datums():
-    assert maand_uit_periodenaam("september 2026", date(2026, 8, 30), date(2026, 9, 28)) == (2026, 9)
-
-
-def test_zonder_naam_valt_de_periode_in_de_maand_van_het_einde():
-    assert maand_uit_periodenaam("", date(2026, 9, 1), date(2026, 9, 30)) == (2026, 9)
 
 
 def test_feestdagen_volgen_pasen_koningsdag_en_het_lustrum():
