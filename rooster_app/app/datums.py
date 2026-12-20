@@ -191,29 +191,3 @@ def feestdagen(jaar: int) -> set[date]:
     if jaar % 5 == 0:
         dagen.add(date(jaar, 5, 5))
     return dagen
-
-
-def maand_uit_periodenaam(naam: str | None, van: date | None, tot: date | None) -> tuple[int, int] | None:
-    """Bij welke kalendermaand een afgesloten periode hoort.
-
-    MyManus noemt de periode 'september 2026'. Die naam wint van de
-    serienummers, want de naam is wat de loonstrook ook gebruikt. Zonder
-    herkenbare naam valt de periode in de maand van de einddatum.
-    """
-    tekst = (naam or "").lower()
-    for nummer in range(1, 13):
-        if MAANDNAMEN[nummer] in tekst:
-            jaar = None
-            for token in tekst.replace("-", " ").split():
-                if len(token) == 4 and token.isdigit() and token.startswith("20"):
-                    jaar = int(token)
-                    break
-            if jaar is None and tot is not None:
-                jaar = tot.year
-            if jaar is not None:
-                return jaar, nummer
-    if van and tot and (van.year, van.month) == (tot.year, tot.month):
-        return van.year, van.month
-    if tot:
-        return tot.year, tot.month
-    return None
