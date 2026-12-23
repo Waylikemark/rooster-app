@@ -38,9 +38,10 @@ from manus import ManusClient, ManusFout
 from synchronisatie import synchroniseer
 from plusmin import weergave as plusmin_weergave
 import plusmin as plusmin_module
+import wekker as wekker_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.17.1"
+VERSIE = "1.18.0"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -515,6 +516,10 @@ def _instellingen_context():
         "sync_standaard": _sync_is_standaard(),
         "inlogformulier": ZELFSTANDIG or bron == "app",
         "saldi_keuze": _saldi_keuze(),
+        "wekkerregels": [
+            dict(r, begin_klok=wekker_module.minuten_naar_klok(r["begin"]), wekker_klok=wekker_module.minuten_naar_klok(r["wekker"]))
+            for r in opslag.lees_wekkerregels()
+        ],
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
         "titel_sjabloon": opslag.icloud_titel() or "",
@@ -577,6 +582,21 @@ def gegevens_opslaan():
     opslag.meta_set("access_token", None)
     opslag.meta_set("token_geldig_tot", None)
     flash("Inloggegevens opgeslagen. Tik op Vernieuwen om ze te proberen.", "gelukt")
+    return redirect(url_for("instellingen"))
+
+
+@app.route("/instellingen/wekkers", methods=["POST"])
+def wekkers_opslaan():
+    regels, fout = wekker_module.regels_uit_formulier(
+        request.form.getlist("filiaal"), request.form.getlist("uurcode"),
+        request.form.getlist("begin"), request.form.getlist("wekker"),
+        request.form.getlist("weg"),
+    )
+    if fout:
+        flash(fout, "fout")
+        return redirect(url_for("instellingen"))
+    opslag.schrijf_wekkerregels(regels)
+    flash("Wekkerregels opgeslagen. Tik op Nu synchroniseren om ze meteen in je agenda te zetten.", "gelukt")
     return redirect(url_for("instellingen"))
 
 

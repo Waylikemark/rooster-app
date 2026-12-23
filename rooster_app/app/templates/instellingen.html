@@ -46,6 +46,33 @@ details.iset > .binnen { padding-top: 4px; }
   </div>
 </details>
 
+<details class="iset">
+  <summary>Wekkers</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Wekkerregels</h2>
+      <p class="zacht">Een regel zegt: een dienst op dit filiaal, met deze uurcode en deze begintijd, krijgt een wekker op deze tijd. De app zet dan <code>Wekker: 08:10</code> in de notitie van de afspraak in je iCloud-agenda. Past een dienst bij geen regel, dan staat er <code>Wekker: onbekend</code>. De wekker zelf zet je iPhone, met een opdracht in de app Opdrachten (zie de uitleg in DOCS.md). Alleen de eerste dienst van de dag krijgt een wekker, en een dag met verlof de hele dag geen. Zonder regels verandert er niets in je agenda.</p>
+      <form method="post" action="{{ url_for('wekkers_opslaan') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for r in wekkerregels %}
+        <h3>Regel {{ loop.index }}</h3>
+        <label class="veld">Filiaal (naam of code)<input name="filiaal" value="{{ r.filiaal }}"></label>
+        <label class="veld">Uurcode<input name="uurcode" value="{{ r.uurcode }}"></label>
+        <label class="veld">Begintijd van de dienst<input name="begin" value="{{ r.begin_klok }}" inputmode="numeric" placeholder="09:45"></label>
+        <label class="veld">Wekker<input name="wekker" value="{{ r.wekker_klok }}" inputmode="numeric" placeholder="08:10"></label>
+        <label class="vink"><input type="checkbox" name="weg" value="{{ loop.index0 }}"><span>Deze regel verwijderen</span></label>
+        {% endfor %}
+        <h3>Nieuwe regel</h3>
+        <label class="veld">Filiaal (naam of code)<input name="filiaal" value="" placeholder="Sittard"></label>
+        <label class="veld">Uurcode<input name="uurcode" value="" placeholder="99"></label>
+        <label class="veld">Begintijd van de dienst<input name="begin" value="" inputmode="numeric" placeholder="09:45"></label>
+        <label class="veld">Wekker<input name="wekker" value="" inputmode="numeric" placeholder="08:10"></label>
+        <button type="submit">Opslaan</button>
+      </form>
+    </section>
+  </div>
+</details>
+
 <details class="iset" open>
   <summary>Home Assistant-agenda</summary>
   <div class="binnen">
