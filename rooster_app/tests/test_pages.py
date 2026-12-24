@@ -360,6 +360,19 @@ def test_the_assets_have_the_version_in_their_address(client):
         assert client.get(f"/static/{name}", headers=INGRESS).status_code == 200
 
 
+def test_the_page_scrolls_beside_the_tabs_and_not_behind_them(client):
+    html = page(client, "/")
+    tabs, pane, main_ = html.index('<nav class="tabs"'), html.index('<div class="page">'), html.index("<main")
+    assert '<body class="framed"' in html and tabs < html.index("</nav>") < pane < main_
+    css = client.get("/static/app.css", headers=INGRESS).get_data(as_text=True)
+    assert "position: fixed" not in css.split(".tabs {")[1].split("}")[0]
+
+
+def test_the_chosen_view_follows_the_card_of_the_theme(client):
+    css = client.get("/static/app.css", headers=INGRESS).get_data(as_text=True)
+    assert css.count("--raised:") == 1 and "--raised: color-mix(in srgb, var(--text) var(--raised-share), var(--card))" in css
+
+
 def test_hours_look_like_mymanus():
     import formats
 
