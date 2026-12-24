@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.18.2
+
+- **Wekkerregels: het filiaal kies je uit een lijst.** De typsuggesties uit 1.18.1 verschenen niet op de iPhone. Nu staat er een keuzelijst met de filialen uit je rooster, met naam en code, bijvoorbeeld `Sittard (3176)`. Staat je filiaal er niet bij, dan typ je het in het veld eronder. Een ingetypt filiaal gaat voor de lijst.
+
 ## 1.18.1
 
 - **Wekkerregels: uurcodes kies je uit een lijst.** Een typfout in de uurcode kan zo niet meer. Een regel kan meerdere uurcodes tegelijk hebben: de wekker gaat dan bij elk van die codes, op dat filiaal en die begintijd.

@@ -41,7 +41,7 @@ import plusmin as plusmin_module
 import wekker as wekker_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.18.1"
+VERSIE = "1.18.2"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -584,7 +584,11 @@ def gegevens_opslaan():
 
 @app.route("/instellingen/wekkers", methods=["POST"])
 def wekkers_opslaan():
-    filialen = request.form.getlist("filiaal")
+    anders = request.form.getlist("filiaal_anders")
+    filialen = [
+        (anders[n] if n < len(anders) and anders[n].strip() else keuze)
+        for n, keuze in enumerate(request.form.getlist("filiaal"))
+    ]
     regels, fout = wekker_module.regels_uit_formulier(
         filialen, [request.form.getlist(f"uurcode_{n}") for n in range(len(filialen))],
         request.form.getlist("begin"), request.form.getlist("wekker"),
@@ -615,7 +619,15 @@ def _wekker_context() -> dict:
             "keuzes": keuzes,
             "nieuw": regel is None,
         })
-    return {"rijen": rijen, "filialen": opslag.filialen_in_rooster()}
+    filialen = opslag.filialen_in_rooster()
+    bekend = {f["waarde"].casefold() for f in filialen}
+    for rij in rijen:
+        # Een filiaal uit een bestaande regel dat niet (meer) in je rooster staat blijft kiesbaar.
+        rij["filialen"] = filialen + (
+            [{"waarde": rij["filiaal"], "tekst": rij["filiaal"]}]
+            if rij["filiaal"] and rij["filiaal"].casefold() not in bekend else []
+        )
+    return {"rijen": rijen}
 
 
 @app.route("/instellingen/rooster", methods=["POST"])

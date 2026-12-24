@@ -160,3 +160,38 @@ def test_de_instellingenpagina_biedt_de_uurcodes_als_keuzelijst(client):
     assert 'type="checkbox" name="uurcode_0" value="99" checked' in html
     assert 'type="checkbox" name="uurcode_0" value="77" >' in html or 'name="uurcode_0" value="77" ' in html
     assert 'name="uurcode_1" value="99"' in html  # de lege rij onderaan
+
+
+def _dienst_bewaren(winkel, code, dag=date(2026, 12, 28)):
+    opslag.zet_uurcodes([{"id": 1, "code": "99", "naam": "Gewerkt", "aanwezig": True}])
+    opslag.bewaar_diensten([dict(
+        _dienst(dag=dag, winkel=winkel, code=code), pauze_minuten=30, totaal_minuten=450, afdeling="",
+        afdeling_code="", afdeling_id=0, pauzes=[], uurcode_id=1,
+    )])
+
+
+def test_het_filiaal_kies_je_uit_de_filialen_van_je_rooster(client):
+    _dienst_bewaren("Sittard", "3176")
+    _dienst_bewaren("Roermond", "3137", dag=date(2026, 12, 29))
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    assert '<select name="filiaal">' in html
+    assert '<option value="Sittard" >Sittard (3176)</option>' in html
+    assert '<option value="Roermond" >Roermond (3137)</option>' in html
+
+
+def test_een_bewaard_filiaal_staat_geselecteerd_ook_als_het_niet_in_je_rooster_staat(client):
+    opslag.zet_uurcodes([{"id": 1, "code": "99", "naam": "Gewerkt", "aanwezig": True}])
+    opslag.schrijf_wekkerregels([{"filiaal": "Eindhoven", "uurcodes": ["99"], "begin": 585, "wekker": 490}])
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    assert '<option value="Eindhoven" selected>Eindhoven</option>' in html
+
+
+def test_een_ingetypt_filiaal_gaat_voor_de_keuzelijst(client):
+    token = csrf_uit(client.get("/instellingen", headers=INGRESS).get_data(as_text=True))
+    client.post(
+        "/instellingen/wekkers",
+        data={"csrf_token": token, "filiaal": ["", ""], "filiaal_anders": ["Roermond", ""],
+              "uurcode_0": ["99"], "uurcode_1": [], "begin": ["09:45", ""], "wekker": ["08:45", ""]},
+        headers=INGRESS,
+    )
+    assert opslag.lees_wekkerregels() == [{"filiaal": "Roermond", "uurcodes": ["99"], "begin": 585, "wekker": 525}]
