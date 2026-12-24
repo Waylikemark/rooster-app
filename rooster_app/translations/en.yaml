@@ -3,12 +3,3 @@ configuration:
   log_level:
     name: Log level
     description: How much detail is written to the add-on log.
-  gebruikersnaam:
-    name: MyManus username
-    description: >-
-      The username you use on MyManus. Restart the add-on after changing it.
-  wachtwoord:
-    name: MyManus password
-    description: >-
-      The MyManus password. This field is masked. Restart the add-on after
-      changing it.

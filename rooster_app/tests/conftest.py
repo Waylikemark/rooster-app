@@ -20,8 +20,6 @@ os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rooster-tests-")
 os.environ["SECRET_KEY"] = "sleutel-voor-de-tests"
 os.environ["INGRESS_NETWORK"] = "127.0.0.0/8"
 os.environ["ROOSTER_NO_BACKGROUND"] = "1"
-# The company name is in the add-on configuration; the tests use an example.
-pathlib.Path(os.environ["DATA_DIR"], "options.json").write_text('{"tenant": "intergamma"}', encoding="utf-8")
 
 import main  # noqa: E402
 import storage  # noqa: E402
@@ -47,9 +45,6 @@ def _empty():
     icloud = pathlib.Path(storage.ICLOUD_PATH)
     if icloud.exists():
         icloud.unlink()
-    options = pathlib.Path(storage.DATA_DIR) / "options.json"
-    if options.exists():
-        options.unlink()
     access = pathlib.Path(main.ACCESS_PATH)
     if access.exists():
         access.unlink()

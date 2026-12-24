@@ -1,5 +1,4 @@
-"""Read-only client for MyManus (MANUS Workforce Management, company name from the
-configuration).
+"""Read-only client for MyManus (MANUS Workforce Management).
 
 Only the token request is a POST. Everything else is a GET. The client itself refuses a
 PUT or any other POST before anything reaches the network: this is a personal overview,
@@ -8,6 +7,7 @@ not a way to change the schedule.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,9 +15,7 @@ import urllib.request
 import storage
 from i18n import t
 
-TENANT = str(storage.read_options().get("tenant", "")).strip()
-API_BASE = f"https://server.manus.plus/{TENANT}/api/"
-TOKEN_URL = f"https://server.manus.plus/{TENANT}/app/token"
+SERVER = "https://server.manus.plus"
 ACCEPT = "application/vnd.manusplus+json"
 
 
@@ -32,6 +30,17 @@ class ManusError(Exception):
 
 class ReadOnlyError(ManusError):
     pass
+
+
+def company_from(text: str) -> str:
+    """The company name, also from a whole address such as ess.manus.plus/voorbeeld/login.
+
+    Empty when there is no usable name in it. The name becomes part of the address the
+    password goes to, so only what fits in one piece of a path is accepted.
+    """
+    text = re.sub(r"^(https?://)?([^/]*\.)?manus\.plus(/|$)", "", text.strip(), flags=re.IGNORECASE).lstrip("/")
+    name = re.split(r"[/?#]", text, maxsplit=1)[0]
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*", name) else ""
 
 
 class _NoneAutomaticRedirect(urllib.request.HTTPRedirectHandler):
@@ -132,7 +141,10 @@ def default_opener(method: str, url: str, headers: dict, body: bytes | None, tim
 
 
 class ManusClient:
-    def __init__(self, opener=None, timeout: float = 20):
+    def __init__(self, opener=None, timeout: float = 20, company: str = ""):
+        company = company or storage.company()
+        self._api_base = f"{SERVER}/{company}/api/"
+        self._token_url = f"{SERVER}/{company}/app/token"
         self._opener = opener or default_opener
         self._timeout = timeout
         self.token: str | None = None
@@ -146,7 +158,7 @@ class ManusClient:
         }).encode()
         status, raw = self._request(
             "POST",
-            TOKEN_URL,
+            self._token_url,
             {
                 "Content-Type": "application/x-www-form-urlencoded",
                 "Accept": "application/json",
@@ -154,7 +166,9 @@ class ManusClient:
             },
             body,
         )
-        data = _json(raw)
+        if status >= 500:
+            raise ManusError(t("manus.error.status", status=status), status)
+        data = _json_lenient(raw)
         if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
             # Do not pass on the error text of the server: depending on the installation
             # it can say more than needed. The password is not in our own message in any
@@ -168,7 +182,7 @@ class ManusClient:
             raise ManusError(t("manus.error.session"))
         status, raw = self._request(
             "GET",
-            _url(path),
+            self._url(path),
             {
                 "Authorization": f"Bearer {self.token}",
                 "Accept": ACCEPT,
@@ -190,17 +204,16 @@ class ManusClient:
         return _json(raw)
 
     def _request(self, method: str, url: str, headers: dict, body: bytes | None):
-        if method == "POST" and url != TOKEN_URL:
+        if method == "POST" and url != self._token_url:
             raise ReadOnlyError("Only the login may send something; the rest is read-only.")
         if method not in ("GET", "POST"):
             raise ReadOnlyError("This app writes nothing back to MyManus.")
         return self._opener(method, url, headers, body, self._timeout)
 
-
-def _url(path: str) -> str:
-    if path.startswith("https://"):
-        return path
-    return API_BASE + path.lstrip("/")
+    def _url(self, path: str) -> str:
+        if path.startswith("https://"):
+            return path
+        return self._api_base + path.lstrip("/")
 
 
 def _json(raw: bytes):

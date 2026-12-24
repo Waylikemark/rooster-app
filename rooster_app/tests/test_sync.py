@@ -429,7 +429,7 @@ def test_the_client_writes_nothing_except_the_login():
             return 200, b'{"access_token":"abc","expires_in":60}'
         return 200, b"{}"
 
-    client = ManusClient(opener=opener)
+    client = ManusClient(opener=opener, company="intergamma")
     with pytest.raises(ReadOnlyError):
         client._request("PUT", "https://server.manus.plus/intergamma/api/node/1", {}, None)
     with pytest.raises(ReadOnlyError):
@@ -618,7 +618,7 @@ def test_an_error_answer_keeps_the_code_outside_the_message():
     def opener(method, url, headers, body, timeout):
         return 400, b'{"detail":{"message":"ERR_NO_AGREED_PERIODS"}}'
 
-    client = ManusClient(opener=opener)
+    client = ManusClient(opener=opener, company="intergamma")
     client.token = "nep-token"
     with pytest.raises(ManusError) as found:
         client.get_json(f"node/{NODE}/employee/{EMPLOYEE}/salary-period/2025")
@@ -632,7 +632,7 @@ def test_a_login_error_does_not_mention_the_password():
     def opener(method, url, headers, body, timeout):
         return 400, b'{"error":"invalid_grant"}'
 
-    client = ManusClient(opener=opener)
+    client = ManusClient(opener=opener, company="intergamma")
     with pytest.raises(ManusError) as found:
         client.login("example", "wachtwoord-dat-niet-in-de-fout-mag")
     assert "wachtwoord-dat-niet-in-de-fout-mag" not in str(found.value)

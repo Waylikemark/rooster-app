@@ -38,7 +38,7 @@ from i18n import t, tn
 from icons import icon
 from responses import refused, saved
 
-VERSION = "2.0.3"
+VERSION = "2.1.0"
 log = logging.getLogger("rooster")
 
 # Only the ingress proxy of the Supervisor, not the whole docker network 172.30.32.0/23.

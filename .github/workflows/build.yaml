@@ -54,7 +54,7 @@ jobs:
       - name: Start the add-on and check the web interface
         run: |
           mkdir -p /tmp/addon-data
-          echo '{"log_level":"info","gebruikersnaam":"","wachtwoord":"","sync_uren":4}' \
+          echo '{"log_level":"info"}' \
             > /tmp/addon-data/options.json
           # The ingress header only counts from 172.30.32.2, the proxy of the
           # Supervisor. In this test curl comes from the Docker bridge, so that

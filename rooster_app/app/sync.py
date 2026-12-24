@@ -19,7 +19,6 @@ from dates import (
     iso_week_days,
     weeks_in_range,
 )
-import manus
 from i18n import t
 from manus import ManusError
 from time_balance import is_time_balance, is_leave
@@ -37,8 +36,6 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     """
     progress = progress or (lambda part, done, total: None)
     username, password, source = storage.credentials()
-    if not manus.TENANT:
-        raise ManusError(t("manus.error.tenant"))
     if source == "none":
         raise ManusError(t("manus.error.credentials_missing"))
 

@@ -8,7 +8,7 @@ import json
 import logging
 from datetime import timedelta
 
-from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 
 import alarm
 import calendar_admin
@@ -24,21 +24,11 @@ import tasks
 import time_balance
 from dates import minutes_to_clock
 from i18n import t, tn
-from manus import ManusClient, ManusError
+from manus import ManusClient, ManusError, company_from
 from responses import refused, saved
 
 log = logging.getLogger("rooster")
 bp = Blueprint("settings", __name__)
-
-
-def _standalone() -> bool:
-    return current_app.config["STANDALONE"]
-
-
-def _own_login() -> bool:
-    """Whether the MyManus login is managed here instead of in the add-on options."""
-    source = storage.credentials()[2]
-    return source == "app" or (_standalone() and source != "addon")
 
 
 # --- Overview ------------------------------------------------------------------
@@ -59,7 +49,6 @@ def overview():
         last_error=storage.meta_get("last_error") or "",
         calendars=_calendar_rows(),
         schedule=_schedule_rows(),
-        own_login=_own_login(),
         username=storage.read_secret().get("username") or "",
     )
 
@@ -185,10 +174,6 @@ def _months_text(count: int) -> str:
 def fetch():
     hours = storage.sync_hours()
     months, weeks = storage.window()
-    source = storage.credentials()[2]
-    note = ""
-    if source == "addon" or (source == "none" and not _standalone()):
-        note = t("fetch.credentials_options" if _standalone() else "fetch.credentials_addon")
     return render_template(
         "settings_fetch.html",
         hours=[(n, tn("fetch.every", n)) for n in sorted({*INTERVALS, hours})], hour=hours,
@@ -197,7 +182,6 @@ def fetch():
         range_text=schedule_page.range_text(clock.today()),
         is_default=(hours, months, weeks) == (
             storage.DEFAULT_SYNC_HOURS, storage.DEFAULT_MONTHS_BACK, storage.DEFAULT_WEEKS_AHEAD),
-        note=note,
     )
 
 
@@ -339,28 +323,32 @@ def download_export():
 
 @bp.route("/settings/account")
 def account():
-    if not _own_login():
-        return redirect(url_for("settings.fetch"))
-    secret = storage.read_secret()
-    return render_template(
-        "settings_account.html", username=secret.get("username") or "", has_password=bool(secret.get("password")))
+    return render_template("settings_account.html", account=storage.read_secret())
 
 
 @bp.route("/settings/account", methods=["POST"])
 def save_account():
     page = url_for("settings.account")
-    if storage.credentials()[2] == "addon":
-        return refused(page, t("account.error.addon"))
+    company = company_from(request.form.get("company") or "")
     username = (request.form.get("username") or "").strip()
     # Empty means: keep the password. Otherwise the name cannot be changed without
     # typing the password again.
-    password = request.form.get("password") or None
+    password = request.form.get("password") or storage.read_secret().get("password")
+    if not company:
+        return refused(page, t("account.error.company"))
     if not username:
         return refused(page, t("account.error.username"))
-    if password is None and not storage.read_secret().get("password"):
+    if not password:
         return refused(page, t("account.error.password"))
-    storage.write_secret(username, password)
-    # A new password must not continue with the old token.
+    # Try it before saving: a typing error shows up here and not at the next sync, and a
+    # login that works is never replaced by one that does not.
+    try:
+        ManusClient(company=company).login(username, password)
+    except ManusError as error:
+        refused_by_manus = error.status is not None and error.status < 500
+        return refused(page, t("account.error.refused") if refused_by_manus else str(error))
+    storage.write_secret(username, password, company)
+    # A new login must not continue with the old token.
     storage.meta_set("access_token", None)
     storage.meta_set("token_valid_until", None)
     sync_job.start(queue=True)

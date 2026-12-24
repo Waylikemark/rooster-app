@@ -85,8 +85,7 @@ port is 8100. Updating: see DOCKER.md, chapter 3.
 - **Comments explain why**, not what the code says.
 - **Every change gets tests.**
 - **No personal data in the repository.** No names, employee numbers, passwords,
-  tokens or real schedules. Tests use made-up hours. Real data belongs in the
-  add-on options or in `/data`.
+  tokens or real schedules. Tests use made-up hours. Real data belongs in `/data`.
 - **Read-only.** `ManusClient` refuses every POST except the token request, and
   every other method. The sync must not work around that.
 - **No calculations of our own** on the figures of MyManus.
@@ -95,10 +94,9 @@ port is 8100. Updating: see DOCKER.md, chapter 3.
 
 These look like leftovers but are contracts with something outside the code:
 
-- `gebruikersnaam` and `wachtwoord` in the add-on options. Home Assistant drops
-  options that are not in the schema, so renaming them empties the login.
-- `geheim.json` and `toegang.json` in `/data`. A missing `toegang.json` makes the
-  app ask for a new password.
+- `geheim.json` (the MyManus login) and `toegang.json` in `/data`. A missing
+  `geheim.json` signs the app out of MyManus; a missing `toegang.json` makes the
+  standalone app ask for a new password.
 - `dienst-…` and `verlof-…` in the UIDs. Another UID means a second event in the
   calendar of the user.
 - `Wekker:`, `Locatie:` and `Uurcode:` in the note of an event, and the value

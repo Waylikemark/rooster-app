@@ -66,7 +66,8 @@
   }
 
   // Ask Home Assistant for the whole screen, so that the tabs reach the bottom edge. The
-  // frame then grows, and the resize calls look() again. Older versions ignore this.
+  // frame then grows. Older versions ignore this. When the frame grows before it was drawn
+  // for the first time, there is no resize; that is why the answer calls look() as well.
   function fill() {
     outer.postMessage({ type: "home-assistant/subscribe-properties", handleSafeArea: true }, window.location.origin);
   }
@@ -102,6 +103,10 @@
     window.addEventListener("pagehide", function () { observer.disconnect(); });
     window.addEventListener("pageshow", function (event) { if (event.persisted) window.location.reload(); });
     window.addEventListener("resize", look);
+    window.addEventListener("load", look);
+    window.addEventListener("message", function (event) {
+      if (event.source === outer && event.data && event.data.type === "home-assistant/properties") look();
+    });
     fill();
   } catch (error) { /* without the look of Home Assistant the app still works */ }
 })();

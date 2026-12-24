@@ -5,8 +5,6 @@
 declare log_level
 
 # Outside Home Assistant (a smoke test, or locally) there is no Supervisor.
-# The app reads /data/options.json itself, so this script does not have to put
-# the password on the command line.
 if [ -n "${SUPERVISOR_TOKEN:-}" ]; then
     log_level="$(bashio::config 'log_level' 'info')"
 else

@@ -24,7 +24,7 @@ services:
       PGID: ${PGID:-1000}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
     volumes:
-      # Database, options.json, the login for MyManus and iCloud, the session key.
+      # Database, the login for MyManus and iCloud, the session key.
       - ./data:/data
     mem_limit: 256m
     # Do not let the logs grow without a limit.

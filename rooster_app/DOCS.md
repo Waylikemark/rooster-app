@@ -16,24 +16,20 @@ niets bij of af.
    `https://github.com/Waylikemark/rooster-app` toe.
 3. Open de add-on **Rooster** en kies **Installeren**. Home Assistant bouwt hem
    zelf; dat duurt de eerste keer een paar minuten.
-4. Vul bij **Configuratie** je bedrijfsnaam, gebruikersnaam en wachtwoord in.
-5. Start de add-on en zet **Weergeven in zijbalk** aan.
-6. Open **Rooster** in de zijbalk en tik op de verversknop rechtsboven.
+4. Start de add-on en zet **Weergeven in zijbalk** aan.
+5. Open **Rooster** in de zijbalk en log in met je gegevens van MyManus. De
+   bedrijfsnaam is het stuk na `ess.manus.plus/` in het adres waarop je inlogt.
+
+De app controleert je gegevens meteen en haalt daarna je rooster op.
 
 De app is alleen bereikbaar via de zijbalk. Er staat geen poort open.
 
-| Optie | Betekenis |
-| --- | --- |
-| `tenant` | Je bedrijfsnaam: het stuk na `ess.manus.plus/` in het adres waarop je inlogt. Verplicht. |
-| `gebruikersnaam` | Je gebruikersnaam van MyManus. |
-| `wachtwoord` | Je wachtwoord van MyManus. |
-| `log_level` | Hoeveel er in het logboek komt. Standaard `info`. |
+Je gegevens wijzig je bij **Instellingen → MyManus-gegevens**. Je wachtwoord
+staat onversleuteld in `/data/geheim.json`, alleen leesbaar voor de add-on. Het
+zit ook in back-ups van Home Assistant.
 
-Start de add-on opnieuw na een wijziging in de configuratie.
-
-Heb je je gegevens ooit in de app zelf ingevuld, dan staan ze onversleuteld in
-`/data/geheim.json`. De configuratie van de add-on is een betere plek: daar is
-het wachtwoord afgeschermd, en die gegevens gaan voor.
+Bij **Configuratie** staat alleen nog `log_level`: hoeveel er in het logboek
+komt. Standaard is dat `info`.
 
 ## Uiterlijk en taal
 

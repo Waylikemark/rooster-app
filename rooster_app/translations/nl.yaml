@@ -3,18 +3,3 @@ configuration:
   log_level:
     name: Logniveau
     description: Hoe uitgebreid het logboek is. Kies debug als iets niet werkt.
-  tenant:
-    name: Bedrijfsnaam (uit het MyManus-adres)
-    description: >-
-      Verplicht. Log je in op ess.manus.plus/voorbeeld, vul dan voorbeeld in.
-      Neem het precies over, ook als je bedrijf nu anders heet.
-  gebruikersnaam:
-    name: MyManus-gebruikersnaam
-    description: >-
-      Waarmee je inlogt op MyManus. Na een wijziging start je de add-on
-      opnieuw.
-  wachtwoord:
-    name: MyManus-wachtwoord
-    description: >-
-      Je wachtwoord voor MyManus, afgeschermd weergegeven. Na een wijziging
-      start je de add-on opnieuw.
