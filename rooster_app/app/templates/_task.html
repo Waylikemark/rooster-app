@@ -1,0 +1,44 @@
+{# Voortgang van een taak op de achtergrond (iCloud of Home Assistant). Bovenaan Instellingen. #}
+{% set task = icloud_task %}
+{% if task %}
+<section class="kaart">
+  <h2>{{ task.title }}</h2>
+  {% if task.status == 'running' %}
+    {% if task.phase %}<p>{{ task.phase }}</p>{% endif %}
+    <progress id="balk" max="{{ task.total or 1 }}" {% if task.total %}value="{{ task.done }}"{% endif %} style="width:100%"></progress>
+    <p class="zacht" id="balktekst">{% if task.total %}{{ task.done }} van {{ task.total }}{% else %}Bezig…{% endif %}</p>
+    <p class="zacht">Je kunt deze pagina verlaten. Het werk gaat door.</p>
+    <script>
+      (function () {
+        var balk = document.getElementById("balk"), tekst = document.getElementById("balktekst");
+        function peil() {
+          fetch({{ url_for('icloud.progress')|tojson }}, { cache: "no-store" })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d.status !== "running") { location.reload(); return; }
+              if (d.total) { balk.max = d.total; balk.value = d.done; tekst.textContent = d.done + " van " + d.total; }
+              setTimeout(peil, 1000);
+            })
+            .catch(function () { setTimeout(peil, 3000); });
+        }
+        setTimeout(peil, 800);
+      })();
+    </script>
+  {% elif task.status == 'done' %}
+    <p>{{ task.message }}</p>
+    <form method="post" action="{{ url_for('icloud.task_action', action='dismiss') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="secundair">Sluiten</button>
+    </form>
+  {% else %}
+    <p class="melding error">{{ task.message }}</p>
+    {% for name in task.actions %}
+    <form method="post" action="{{ url_for('icloud.task_action', action=name) }}" style="margin-top:8px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="{% if name in ('disconnect_keep_events', 'keep_old_events', 'disable_ha_keep_events') %}gevaar{% elif name == 'again' %}{% else %}secundair{% endif %}">{{ {'again': 'Opnieuw proberen', 'dismiss': 'Sluiten', 'disconnect_keep_events': 'Toch ontkoppelen zonder afspraken te wissen', 'keep_old_events': 'Oude afspraken laten staan', 'disable_ha_keep_events': 'Toch uitzetten zonder afspraken te wissen'}[name] }}</button>
+    </form>
+    {% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+

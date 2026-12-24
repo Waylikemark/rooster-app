@@ -24,24 +24,24 @@ from zoneinfo import ZoneInfo
 from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-import agenda_titel
-import agenda_beheer
-import diagnose
-import icloud_beheer
-import opslag
-import rooster_pagina
-from agenda import titel_dienst
-from datums import maandnaam, WEEKDAGEN
-from ha_agenda import beschikbaar as ha_beschikbaar, spiegel_naar_ha, tekst_van_verslag as ha_tekst_van_verslag
-from icloud import spiegel_naar_icloud, tekst_van_verslag
-from manus import ManusClient, ManusFout
-from synchronisatie import synchroniseer
-from plusmin import weergave as plusmin_weergave
-import plusmin as plusmin_module
-import wekker as wekker_module
-from verlof import weergave as verlof_weergave
+import event_title
+import calendar_admin
+import diagnostics
+import icloud_admin
+import storage
+import schedule_page
+from ics import shift_title
+from dates import month_name, WEEKDAYS
+from ha_calendar import available as ha_available, mirror_to_ha, report_text as ha_report_text
+from icloud import mirror_to_icloud, report_text
+from manus import ManusClient, ManusError
+from sync import synchronize
+from time_balance import view as time_balance_view
+import time_balance as time_balance_module
+import alarm as alarm_module
+from leave import view as leave_view
 
-VERSIE = "1.18.4"
+VERSION = "1.18.4"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -49,71 +49,71 @@ log = logging.getLogger("rooster")
 # 172.30.32.0/23. Een ander adres in dat netwerk is geen bewijs dat het
 # verzoek uit de zijbalk komt. Tests en de smoke-test zetten INGRESS_NETWERK
 # op hun eigen bron; in Home Assistant blijft deze standaard staan.
-STANDAARD_INGRESS = "172.30.32.2"
+DEFAULT_INGRESS = "172.30.32.2"
 
 
-def netwerken_uit(tekst: str) -> list:
-    uit = []
-    for stuk in tekst.split(","):
-        stuk = stuk.strip()
-        if not stuk:
+def networks_from(text: str) -> list:
+    out = []
+    for piece in text.split(","):
+        piece = piece.strip()
+        if not piece:
             continue
         try:
-            uit.append(ipaddress.ip_network(stuk))
+            out.append(ipaddress.ip_network(piece))
         except ValueError:
-            log.warning("INGRESS_NETWERK slaat '%s' over", stuk)
-    return uit
+            log.warning("INGRESS_NETWERK slaat '%s' over", piece)
+    return out
 
 
-def schakelaar(naam: str) -> bool:
+def switch(name: str) -> bool:
     """Aan/uit uit de omgeving. Een onbekende waarde stopt de app: een
     tikfout mag de inlog niet stil uitzetten."""
-    waarde = os.environ.get(naam, "").strip().lower()
-    if waarde in {"1", "ja", "true", "yes", "on", "aan"}:
+    value = os.environ.get(name, "").strip().lower()
+    if value in {"1", "ja", "true", "yes", "on", "aan"}:
         return True
-    if waarde in {"", "0", "nee", "false", "no", "off", "uit"}:
+    if value in {"", "0", "nee", "false", "no", "off", "uit"}:
         return False
-    raise SystemExit(f"{naam}={os.environ.get(naam)!r} begrijp ik niet. Gebruik 1 (aan) of 0 (uit).")
+    raise SystemExit(f"{name}={os.environ.get(name)!r} begrijp ik niet. Gebruik 1 (aan) of 0 (uit).")
 
 
 # Losse container (docker compose) in plaats van de add-on. Dan is er geen
 # zijbalk die al om een login vroeg, en vraagt de app zelf een wachtwoord.
-ZELFSTANDIG = schakelaar("ZELFSTANDIG")
+STANDALONE = switch("STANDALONE")
 
-INGRESS_NETWERKEN = netwerken_uit(os.environ.get("INGRESS_NETWERK", STANDAARD_INGRESS))
-if not INGRESS_NETWERKEN:
-    INGRESS_NETWERKEN = netwerken_uit(STANDAARD_INGRESS)
+INGRESS_NETWORKS = networks_from(os.environ.get("INGRESS_NETWORK", DEFAULT_INGRESS))
+if not INGRESS_NETWORKS:
+    INGRESS_NETWORKS = networks_from(DEFAULT_INGRESS)
 # Docker deelt zijn eigen netwerken uit in 172.16.0.0/12, en daar kan
 # 172.30.32.2 zomaar tussen zitten. Zonder Home Assistant is een
 # ingress-header dus nooit echt; dan zou hij langs het wachtwoord gaan.
-if ZELFSTANDIG:
-    INGRESS_NETWERKEN = []
+if STANDALONE:
+    INGRESS_NETWORKS = []
 
 
-def afzender_mag(afzender: str, netwerken=None) -> bool:
-    gekozen = INGRESS_NETWERKEN if netwerken is None else netwerken
+def sender_allowed(sender: str, networks=None) -> bool:
+    chosen = INGRESS_NETWORKS if networks is None else networks
     try:
-        ip = ipaddress.ip_address(afzender)
+        ip = ipaddress.ip_address(sender)
     except ValueError:
         return False
-    return any(ip in netwerk for netwerk in gekozen)
+    return any(ip in network for network in chosen)
 
 _SYNC = threading.Lock()
 
 
 def _secret_key() -> str:
-    vast = os.environ.get("SECRET_KEY")
-    if vast:
-        return vast
-    pad = os.path.join(opslag.DATA_DIR, "secret_key")
-    if os.path.exists(pad):
-        with open(pad, encoding="utf-8") as bestand:
-            sleutel = bestand.read().strip()
-        if sleutel:
-            return sleutel
-    sleutel = secrets.token_hex(32)
-    opslag.schrijf_bestand_0600(pad, sleutel)
-    return sleutel
+    fixed = os.environ.get("SECRET_KEY")
+    if fixed:
+        return fixed
+    path = os.path.join(storage.DATA_DIR, "secret_key")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as file:
+            key = file.read().strip()
+        if key:
+            return key
+    key = secrets.token_hex(32)
+    storage.write_file_0600(path, key)
+    return key
 
 
 class IngressMiddleware:
@@ -127,11 +127,11 @@ class IngressMiddleware:
         self.wsgi_app = wsgi_app
 
     def __call__(self, environ, start_response):
-        pad = environ.get("HTTP_X_INGRESS_PATH")
+        path = environ.get("HTTP_X_INGRESS_PATH")
         # Zonder Home Assistant zou een meegestuurde header alle links naar
         # een verzonnen pad laten wijzen.
-        if pad and not ZELFSTANDIG:
-            environ["SCRIPT_NAME"] = pad.rstrip("/")
+        if path and not STANDALONE:
+            environ["SCRIPT_NAME"] = path.rstrip("/")
         return self.wsgi_app(environ, start_response)
 
 
@@ -143,18 +143,18 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 # scheidt cookies niet per poort; met de standaardnaam "session" logden de
 # twee apps elkaar uit.
 app.config["SESSION_COOKIE_NAME"] = "rooster_app_session"
-app.config["SESSION_COOKIE_SECURE"] = schakelaar("SESSION_COOKIE_SECURE")
+app.config["SESSION_COOKIE_SECURE"] = switch("SESSION_COOKIE_SECURE")
 app.config["TEMPLATES_AUTO_RELOAD"] = os.environ.get("TEMPLATES_AUTO_RELOAD") == "1"
 
-opslag.init_db()
+storage.init_db()
 
 
-def nu() -> datetime:
+def now() -> datetime:
     return datetime.now(AMSTERDAM)
 
 
-def vandaag() -> date:
-    return nu().date()
+def today() -> date:
+    return now().date()
 
 
 def csrf_token() -> str:
@@ -163,71 +163,71 @@ def csrf_token() -> str:
     return session["csrf_token"]
 
 
-def _uren(waarde, teken: bool = False) -> str:
+def _hours(value, symbol: bool = False) -> str:
     """Uren (als decimaal getal) als uu:mm, zoals MyManus ze toont."""
-    if waarde is None:
+    if value is None:
         return "—"
-    minuten = int((Decimal(str(waarde)) * 60).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-    tekst = f"{abs(minuten) // 60}:{abs(minuten) % 60:02d}"
-    if minuten < 0:
-        return "−" + tekst
-    if teken and minuten > 0:
-        return "+" + tekst
-    return tekst
+    minutes = int((Decimal(str(value)) * 60).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    text = f"{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
+    if minutes < 0:
+        return "−" + text
+    if symbol and minutes > 0:
+        return "+" + text
+    return text
 
 
-def _uu_mm(waarde) -> str:
+def _hh_mm(value) -> str:
     """Uren als uu:mm, zoals MyManus ze toont. Halve minuten vallen weg,
     net als daar: 9,375 uur is 9:22."""
-    minuten = int(Decimal(str(waarde or 0)) * 60)
-    return f"{minuten // 60}:{minuten % 60:02d}"
+    minutes = int(Decimal(str(value or 0)) * 60)
+    return f"{minutes // 60}:{minutes % 60:02d}"
 
 
-def _klok_minuten(minuten, teken: bool = False) -> str:
+def _clock_minutes(minutes, symbol: bool = False) -> str:
     """Minuten als uu:mm, zoals MyManus ze toont. Halve minuten vallen weg."""
-    waarde = int(abs(Decimal(str(minuten or 0))))
-    tekst = f"{waarde // 60}:{waarde % 60:02d}"
-    if not teken or waarde == 0:
-        return tekst
-    return ("+" if Decimal(str(minuten)) > 0 else "−") + tekst
+    value = int(abs(Decimal(str(minutes or 0))))
+    text = f"{value // 60}:{value % 60:02d}"
+    if not symbol or value == 0:
+        return text
+    return ("+" if Decimal(str(minutes)) > 0 else "−") + text
 
 
-def _nummer(waarde) -> str:
+def _number(value) -> str:
     """Decimalen weghalen, maar de nullen van het hele getal laten staan.
 
     50 mag niet 5 worden: rstrip op de hele tekst eet ook de nul van 50 op.
     """
-    tekst = format(Decimal(waarde), "f")
-    if "." in tekst:
-        heel, fractie = tekst.split(".", 1)
-        fractie = fractie.rstrip("0")
-        tekst = heel if not fractie else f"{heel}.{fractie}"
-    return tekst.replace(".", ",")
+    text = format(Decimal(value), "f")
+    if "." in text:
+        whole, fraction = text.split(".", 1)
+        fraction = fraction.rstrip("0")
+        text = whole if not fraction else f"{whole}.{fraction}"
+    return text.replace(".", ",")
 
 
-def _geleden(iso: str | None) -> str:
+def _ago(iso: str | None) -> str:
     if not iso:
         return "nog niet"
     try:
-        toen = datetime.fromisoformat(iso)
+        then = datetime.fromisoformat(iso)
     except ValueError:
         return iso
-    if toen.tzinfo is None:
-        toen = toen.replace(tzinfo=AMSTERDAM)
-    minuten = int((nu() - toen).total_seconds() // 60)
-    if minuten < 1:
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=AMSTERDAM)
+    minutes = int((now() - then).total_seconds() // 60)
+    if minutes < 1:
         return "zojuist"
-    if minuten < 60:
-        return f"{minuten} min geleden" if minuten != 1 else "1 minuut geleden"
-    uren = minuten // 60
-    if uren < 48:
-        return f"{uren} uur geleden" if uren != 1 else "1 uur geleden"
-    dagen = uren // 24
-    return f"{dagen} dagen geleden" if dagen != 1 else "1 dag geleden"
+    if minutes < 60:
+        return f"{minutes} min geleden" if minutes != 1 else "1 minuut geleden"
+    hours = minutes // 60
+    if hours < 48:
+        return f"{hours} uur geleden" if hours != 1 else "1 uur geleden"
+    days = hours // 24
+    return f"{days} dagen geleden" if days != 1 else "1 dag geleden"
 
 
 @app.context_processor
-def sjabloon_basis():
+def template_globals():
     # Alleen tijdens een request. Bij het starten is er nog geen request.
     try:
         ingress = via_ingress()
@@ -237,90 +237,90 @@ def sjabloon_basis():
 
 
 app.jinja_env.globals["csrf_token"] = csrf_token
-app.jinja_env.globals["versie"] = VERSIE
-app.jinja_env.globals["zelfstandig"] = ZELFSTANDIG
-app.jinja_env.globals["maandnaam"] = maandnaam
-app.jinja_env.filters["geleden"] = lambda iso: _geleden(iso)
-app.jinja_env.filters["uren"] = lambda waarde: _uren(waarde)
-app.jinja_env.filters["uren_teken"] = lambda waarde: _uren(waarde, teken=True)
-app.jinja_env.filters["nummer"] = _nummer
-app.jinja_env.filters["uu_mm"] = _uu_mm
-app.jinja_env.filters["klok"] = _klok_minuten
-app.jinja_env.filters["klok_teken"] = lambda minuten: _klok_minuten(minuten, teken=True)
-app.jinja_env.filters["kort"] = lambda dag: f"{WEEKDAGEN[dag.weekday()][:2]} {dag.day} {maandnaam(dag.year, dag.month).split()[0][:3]}"
+app.jinja_env.globals["version"] = VERSION
+app.jinja_env.globals["standalone"] = STANDALONE
+app.jinja_env.globals["month_name"] = month_name
+app.jinja_env.filters["ago"] = lambda iso: _ago(iso)
+app.jinja_env.filters["hours"] = lambda value: _hours(value)
+app.jinja_env.filters["signed_hours"] = lambda value: _hours(value, symbol=True)
+app.jinja_env.filters["number"] = _number
+app.jinja_env.filters["hh_mm"] = _hh_mm
+app.jinja_env.filters["clock"] = _clock_minutes
+app.jinja_env.filters["clock_symbol"] = lambda minutes: _clock_minutes(minutes, symbol=True)
+app.jinja_env.filters["short"] = lambda day: f"{WEEKDAYS[day.weekday()][:2]} {day.day} {month_name(day.year, day.month).split()[0][:3]}"
 
 
 def via_ingress() -> bool:
     if not request.environ.get("HTTP_X_INGRESS_PATH"):
         return False
-    return afzender_mag(request.remote_addr or "")
+    return sender_allowed(request.remote_addr or "")
 
 
 def _csrf_ok() -> bool:
-    verwacht = session.get("csrf_token") or ""
-    gekregen = request.form.get("csrf_token") or ""
-    if not verwacht or len(verwacht) != len(gekregen):
+    expected = session.get("csrf_token") or ""
+    received = request.form.get("csrf_token") or ""
+    if not expected or len(expected) != len(received):
         return False
-    return secrets.compare_digest(verwacht, gekregen)
+    return secrets.compare_digest(expected, received)
 
 
-def _terug(standaard: str) -> str:
+def _back(default: str) -> str:
     referer = request.referrer or ""
     if referer:
-        stuk = urlsplit(referer)
-        eigen = urlsplit(request.host_url)
-        if stuk.netloc == eigen.netloc and stuk.path.startswith("/"):
-            return stuk.path + (f"?{stuk.query}" if stuk.query else "")
-    return standaard
+        piece = urlsplit(referer)
+        own = urlsplit(request.host_url)
+        if piece.netloc == own.netloc and piece.path.startswith("/"):
+            return piece.path + (f"?{piece.query}" if piece.query else "")
+    return default
 
 
-TOEGANG_PATH = os.path.join(opslag.DATA_DIR, "toegang.json")
-WACHTWOORD_MINIMUM = 8
-MAX_POGINGEN = 5
-WACHTTIJD = timedelta(minutes=15)
+ACCESS_PATH = os.path.join(storage.DATA_DIR, "toegang.json")
+PASSWORD_MIN_LENGTH = 8
+MAX_ATTEMPTS = 5
+WAIT_TIME = timedelta(minutes=15)
 # Per afzender (pogingen, laatste keer). In het geheugen: na een herstart
 # mag dit weg.
-MISLUKT: dict[str, tuple[int, datetime]] = {}
-OPEN_PAGINAS = {"inloggen", "static"}
+FAILED: dict[str, tuple[int, datetime]] = {}
+OPEN_PAGES = {"login", "static"}
 
 
-def _wachtwoord_hash() -> str:
+def _password_hash() -> str:
     try:
-        with open(TOEGANG_PATH, encoding="utf-8") as bestand:
-            return str(json.load(bestand).get("hash") or "")
+        with open(ACCESS_PATH, encoding="utf-8") as file:
+            return str(json.load(file).get("hash") or "")
     except (OSError, ValueError, AttributeError):
         return ""
 
 
-def _kenmerk(wachtwoord_hash: str) -> str:
+def _marker(password_hash: str) -> str:
     # Een sessie hoort bij één wachtwoord. Na een nieuw wachtwoord (of een
     # gewist toegang.json) is elk ander apparaat uitgelogd. De hash zelf
     # komt niet in de cookie: die is ondertekend, niet versleuteld.
-    return hmac.new(str(app.secret_key).encode(), wachtwoord_hash.encode(), hashlib.sha256).hexdigest()[:32]
+    return hmac.new(str(app.secret_key).encode(), password_hash.encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def ingelogd() -> bool:
-    huidig = _wachtwoord_hash()
-    return bool(huidig) and secrets.compare_digest(session.get("toegang") or "", _kenmerk(huidig))
+def logged_in() -> bool:
+    current = _password_hash()
+    return bool(current) and secrets.compare_digest(session.get("access") or "", _marker(current))
 
 
-def _wacht_nog() -> int:
-    pogingen, laatst = MISLUKT.get(request.remote_addr or "", (0, None))
-    if pogingen < MAX_POGINGEN or laatst is None:
+def _still_waiting() -> int:
+    attempts, last = FAILED.get(request.remote_addr or "", (0, None))
+    if attempts < MAX_ATTEMPTS or last is None:
         return 0
-    over = laatst + WACHTTIJD - nu()
+    over = last + WAIT_TIME - now()
     if over <= timedelta(0):
-        MISLUKT.pop(request.remote_addr or "", None)
+        FAILED.pop(request.remote_addr or "", None)
         return 0
     return int(over.total_seconds() // 60) + 1
 
 
 @app.before_request
-def poortwachter():
-    if ZELFSTANDIG:
-        if request.endpoint in OPEN_PAGINAS or ingelogd():
+def gatekeeper():
+    if STANDALONE:
+        if request.endpoint in OPEN_PAGES or logged_in():
             return None
-        return redirect(url_for("inloggen"))
+        return redirect(url_for("login"))
     # Alles hoort via de zijbalk, waar Home Assistant al om een login
     # heeft gevraagd. Zonder die proxy is het verzoek niet van de gebruiker.
     if via_ingress():
@@ -328,50 +328,50 @@ def poortwachter():
     abort(403)
 
 
-@app.route("/inloggen", methods=["GET", "POST"])
-def inloggen():
-    if not ZELFSTANDIG:
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not STANDALONE:
         abort(404)
-    eerste_keer = not _wachtwoord_hash()
+    first_time = not _password_hash()
     if request.method == "POST":
-        wacht = _wacht_nog()
-        wachtwoord = request.form.get("wachtwoord", "")
-        if eerste_keer:
-            if len(wachtwoord) < WACHTWOORD_MINIMUM:
-                flash(f"Kies een wachtwoord van minstens {WACHTWOORD_MINIMUM} tekens.", "fout")
-            elif wachtwoord != request.form.get("nogmaals", ""):
-                flash("De twee wachtwoorden zijn niet hetzelfde.", "fout")
+        wait = _still_waiting()
+        password = request.form.get("password", "")
+        if first_time:
+            if len(password) < PASSWORD_MIN_LENGTH:
+                flash(f"Kies een wachtwoord van minstens {PASSWORD_MIN_LENGTH} tekens.", "error")
+            elif password != request.form.get("again", ""):
+                flash("De twee wachtwoorden zijn niet hetzelfde.", "error")
             else:
-                opslag.schrijf_bestand_0600(TOEGANG_PATH, json.dumps({"hash": generate_password_hash(wachtwoord)}))
-                session["toegang"] = _kenmerk(_wachtwoord_hash())
+                storage.write_file_0600(ACCESS_PATH, json.dumps({"hash": generate_password_hash(password)}))
+                session["access"] = _marker(_password_hash())
                 session.permanent = True
-                flash("Je wachtwoord staat. Vanaf nu log je hiermee in.", "gelukt")
-                return redirect(url_for("rooster"))
-        elif wacht:
-            flash(f"Te veel mislukte pogingen. Probeer het over {wacht} minuten opnieuw.", "fout")
-        elif check_password_hash(_wachtwoord_hash(), wachtwoord):
-            MISLUKT.pop(request.remote_addr or "", None)
-            session["toegang"] = _kenmerk(_wachtwoord_hash())
+                flash("Je wachtwoord staat. Vanaf nu log je hiermee in.", "success")
+                return redirect(url_for("schedule"))
+        elif wait:
+            flash(f"Te veel mislukte pogingen. Probeer het over {wait} minuten opnieuw.", "error")
+        elif check_password_hash(_password_hash(), password):
+            FAILED.pop(request.remote_addr or "", None)
+            session["access"] = _marker(_password_hash())
             # Zonder het vinkje ben je eruit zodra je de browser sluit.
-            session.permanent = request.form.get("onthoud") == "ja"
-            return redirect(url_for("rooster"))
+            session.permanent = request.form.get("remember") == "yes"
+            return redirect(url_for("schedule"))
         else:
-            pogingen, _ = MISLUKT.get(request.remote_addr or "", (0, None))
-            MISLUKT[request.remote_addr or ""] = (pogingen + 1, nu())
-            flash("Dat wachtwoord klopt niet.", "fout")
-        return redirect(url_for("inloggen"))
-    return render_template("inloggen.html", eerste_keer=eerste_keer, minimum=WACHTWOORD_MINIMUM)
+            attempts, _ = FAILED.get(request.remote_addr or "", (0, None))
+            FAILED[request.remote_addr or ""] = (attempts + 1, now())
+            flash("Dat wachtwoord klopt niet.", "error")
+        return redirect(url_for("login"))
+    return render_template("login.html", first_time=first_time, minimum=PASSWORD_MIN_LENGTH)
 
 
-@app.route("/uitloggen", methods=["POST"])
-def uitloggen():
-    session.pop("toegang", None)
-    flash("Je bent uitgelogd.", "gelukt")
-    return redirect(url_for("inloggen"))
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.pop("access", None)
+    flash("Je bent uitgelogd.", "success")
+    return redirect(url_for("login"))
 
 
 @app.before_request
-def controleer_csrf():
+def check_csrf():
     if request.method != "POST":
         return None
     if not _csrf_ok():
@@ -380,478 +380,466 @@ def controleer_csrf():
 
 
 @app.errorhandler(403)
-def geen_toegang(_fout):
-    return render_template("geen_toegang.html"), 403
+def no_access(_error):
+    return render_template("no_access.html"), 403
 
 
 @app.route("/")
-def rooster():
+def schedule():
     try:
-        context = rooster_pagina.bouw_context(
+        context = schedule_page.build_context(
             request.args,
-            vandaag(),
-            nu(),
-            _geleden(opslag.meta_get("laatste_gelukt")),
+            today(),
+            now(),
+            _ago(storage.meta_get("last_success")),
         )
-    except rooster_pagina.OngeldigeAanvraag as fout:
-        abort(400, str(fout))
-    anker = context["anker"]
-    context["venster_melding"] = _venster_melding(anker.year, anker.month)
-    return render_template("rooster.html", **context)
+    except schedule_page.InvalidRequest as error:
+        abort(400, str(error))
+    anchor = context["anchor"]
+    context["window_notice"] = _window_notice(anchor.year, anchor.month)
+    return render_template("schedule.html", **context)
 
 
-def _venster_melding(jaar: int, maand: int) -> str:
+def _window_notice(year: int, month: int) -> str:
     """Een maand helemaal buiten het opgehaalde venster: wat er staat is van eerder, of er is niets."""
-    van, tot = opslag.bereik(vandaag())
-    eerste = date(jaar, maand, 1)
-    laatste = (date(jaar + (maand == 12), maand % 12 + 1, 1)) - timedelta(days=1)
-    if laatste >= van and eerste <= tot:
+    first_day, last_day = storage.sync_range(today())
+    first = date(year, month, 1)
+    latest = (date(year + (month == 12), month % 12 + 1, 1)) - timedelta(days=1)
+    if latest >= first_day and first <= last_day:
         return ""
     return (
-        f"Deze maand valt buiten wat de app ophaalt ({_datum_tekst(van)} t/m {_datum_tekst(tot)}). "
+        f"Deze maand valt buiten wat de app ophaalt ({_date_text(first_day)} t/m {_date_text(last_day)}). "
         "Je ziet alleen wat eerder is opgehaald, en wijzigingen in het rooster komen hier niet binnen. "
         "Het venster stel je in bij Instellingen, onder Synchroniseren."
     )
 
 
-@app.route("/maand")
-@app.route("/periode")
-def maand_oud():
-    # De tabbladen Maand en Periode bestaan niet meer: uren en plus/min staan onder Plus/min.
-    return redirect(url_for("rooster"), code=301)
-
-
-@app.route("/plusmin")
-def plusmin():
-    stand = plusmin_weergave(
-        opslag.alle_samenvattingen(),
-        vandaag(),
-        opslag.meta_get("plusmin_saldo") or "",
-        _extra_saldi(),
+@app.route("/balance")
+def time_balance():
+    state = time_balance_view(
+        storage.all_summaries(),
+        today(),
+        storage.meta_get("time_balance_name") or "",
+        _extra_balances(),
     )
-    return render_template("saldo.html", p=stand)
+    return render_template("balance.html", p=state)
 
 
-@app.route("/saldo")
-def saldo_oud():
-    return redirect(url_for("plusmin"), code=301)
-
-
-def _extra_saldi() -> list[str]:
+def _extra_balances() -> list[str]:
     try:
-        lijst = json.loads(opslag.meta_get("extra_saldi") or "[]")
+        listing = json.loads(storage.meta_get("extra_balances") or "[]")
     except ValueError:
         return []
-    return [naam for naam in lijst if isinstance(naam, str)]
+    return [name for name in listing if isinstance(name, str)]
 
 
-@app.route("/instellingen/saldi", methods=["POST"])
-def saldi_opslaan():
-    namen = plusmin_module.saldo_namen(opslag.alle_samenvattingen())
-    gekozen = request.form.get("plusmin") or ""
-    opslag.meta_set("plusmin_saldo", gekozen if gekozen in namen else None)
-    extra = [naam for naam in request.form.getlist("extra") if naam in namen and naam != gekozen]
-    opslag.meta_set("extra_saldi", json.dumps(extra, ensure_ascii=False) if extra else None)
-    flash("Saldi opgeslagen.", "gelukt")
-    return redirect(url_for("instellingen"))
+@app.route("/settings/balances", methods=["POST"])
+def save_balances():
+    names = time_balance_module.balance_names(storage.all_summaries())
+    chosen = request.form.get("time_balance") or ""
+    storage.meta_set("time_balance_name", chosen if chosen in names else None)
+    extra = [name for name in request.form.getlist("extra") if name in names and name != chosen]
+    storage.meta_set("extra_balances", json.dumps(extra, ensure_ascii=False) if extra else None)
+    flash("Saldi opgeslagen.", "success")
+    return redirect(url_for("settings"))
 
 
-def _saldi_keuze() -> dict:
-    samenvattingen = opslag.alle_samenvattingen()
-    namen = plusmin_module.saldo_namen(samenvattingen)
-    gekozen = opslag.meta_get("plusmin_saldo") or ""
-    automatisch = plusmin_module.kies_plusmin(namen)
-    actief = plusmin_module.kies_plusmin(namen, gekozen)
-    extra = set(_extra_saldi())
+def _balance_choice() -> dict:
+    summaries = storage.all_summaries()
+    names = time_balance_module.balance_names(summaries)
+    chosen = storage.meta_get("time_balance_name") or ""
+    automatic = time_balance_module.choose_time_balance(names)
+    active = time_balance_module.choose_time_balance(names, chosen)
+    extra = set(_extra_balances())
     return {
-        "namen": [
-            {"naam": n, "label": plusmin_module.label(n), "extra": n in extra, "plusmin": n == actief}
-            for n in namen
+        "names": [
+            {"name": n, "label": time_balance_module.label(n), "extra": n in extra, "time_balance": n == active}
+            for n in names
         ],
-        "gekozen": gekozen if gekozen in namen else "",
-        "automatisch": plusmin_module.label(automatisch) if automatisch else "",
+        "chosen": chosen if chosen in names else "",
+        "automatic": time_balance_module.label(automatic) if automatic else "",
     }
 
 
-@app.route("/verlof")
-def verlof():
-    stand = verlof_weergave(opslag.lees_verlofsaldo(), opslag.alle_verlof(), vandaag(), opslag.alle_samenvattingen(), opslag.lees_verlofdagen())
+@app.route("/leave")
+def leave():
+    state = leave_view(storage.read_leave_balance(), storage.all_leave(), today(), storage.all_summaries(), storage.read_leave_days())
     return render_template(
-        "verlof.html",
-        stand=stand,
-        bijgewerkt=_geleden(opslag.meta_get("verlofsaldo_opgehaald")),
+        "leave.html",
+        state=state,
+        updated=_ago(storage.meta_get("leave_balance_fetched")),
     )
 
 
-icloud_beheer.instellen(_SYNC, nu)
-app.register_blueprint(icloud_beheer.bp)
-app.register_blueprint(agenda_beheer.bp)
+icloud_admin.setup(_SYNC, now)
+app.register_blueprint(icloud_admin.bp)
+app.register_blueprint(calendar_admin.bp)
 
 
-@app.route("/instellingen", methods=["GET"])
-def instellingen():
-    context = _instellingen_context()
-    context.update(icloud_beheer.context({}))
-    context.update(agenda_beheer.context())
-    return render_template("instellingen.html", **context)
+@app.route("/settings", methods=["GET"])
+def settings():
+    context = _settings_context()
+    context.update(icloud_admin.context({}))
+    context.update(calendar_admin.context())
+    return render_template("settings.html", **context)
 
 
-def _instellingen_context():
-    naam, _wachtwoord, bron = opslag.inloggegevens()
+def _settings_context():
+    name, _password, source = storage.credentials()
     return {
-        "bron": bron,
-        "gebruikersnaam": naam if bron == "app" else "",
-        "addon_naam": naam if bron == "addon" else "",
-        "laatste_sync": _geleden(opslag.meta_get("laatste_gelukt")),
-        "laatste_poging": _geleden(opslag.meta_get("laatste_poging")),
-        "laatste_fout": opslag.meta_get("laatste_fout") or "",
-        "winkel": opslag.meta_get("winkel") or "",
-        "functie": opslag.meta_get("functie") or "",
-        "sync_uren": opslag.sync_uren(),
-        "venster_maanden": opslag.venster()[0],
-        "venster_weken": opslag.venster()[1],
-        "venster_max_maanden": opslag.MAX_MAANDEN_TERUG,
-        "venster_max_weken": opslag.MAX_WEKEN_VOORUIT,
-        "venster_tekst": _venster_tekst(),
-        "sync_standaard": _sync_is_standaard(),
-        "inlogformulier": ZELFSTANDIG or bron == "app",
-        "saldi_keuze": _saldi_keuze(),
-        "wekker": _wekker_context(),
-        "uurcodes": opslag.lees_uurcodes(),
-        "uurcode_markeren": opslag.uurcode_markeren(),
-        "titel_sjabloon": opslag.icloud_titel() or "",
-        "titel_standaard": "{eindtijd} - {filiaal}",
-        "titel_velden": agenda_titel.VELDEN,
-        "titel_voorbeeld": _titel_voorbeeld(),
+        "source": source,
+        "username": name if source == "app" else "",
+        "addon_name": name if source == "addon" else "",
+        "last_sync": _ago(storage.meta_get("last_success")),
+        "last_attempt": _ago(storage.meta_get("last_attempt")),
+        "last_error": storage.meta_get("last_error") or "",
+        "store": storage.meta_get("store") or "",
+        "job_title": storage.meta_get("job_title") or "",
+        "sync_hours": storage.sync_hours(),
+        "window_months": storage.window()[0],
+        "window_weeks": storage.window()[1],
+        "window_max_months": storage.MAX_MONTHS_BACK,
+        "window_max_weeks": storage.MAX_WEEKS_AHEAD,
+        "window_text": _window_text(),
+        "sync_is_default": _sync_is_default(),
+        "login_form": STANDALONE or source == "app",
+        "balance_choice": _balance_choice(),
+        "alarm": _alarm_context(),
+        "hour_codes": storage.read_hour_codes(),
+        "mark_hour_codes": storage.mark_hour_codes(),
+        "title_template": storage.icloud_title() or "",
+        "title_default": "{eindtijd} - {filiaal}",
+        "title_fields": event_title.FIELDS,
+        "title_example": _title_example(),
     }
 
 
-def _venster_tekst() -> str:
-    van, tot = opslag.bereik(vandaag())
-    return f"Nu van {_datum_tekst(van)} tot {_datum_tekst(tot)}."
+def _window_text() -> str:
+    first_day, last_day = storage.sync_range(today())
+    return f"Nu van {_date_text(first_day)} tot {_date_text(last_day)}."
 
 
-def _datum_tekst(dag: date) -> str:
-    return f"{dag.day} {maandnaam(dag.year, dag.month).split()[0].lower()} {dag.year}"
+def _date_text(day: date) -> str:
+    return f"{day.day} {month_name(day.year, day.month).split()[0].lower()} {day.year}"
 
 
-def _sync_is_standaard() -> bool:
-    return all(opslag.meta_get(s) in (None, "") for s in ("sync_uren", "venster_maanden_terug", "venster_weken_vooruit"))
+def _sync_is_default() -> bool:
+    return all(storage.meta_get(s) in (None, "") for s in ("sync_hours", "window_months_back", "window_weeks_ahead"))
 
 
-def _titel_voorbeeld() -> tuple[str, bool, dict]:
+def _title_example() -> tuple[str, bool, dict]:
     """De titel van je eerstvolgende dienst, of dat een echte dienst is, en de velden daarvan (voor de live weergave)."""
-    dag = vandaag()
-    diensten = opslag.zichtbare_diensten(opslag.diensten_tussen(dag, dag + timedelta(days=90)))
-    echt = bool(diensten)
-    dienst = diensten[0] if diensten else {
-        "datum": dag, "start_minuten": 540, "eind_minuten": 1050, "winkel": "Sittard",
-        "afdeling": "Verkoop", "pauze_minuten": 30, "totaal_minuten": 450, "uurcode_id": None,
+    day = today()
+    shifts = storage.visible_shifts(storage.shifts_between(day, day + timedelta(days=90)))
+    real = bool(shifts)
+    shift = shifts[0] if shifts else {
+        "date": day, "start_minutes": 540, "end_minutes": 1050, "store": "Sittard",
+        "department": "Verkoop", "break_minutes": 30, "total_minutes": 450, "hour_code_id": None,
     }
-    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
-    waarden = agenda_titel.waarden(dienst, codes)
-    sjabloon = opslag.icloud_titel()
-    if not sjabloon:
-        return titel_dienst(int(dienst["eind_minuten"]), dienst.get("winkel") or ""), echt, waarden
-    return agenda_titel.maak_titel(sjabloon, dienst, codes), echt, waarden
+    codes = {c["id"]: (c["code"], c["name"]) for c in storage.read_hour_codes()}
+    values = event_title.values(shift, codes)
+    template = storage.icloud_title()
+    if not template:
+        return shift_title(int(shift["end_minutes"]), shift.get("store") or ""), real, values
+    return event_title.make_title(template, shift, codes), real, values
 
 
-@app.route("/instellingen/gegevens", methods=["POST"])
-def gegevens_opslaan():
-    _naam, _wachtwoord, bron = opslag.inloggegevens()
-    if bron == "addon":
-        flash("De inloggegevens staan in de add-onconfiguratie. Wijzig ze daar.", "fout")
-        return redirect(url_for("instellingen"))
-    gebruikersnaam = (request.form.get("gebruikersnaam") or "").strip()
-    wachtwoord = request.form.get("wachtwoord")
-    if not gebruikersnaam:
-        flash("Vul een gebruikersnaam in.", "fout")
-        return redirect(url_for("instellingen"))
+@app.route("/settings/record", methods=["POST"])
+def save_credentials():
+    _name, _password, source = storage.credentials()
+    if source == "addon":
+        flash("De inloggegevens staan in de add-onconfiguratie. Wijzig ze daar.", "error")
+        return redirect(url_for("settings"))
+    username = (request.form.get("username") or "").strip()
+    password = request.form.get("password")
+    if not username:
+        flash("Vul een gebruikersnaam in.", "error")
+        return redirect(url_for("settings"))
     # Leeg veld: het bestaande wachtwoord laten staan. Anders kun je de
     # naam niet wijzigen zonder het wachtwoord opnieuw te typen.
-    if wachtwoord == "":
-        wachtwoord = None
-        if not opslag.lees_geheim().get("wachtwoord"):
-            flash("Vul ook het wachtwoord in. De app bewaart het lokaal, versleuteld is het niet.", "fout")
-            return redirect(url_for("instellingen"))
-    opslag.schrijf_geheim(gebruikersnaam, wachtwoord)
+    if password == "":
+        password = None
+        if not storage.read_secret().get("password"):
+            flash("Vul ook het wachtwoord in. De app bewaart het lokaal, versleuteld is het niet.", "error")
+            return redirect(url_for("settings"))
+    storage.write_secret(username, password)
     # Een nieuw wachtwoord hoort niet verder te gaan met het oude token.
-    opslag.meta_set("access_token", None)
-    opslag.meta_set("token_geldig_tot", None)
-    flash("Inloggegevens opgeslagen. Tik op Vernieuwen om ze te proberen.", "gelukt")
-    return redirect(url_for("instellingen"))
+    storage.meta_set("access_token", None)
+    storage.meta_set("token_valid_until", None)
+    flash("Inloggegevens opgeslagen. Tik op Vernieuwen om ze te proberen.", "success")
+    return redirect(url_for("settings"))
 
 
-@app.route("/instellingen/wekkers", methods=["POST"])
-def wekkers_opslaan():
-    anders = request.form.getlist("filiaal_anders")
-    filialen = [
-        (anders[n] if n < len(anders) and anders[n].strip() else keuze)
-        for n, keuze in enumerate(request.form.getlist("filiaal"))
+@app.route("/settings/alarms", methods=["POST"])
+def save_alarms():
+    otherwise = request.form.getlist("branch_other")
+    branches = [
+        (otherwise[n] if n < len(otherwise) and otherwise[n].strip() else choice)
+        for n, choice in enumerate(request.form.getlist("branch"))
     ]
-    regels, fout = wekker_module.regels_uit_formulier(
-        filialen, [request.form.getlist(f"uurcode_{n}") for n in range(len(filialen))],
-        request.form.getlist("begin"), request.form.getlist("wekker"),
-        request.form.getlist("weg"),
+    rules, error = alarm_module.rules_from_form(
+        branches, [request.form.getlist(f"hour_code_{n}") for n in range(len(branches))],
+        request.form.getlist("begin"), request.form.getlist("alarm"),
+        request.form.getlist("removed"),
     )
-    if fout:
-        flash(fout, "fout")
-        return redirect(url_for("instellingen"))
-    opslag.schrijf_wekkerregels(regels)
-    flash("Wekkerregels opgeslagen. Tik op Nu synchroniseren om ze meteen in je agenda te zetten.", "gelukt")
-    return redirect(url_for("instellingen"))
+    if error:
+        flash(error, "error")
+        return redirect(url_for("settings"))
+    storage.write_alarm_rules(rules)
+    flash("Wekkerregels opgeslagen. Tik op Nu synchroniseren om ze meteen in je agenda te zetten.", "success")
+    return redirect(url_for("settings"))
 
 
-def _wekker_context() -> dict:
+def _alarm_context() -> dict:
     """De regels en per regel de uurcodes om uit te kiezen."""
-    codes = [c for c in opslag.lees_uurcodes() if c["tonen"]]
-    bekend = {c["code"] for c in codes}
-    rijen = []
-    for regel in opslag.lees_wekkerregels() + [None]:
-        gekozen = set(regel["uurcodes"]) if regel else set()
-        keuzes = [{"code": c["code"], "naam": c["naam"], "aan": c["code"] in gekozen} for c in codes]
+    codes = [c for c in storage.read_hour_codes() if c["show"]]
+    known = {c["code"] for c in codes}
+    rows = []
+    for rule in storage.read_alarm_rules() + [None]:
+        chosen = set(rule["hour_codes"]) if rule else set()
+        choices = [{"code": c["code"], "name": c["name"], "enabled": c["code"] in chosen} for c in codes]
         # Een code die niet meer bij de zichtbare diensten hoort blijft staan, zodat hij niet stil verdwijnt.
-        keuzes += [{"code": code, "naam": "niet meer zichtbaar", "aan": True} for code in sorted(gekozen - bekend)]
-        rijen.append({
-            "filiaal": regel["filiaal"] if regel else "",
-            "begin": wekker_module.minuten_naar_klok(regel["begin"]) if regel else "",
-            "wekker": wekker_module.minuten_naar_klok(regel["wekker"]) if regel else "",
-            "keuzes": keuzes,
-            "nieuw": regel is None,
+        choices += [{"code": code, "name": "niet meer zichtbaar", "enabled": True} for code in sorted(chosen - known)]
+        rows.append({
+            "branch": rule["branch"] if rule else "",
+            "begin": alarm_module.minutes_to_clock(rule["begin"]) if rule else "",
+            "alarm": alarm_module.minutes_to_clock(rule["alarm"]) if rule else "",
+            "choices": choices,
+            "new": rule is None,
         })
-    filialen = opslag.filialen_in_rooster()
-    bekend = {f["waarde"].casefold() for f in filialen}
-    for rij in rijen:
+    branches = storage.branches_in_schedule()
+    known = {f["value"].casefold() for f in branches}
+    for row in rows:
         # Een filiaal uit een bestaande regel dat niet (meer) in je rooster staat blijft kiesbaar.
-        rij["filialen"] = filialen + (
-            [{"waarde": rij["filiaal"], "tekst": rij["filiaal"]}]
-            if rij["filiaal"] and rij["filiaal"].casefold() not in bekend else []
+        row["branches"] = branches + (
+            [{"value": row["branch"], "text": row["branch"]}]
+            if row["branch"] and row["branch"].casefold() not in known else []
         )
-    return {"rijen": rijen}
+    return {"rows": rows}
 
 
-@app.route("/instellingen/rooster", methods=["POST"])
-def rooster_opslaan():
-    opslag.meta_set("uurcode_markeren", "1" if request.form.get("markeren") else "0")
-    flash("Opgeslagen.", "gelukt")
-    return redirect(url_for("instellingen"))
+@app.route("/settings/schedule", methods=["POST"])
+def save_schedule_settings():
+    storage.meta_set("mark_hour_codes", "1" if request.form.get("mark") else "0")
+    flash("Opgeslagen.", "success")
+    return redirect(url_for("settings"))
 
 
-@app.route("/instellingen/synchronisatie", methods=["POST"])
-def synchronisatie_opslaan():
-    if request.form.get("herstel"):
-        opslag.wis_synchronisatie()
-        flash("Het interval en het venster staan weer op de standaard.", "gelukt")
-        return redirect(url_for("instellingen"))
+@app.route("/settings/sync", methods=["POST"])
+def save_sync_settings():
+    if request.form.get("reset"):
+        storage.clear_sync()
+        flash("Het interval en het venster staan weer op de standaard.", "success")
+        return redirect(url_for("settings"))
     try:
-        uren = int(request.form.get("uren") or "")
-        maanden = int(request.form.get("maanden") or "")
-        weken = int(request.form.get("weken") or "")
+        hours = int(request.form.get("hours") or "")
+        months = int(request.form.get("months") or "")
+        weeks = int(request.form.get("weeks") or "")
     except ValueError:
-        flash("Vul bij alle drie de velden een geheel getal in.", "fout")
-        return redirect(url_for("instellingen"))
-    if not 1 <= uren <= 168:
-        flash("Kies een interval tussen 1 en 168 uur.", "fout")
-    elif not 0 <= maanden <= opslag.MAX_MAANDEN_TERUG:
-        flash(f"Kies tussen 0 en {opslag.MAX_MAANDEN_TERUG} maanden terug.", "fout")
-    elif not 1 <= weken <= opslag.MAX_WEKEN_VOORUIT:
-        flash(f"Kies tussen 1 en {opslag.MAX_WEKEN_VOORUIT} weken vooruit.", "fout")
+        flash("Vul bij alle drie de velden een geheel getal in.", "error")
+        return redirect(url_for("settings"))
+    if not 1 <= hours <= 168:
+        flash("Kies een interval tussen 1 en 168 uur.", "error")
+    elif not 0 <= months <= storage.MAX_MONTHS_BACK:
+        flash(f"Kies tussen 0 en {storage.MAX_MONTHS_BACK} maanden terug.", "error")
+    elif not 1 <= weeks <= storage.MAX_WEEKS_AHEAD:
+        flash(f"Kies tussen 1 en {storage.MAX_WEEKS_AHEAD} weken vooruit.", "error")
     else:
-        opslag.zet_synchronisatie(uren, maanden, weken)
-        flash("Opgeslagen. Een groter venster wordt bij de volgende synchronisatie opgehaald. Tik op Nu synchroniseren om het meteen te doen.", "gelukt")
-    return redirect(url_for("instellingen"))
+        storage.put_sync(hours, months, weeks)
+        flash("Opgeslagen. Een groter venster wordt bij de volgende synchronisatie opgehaald. Tik op Nu synchroniseren om het meteen te doen.", "success")
+    return redirect(url_for("settings"))
 
 
-@app.route("/instellingen/uurcodes", methods=["POST"])
-def uurcodes_opslaan():
-    alle = [int(x) for x in request.form.getlist("alle") if x.isdigit()]
-    aan = {int(x) for x in request.form.getlist("tonen") if x.isdigit()}
-    opslag.zet_uurcode_keuzes({i: i in aan for i in alle})
-    flash("Uurcodes opgeslagen.", "gelukt")
-    return redirect(url_for("instellingen"))
+@app.route("/settings/hour_codes", methods=["POST"])
+def save_hour_codes():
+    all_ = [int(x) for x in request.form.getlist("all") if x.isdigit()]
+    enabled = {int(x) for x in request.form.getlist("show") if x.isdigit()}
+    storage.put_hour_code_choices({i: i in enabled for i in all_})
+    flash("Uurcodes opgeslagen.", "success")
+    return redirect(url_for("settings"))
 
 
-@app.route("/instellingen/uurcodes/herstel", methods=["POST"])
-def uurcodes_herstellen():
-    opslag.wis_uurcode_keuzes()
-    flash("Uurcodes staan weer op de standaard van MyManus.", "gelukt")
-    return redirect(url_for("instellingen"))
+@app.route("/settings/hour_codes/reset", methods=["POST"])
+def reset_hour_codes():
+    storage.clear_hour_code_choices()
+    flash("Uurcodes staan weer op de standaard van MyManus.", "success")
+    return redirect(url_for("settings"))
 
 
-@app.route("/vernieuwen", methods=["POST"])
-def vernieuwen():
-    uitkomst, bericht = voer_sync_uit()
-    if uitkomst == "bezig":
-        flash("Er loopt al een synchronisatie.", "fout")
-    elif uitkomst == "fout":
-        flash(bericht, "fout")
+@app.route("/sync", methods=["POST"])
+def refresh():
+    outcome, message = run_sync()
+    if outcome == "running":
+        flash("Er loopt al een synchronisatie.", "error")
+    elif outcome == "error":
+        flash(message, "error")
     else:
-        flash(bericht, "gelukt")
-    return redirect(_terug(url_for("rooster")))
+        flash(message, "success")
+    return redirect(_back(url_for("schedule")))
 
 
-@app.route("/instellingen/diagnose", methods=["POST"])
-def diagnose_export():
+@app.route("/settings/diagnostics", methods=["POST"])
+def export_diagnostics():
     """Download met wat MyManus aanlevert, zonder id's en namen."""
     if not _SYNC.acquire(blocking=False):
-        flash("Er loopt al een synchronisatie. Probeer het zo opnieuw.", "fout")
-        return redirect(url_for("instellingen"))
+        flash("Er loopt al een synchronisatie. Probeer het zo opnieuw.", "error")
+        return redirect(url_for("settings"))
     try:
-        tekst = diagnose.maak_export(ManusClient(), opslag, nu().date())
-    except ManusFout as fout:
-        flash(str(fout), "fout")
-        return redirect(url_for("instellingen"))
+        text = diagnostics.make_export(ManusClient(), storage, now().date())
+    except ManusError as error:
+        flash(str(error), "error")
+        return redirect(url_for("settings"))
     except Exception:
         log.exception("Diagnose-export liep vast")
-        flash("De export is mislukt. Kijk in het add-onlog voor de technische melding.", "fout")
-        return redirect(url_for("instellingen"))
+        flash("De export is mislukt. Kijk in het add-onlog voor de technische melding.", "error")
+        return redirect(url_for("settings"))
     finally:
         _SYNC.release()
     return Response(
-        tekst,
+        text,
         mimetype="text/plain; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="rooster-diagnose.txt"', "Cache-Control": "no-store"},
     )
 
 
-def voer_sync_uit() -> tuple[str, str]:
+def run_sync() -> tuple[str, str]:
     if not _SYNC.acquire(blocking=False):
-        return "bezig", ""
+        return "running", ""
     try:
-        moment = nu()
-        opslag.meta_set("laatste_poging", moment.replace(microsecond=0).isoformat())
-        verslag = synchroniseer(ManusClient(), opslag, moment.date())
-        if verslag["waarschuwingen"]:
-            opslag.meta_set("laatste_fout", " ".join(verslag["waarschuwingen"]))
+        moment = now()
+        storage.meta_set("last_attempt", moment.replace(microsecond=0).isoformat())
+        report = synchronize(ManusClient(), storage, moment.date())
+        if report["warnings"]:
+            storage.meta_set("last_error", " ".join(report["warnings"]))
         else:
-            opslag.meta_set("laatste_fout", "")
-        opslag.meta_set("laatste_gelukt", moment.replace(microsecond=0).isoformat())
-        tekst = (
-            f"Rooster bijgewerkt: {verslag['weken']} weken opgehaald, "
-            f"{verslag['periodes']} periodeoverzicht bewaard."
+            storage.meta_set("last_error", "")
+        storage.meta_set("last_success", moment.replace(microsecond=0).isoformat())
+        text = (
+            f"Rooster bijgewerkt: {report['weeks']} weken opgehaald, "
+            f"{report['periods']} periodeoverzicht bewaard."
         )
-        if verslag["waarschuwingen"]:
-            tekst += " " + verslag["waarschuwingen"][0]
-        tekst += _icloud_na_sync(moment.date())
-        tekst += _ha_na_sync(moment.date())
-        log.info("Sync klaar, %s weken", verslag["weken"])
-        return "gelukt", tekst
-    except ManusFout as fout:
-        opslag.meta_set("laatste_fout", str(fout))
-        log.info("Sync mislukt: %s", fout)
-        return "fout", str(fout)
+        if report["warnings"]:
+            text += " " + report["warnings"][0]
+        text += _icloud_after_sync(moment.date())
+        text += _ha_after_sync(moment.date())
+        log.info("Sync klaar, %s weken", report["weeks"])
+        return "success", text
+    except ManusError as error:
+        storage.meta_set("last_error", str(error))
+        log.info("Sync mislukt: %s", error)
+        return "error", str(error)
     except Exception:
         log.exception("Sync liep vast")
-        opslag.meta_set("laatste_fout", "Synchroniseren is mislukt.")
-        return "fout", "Synchroniseren is mislukt. Kijk in het add-onlog voor de technische melding."
+        storage.meta_set("last_error", "Synchroniseren is mislukt.")
+        return "error", "Synchroniseren is mislukt. Kijk in het add-onlog voor de technische melding."
     finally:
         _SYNC.release()
 
 
-def _icloud_na_sync(vandaag: date) -> str:
+def _icloud_after_sync(today: date) -> str:
     """Na een geslaagde MyManus-sync. Een fout hier laat het rooster staan."""
     try:
-        verslag = spiegel_naar_icloud(opslag, vandaag)
+        report = mirror_to_icloud(storage, today)
     except Exception:
         log.exception("iCloud-agenda liep vast")
-        opslag.zet_icloud_status(fout="De agenda bij Apple is niet bijgewerkt.")
+        storage.put_icloud_status(error="De agenda bij Apple is niet bijgewerkt.")
         return " De agenda bij Apple is niet bijgewerkt."
-    if not verslag.get("gedaan"):
-        fout = verslag.get("fout") or ""
-        return f" {fout}" if fout else ""
-    tekst = " " + tekst_van_verslag(verslag) + "."
-    if verslag.get("fout"):
-        tekst += " " + verslag["fout"]
-    return tekst
+    if not report.get("completed"):
+        error = report.get("error") or ""
+        return f" {error}" if error else ""
+    text = " " + report_text(report) + "."
+    if report.get("error"):
+        text += " " + report["error"]
+    return text
 
 
-def _ha_na_sync(vandaag: date) -> str:
+def _ha_after_sync(today: date) -> str:
     """Na een geslaagde MyManus-sync. Een fout hier laat het rooster staan."""
     try:
-        verslag = spiegel_naar_ha(opslag, vandaag)
+        report = mirror_to_ha(storage, today)
     except Exception:
         log.exception("Home Assistant-agenda liep vast")
-        opslag.zet_ha_status(fout="De Home Assistant-agenda is niet bijgewerkt.")
+        storage.put_ha_status(error="De Home Assistant-agenda is niet bijgewerkt.")
         return " De Home Assistant-agenda is niet bijgewerkt."
-    if not verslag.get("gedaan"):
-        fout = verslag.get("fout") or ""
-        return f" {fout}" if fout else ""
-    tekst = " " + ha_tekst_van_verslag(verslag) + "."
-    if verslag.get("fout"):
-        tekst += " " + verslag["fout"]
-    return tekst
+    if not report.get("completed"):
+        error = report.get("error") or ""
+        return f" {error}" if error else ""
+    text = " " + ha_report_text(report) + "."
+    if report.get("error"):
+        text += " " + report["error"]
+    return text
 
 
-def _sync_nodig() -> bool:
-    _naam, _wachtwoord, bron = opslag.inloggegevens()
-    if bron == "geen":
+def _sync_due() -> bool:
+    _name, _password, source = storage.credentials()
+    if source == "none":
         return False
-    laatste = opslag.meta_get("laatste_poging")
-    if not laatste:
+    latest = storage.meta_get("last_attempt")
+    if not latest:
         return True
     try:
-        toen = datetime.fromisoformat(laatste)
+        then = datetime.fromisoformat(latest)
     except ValueError:
         return True
-    if toen.tzinfo is None:
-        toen = toen.replace(tzinfo=AMSTERDAM)
-    return nu() - toen >= timedelta(hours=opslag.sync_uren())
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=AMSTERDAM)
+    return now() - then >= timedelta(hours=storage.sync_hours())
 
 
-def _ha_eerste_keer() -> None:
+def _ha_first_fill() -> None:
     """Na de update naar 1.12.0 staat de Home Assistant-agenda aan maar is hij nog niet gevuld.
 
     Dat wachten we niet af tot de volgende MyManus-sync (tot sync_uren uur later):
     het rooster staat al in de database. Een mislukte poging komt met de gewone sync terug.
     """
-    inst = opslag.lees_ha()
-    if not inst["aan"] or not ha_beschikbaar() or opslag.meta_get("ha_laatste") or opslag.meta_get("ha_fout"):
+    conf = storage.read_ha()
+    if not conf["enabled"] or not ha_available() or storage.meta_get("ha_last") or storage.meta_get("ha_error"):
         return
     if not _SYNC.acquire(blocking=False):
         return
     try:
         log.info("Home Assistant-agenda voor het eerst vullen")
-        _ha_na_sync(nu().date())
+        _ha_after_sync(now().date())
     finally:
         _SYNC.release()
 
 
-def achtergrondlus() -> None:
+def background_loop() -> None:
     # Niet meteen bij het starten: Home Assistant is dan zelf nog bezig,
     # en een mislukte eerste poging hoort geen herstartstorm te worden.
     time.sleep(20)
     try:
-        _ha_eerste_keer()
+        _ha_first_fill()
     except Exception:
         log.exception("Eerste vulling van de Home Assistant-agenda sloeg over")
     while True:
         try:
-            if _sync_nodig():
-                voer_sync_uit()
+            if _sync_due():
+                run_sync()
         except Exception:
             log.exception("Achtergrondsync sloeg over")
         time.sleep(60)
 
 
-def _log_instellen() -> None:
-    niveau = os.environ.get("LOG_LEVEL", "info").upper()
-    if niveau == "NOTICE":
-        niveau = "INFO"
-    if niveau == "FATAL":
-        niveau = "CRITICAL"
-    if niveau == "TRACE":
-        niveau = "DEBUG"
-    logging.basicConfig(level=getattr(logging, niveau, logging.INFO), format="%(levelname)s %(message)s")
+def _configure_logging() -> None:
+    level_ = os.environ.get("LOG_LEVEL", "info").upper()
+    if level_ == "NOTICE":
+        level_ = "INFO"
+    if level_ == "FATAL":
+        level_ = "CRITICAL"
+    if level_ == "TRACE":
+        level_ = "DEBUG"
+    logging.basicConfig(level=getattr(logging, level_, logging.INFO), format="%(levelname)s %(message)s")
 
 
 if __name__ == "__main__":
-    _log_instellen()
+    _configure_logging()
     # 0.0.0.0 omdat de Supervisor de container via het docker-netwerk bereikt,
     # niet via localhost binnen de container.
-    poort = int(os.environ.get("PORT", "8099"))
-    if os.environ.get("ROOSTER_GEEN_ACHTERGROND") != "1":
-        threading.Thread(target=achtergrondlus, name="sync", daemon=True).start()
+    port = int(os.environ.get("PORT", "8099"))
+    if os.environ.get("ROOSTER_NO_BACKGROUND") != "1":
+        threading.Thread(target=background_loop, name="sync", daemon=True).start()
     from waitress import serve
 
-    log.info("Rooster luistert op poort %s", poort)
-    serve(app, host="0.0.0.0", port=poort, threads=4)
+    log.info("Rooster luistert op poort %s", port)
+    serve(app, host="0.0.0.0", port=port, threads=4)

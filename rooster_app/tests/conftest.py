@@ -17,48 +17,48 @@ sys.path.insert(0, str(APP_DIR))
 
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rooster-tests-")
 os.environ["SECRET_KEY"] = "sleutel-voor-de-tests"
-os.environ["INGRESS_NETWERK"] = "127.0.0.0/8"
-os.environ["ROOSTER_GEEN_ACHTERGROND"] = "1"
+os.environ["INGRESS_NETWORK"] = "127.0.0.0/8"
+os.environ["ROOSTER_NO_BACKGROUND"] = "1"
 # De bedrijfsnaam staat in de add-on-configuratie; de tests gebruiken een voorbeeldnaam.
 pathlib.Path(os.environ["DATA_DIR"], "options.json").write_text('{"tenant": "intergamma"}', encoding="utf-8")
 
 import main  # noqa: E402
-import opslag  # noqa: E402
+import storage  # noqa: E402
 
-TABELLEN = [
-    "diensten",
-    "verlof",
-    "periodesamenvatting",
+TABLES = [
+    "shifts",
+    "leave",
+    "period_summary",
     "meta",
 ]
 
 INGRESS = {"X-Ingress-Path": "/"}
 
 
-def _leeg():
-    with opslag.verbinding() as conn:
-        for tabel in TABELLEN:
-            conn.execute(f"DELETE FROM {tabel}")
-    geheim = pathlib.Path(opslag.GEHEIM_PATH)
-    if geheim.exists():
-        geheim.unlink()
-    icloud = pathlib.Path(opslag.ICLOUD_PATH)
+def _empty():
+    with storage.connection() as conn:
+        for table in TABLES:
+            conn.execute(f"DELETE FROM {table}")
+    secret = pathlib.Path(storage.SECRET_PATH)
+    if secret.exists():
+        secret.unlink()
+    icloud = pathlib.Path(storage.ICLOUD_PATH)
     if icloud.exists():
         icloud.unlink()
-    opties = pathlib.Path(opslag.DATA_DIR) / "options.json"
-    if opties.exists():
-        opties.unlink()
-    toegang = pathlib.Path(main.TOEGANG_PATH)
-    if toegang.exists():
-        toegang.unlink()
-    main.MISLUKT.clear()
+    options = pathlib.Path(storage.DATA_DIR) / "options.json"
+    if options.exists():
+        options.unlink()
+    access = pathlib.Path(main.ACCESS_PATH)
+    if access.exists():
+        access.unlink()
+    main.FAILED.clear()
 
 
 @pytest.fixture(autouse=True)
-def schoon():
-    _leeg()
+def clean():
+    _empty()
     yield
-    _leeg()
+    _empty()
 
 
 @pytest.fixture
@@ -67,9 +67,9 @@ def client():
     return main.app.test_client()
 
 
-def csrf_uit(html: str) -> str:
+def csrf_from(html: str) -> str:
     import re
 
-    gevonden = re.search(r'name="csrf_token" value="([^"]+)"', html)
-    assert gevonden, html[:500]
-    return gevonden.group(1)
+    found = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    assert found, html[:500]
+    return found.group(1)

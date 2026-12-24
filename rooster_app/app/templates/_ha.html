@@ -1,29 +1,29 @@
 {# De groep Home Assistant-agenda op Instellingen. #}
-{% set bezig = icloud_taak and icloud_taak.status == 'bezig' %}
-{% if not ha.beschikbaar %}
+{% set running = icloud_task and icloud_task.status == 'running' %}
+{% if not ha.available %}
 <section class="kaart">
   <h2>Home Assistant-agenda</h2>
   <p class="zacht">Deze agenda werkt alleen in de add-on, omdat de app dan met Home Assistant kan praten.</p>
 </section>
-{% elif not bezig %}
-{% if ha.aan %}
+{% elif not running %}
+{% if ha.enabled %}
 <section class="kaart">
   <h2>Home Assistant-agenda</h2>
   {% if ha.entity %}
-  <p>Je rooster staat in de agenda <b>{{ ha.agenda_naam or ha.entity }}</b>.</p>
+  <p>Je rooster staat in de agenda <b>{{ ha.calendar_name or ha.entity }}</b>.</p>
   {% else %}
-  <p>Er is nog geen agenda gekozen. Bij de volgende synchronisatie maakt de app er een met de naam <b>{{ ha.naam or ha.standaardnaam }}</b>, of gebruikt een agenda die al zo heet.</p>
+  <p>Er is nog geen agenda gekozen. Bij de volgende synchronisatie maakt de app er een met de naam <b>{{ ha.name or ha.default_name }}</b>, of gebruikt een agenda die al zo heet.</p>
   {% endif %}
-  <p class="zacht">Laatste keer: {{ ha.laatste|geleden }}{% if ha.verslag %}. {{ ha.verslag }}{% endif %}.</p>
-  {% if ha.fout %}<p class="melding fout">{{ ha.fout }}</p>{% endif %}
-  <p><a class="knop secundair" href="{{ url_for('agendas.ha_naam_vraag') }}">Naam wijzigen</a></p>
-  <p style="margin-top:12px"><a class="gevaar-link" href="{{ url_for('agendas.ha_uitzetten_vraag') }}">Home Assistant-agenda uitzetten</a></p>
+  <p class="zacht">Laatste keer: {{ ha.latest|ago }}{% if ha.report %}. {{ ha.report }}{% endif %}.</p>
+  {% if ha.error %}<p class="melding error">{{ ha.error }}</p>{% endif %}
+  <p><a class="knop secundair" href="{{ url_for('calendars.edit_ha_name') }}">Naam wijzigen</a></p>
+  <p style="margin-top:12px"><a class="gevaar-link" href="{{ url_for('calendars.confirm_disable_ha') }}">Home Assistant-agenda uitzetten</a></p>
 </section>
 {% else %}
 <section class="kaart">
   <h2>Home Assistant-agenda</h2>
   <p>De Home Assistant-agenda staat uit. Je diensten staan dan niet in de agenda van Home Assistant.</p>
-  <form method="post" action="{{ url_for('agendas.ha_aanzetten') }}">
+  <form method="post" action="{{ url_for('calendars.enable_ha') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit">Aanzetten en agenda vullen</button>
   </form>

@@ -1,21 +1,21 @@
-"""Schrijf het rooster naar een bestaande iCloud-agenda via CalDAV.
+"""Schrijf it schedule to one bestaande iCloud-calendar via CalDAV.
 
-Alleen afspraken met ons kenmerk worden aangeraakt. De rest van een
-gedeelde gezinsagenda blijft staan, ook afspraken van een ouder script.
-Die haal je zelf weg. Wissel je van agenda, dan kun je de eigen afspraken
-in de vorige agenda eerst bekijken en daarna weghalen.
+Alleen events met ours marker worden aangeraakt. De rest first_day one
+gedeelde gezinsagenda blijft stay, ook events first_day one ouder script.
+Die haal je zelf removed. Wissel je first_day calendar, dan kun je de own events
+in de previous calendar first bekijken en daarna weghalen.
 
-De aanroepen zijn vast: principal, calendar-home, de ledenlijst, een
-rapport over het venster, en PUT/DELETE met ETag. Daarom volstaat de
-standaardbibliotheek. Een extra pakket met native bibliotheken past niet
-bij het Alpine-image.
+De calls zijn fixed: principal, calendar-home, de ledenlijst, one
+query_report over it window, en PUT/DELETE met ETag. Daarom volstaat de
+standaardbibliotheek. Een extra pakket met native bibliotheken past not
+bij it Alpine-image.
 
-Een calendar-query alleen is niet genoeg. iCloud kan daarin nog een
-afspraak teruggeven die in de Agenda-app al weg is. De ledenlijst
-(PROPFIND, Depth 1) is wat er nú in de agenda staat. Een href die daar
-niet in zit, zetten we opnieuw. Een ctag of sync-token slaan we niet op
-en gebruiken we niet om een ronde over te slaan: "niets veranderd" klopt
-dan net niet.
+Een calendar-query only is not genoeg. iCloud kan daarin still one
+event teruggeven that in de Agenda-app al removed is. De ledenlijst
+(PROPFIND, Depth 1) is wat there nú in de calendar connection_state. Een href that daar
+not in zit, zetten we again. Een ctag or sync-token slaan we not on
+en gebruiken we not om one ronde over to slaan: "niets changed" klopt
+dan net not.
 """
 from __future__ import annotations
 
@@ -27,104 +27,104 @@ import xml.etree.ElementTree as ElementTree
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from agenda import ics_voor_icloud, kern_van_ics, zelfde_afspraak
-from wekker import met_wekkers
+from ics import ics_for_icloud, core_of_ics, same_event
+from alarm import with_alarms
 
 log = logging.getLogger("rooster")
 
-BASIS = "https://caldav.icloud.com/"
+BASE = "https://caldav.icloud.com/"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
-_MAX_OPRUIMEN = 200
+_MAX_CLEANUP = 200
 
 
-class IcloudFout(Exception):
-    def __init__(self, bericht: str, status: int | None = None):
-        super().__init__(bericht)
+class IcloudError(Exception):
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
         self.status = status
 
 
-class _GeenAutomatischeRedirect(urllib.request.HTTPRedirectHandler):
+class _NoneAutomaticRedirect(urllib.request.HTTPRedirectHandler):
     """urlopen volgt anders zelf, en stuurt Authorization naar de nieuwe host."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def standaard_opener(methode: str, url: str, headers: dict, body: bytes | None, timeout: float):
-    opener = urllib.request.build_opener(_GeenAutomatischeRedirect)
-    verzoek = urllib.request.Request(url, data=body, headers=headers, method=methode)
+def default_opener(method: str, url: str, headers: dict, body: bytes | None, timeout: float):
+    opener = urllib.request.build_opener(_NoneAutomaticRedirect)
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with opener.open(verzoek, timeout=timeout) as antwoord:
-            return antwoord.status, _koppen(antwoord.headers), antwoord.read()
-    except urllib.error.HTTPError as fout:
-        return fout.code, _koppen(fout.headers), fout.read()
-    except urllib.error.URLError as fout:
-        raise IcloudFout("De iCloud-agenda is niet bereikbaar. Probeer het later opnieuw.") from fout
+        with opener.open(req, timeout=timeout) as answer:
+            return answer.status, _response_headers(answer.headers), answer.read()
+    except urllib.error.HTTPError as error:
+        return error.code, _response_headers(error.headers), error.read()
+    except urllib.error.URLError as error:
+        raise IcloudError("De iCloud-agenda is niet bereikbaar. Probeer het later opnieuw.") from error
 
 
-def _koppen(headers) -> dict:
+def _response_headers(headers) -> dict:
     if headers is None:
         return {}
-    return {str(sleutel): str(waarde) for sleutel, waarde in headers.items()}
+    return {str(key): str(value) for key, value in headers.items()}
 
 
-def _kop(koppen: dict, naam: str) -> str | None:
-    for sleutel, waarde in koppen.items():
-        if sleutel.lower() == naam.lower():
-            return waarde
+def _header(response_headers: dict, name: str) -> str | None:
+    for key, value in response_headers.items():
+        if key.lower() == name.lower():
+            return value
     return None
 
 
 def _icloud_url(url: str) -> bool:
-    stuk = urllib.parse.urlparse(url)
-    host = (stuk.hostname or "").lower()
-    return stuk.scheme == "https" and (host == "icloud.com" or host.endswith(".icloud.com"))
+    piece = urllib.parse.urlparse(url)
+    host = (piece.hostname or "").lower()
+    return piece.scheme == "https" and (host == "icloud.com" or host.endswith(".icloud.com"))
 
 
-def _lokale_naam(tag: str) -> str:
+def _local_name(tag: str) -> str:
     if tag.startswith("{"):
         return tag.split("}", 1)[1]
     return tag
 
 
-def _tekst(element) -> str:
+def _text(element) -> str:
     return "".join(element.itertext()).strip()
 
 
-def _kind(element, naam: str):
+def _kind(element, name: str):
     for kind in element:
-        if _lokale_naam(kind.tag) == naam:
+        if _local_name(kind.tag) == name:
             return kind
     return None
 
 
-def _soorten(element) -> set[str]:
-    return {_lokale_naam(kind.tag) for kind in element}
+def _kinds(element) -> set[str]:
+    return {_local_name(kind.tag) for kind in element}
 
 
 class IcloudClient:
-    def __init__(self, email: str, wachtwoord: str, opener=None, timeout: float = 20):
+    def __init__(self, email: str, password: str, opener=None, timeout: float = 20):
         self._email = email
-        self._wachtwoord = wachtwoord
-        self._opener = opener or standaard_opener
+        self._password = password
+        self._opener = opener or default_opener
         self._timeout = timeout
 
-    def _agenda_home(self) -> str:
-        principal = self._eigenschap(BASIS, "current-user-principal", diepte="0", caldav=False)
+    def _calendar_home(self) -> str:
+        principal = self._attribute(BASE, "current-user-principal", depth="0", caldav=False)
         if not principal:
-            raise IcloudFout("Apple gaf geen account terug.")
-        home = self._eigenschap(principal, "calendar-home-set", diepte="0", caldav=True)
+            raise IcloudError("Apple gaf geen account terug.")
+        home = self._attribute(principal, "calendar-home-set", depth="0", caldav=True)
         if not home:
-            raise IcloudFout("Apple gaf geen agenda's terug.")
+            raise IcloudError("Apple gaf geen agenda's terug.")
         return home
 
-    def agenda_lijst(self) -> list[dict]:
+    def calendar_listing(self) -> list[dict]:
         """Agendanamen, inclusief agenda's die met dit account gedeeld zijn."""
-        home = self._agenda_home()
-        antwoorden, eind = self._propfind(home, _AGENDA_VRAAG, diepte="1")
-        return _agenda_namen(antwoorden, eind)
+        home = self._calendar_home()
+        answers, end = self._propfind(home, _CALENDAR_QUERY, depth="1")
+        return _calendar_names(answers, end)
 
-    def maak_agenda(self, naam: str) -> dict:
+    def create_calendar(self, name: str) -> dict:
         """Een nieuwe, lege agenda voor afspraken (CalDAV MKCALENDAR).
 
         Geeft naam en adres terug zoals Apple ze daarna zelf noemt.
@@ -132,54 +132,54 @@ class IcloudClient:
         import secrets
         from xml.sax.saxutils import escape
 
-        naam = (naam or "").strip()
-        if not naam:
-            raise IcloudFout("Geef de nieuwe agenda een naam.")
-        if any(a["naam"].lower() == naam.lower() for a in self.agenda_lijst()):
-            raise IcloudFout(f"Er is al een agenda met de naam {naam}.")
-        home = self._agenda_home()
+        name = (name or "").strip()
+        if not name:
+            raise IcloudError("Geef de nieuwe agenda een naam.")
+        if any(a["name"].lower() == name.lower() for a in self.calendar_listing()):
+            raise IcloudError(f"Er is al een agenda met de naam {name}.")
+        home = self._calendar_home()
         url = urllib.parse.urljoin(home if home.endswith("/") else home + "/", secrets.token_hex(16).upper() + "/")
-        vraag = (
+        question = (
             '<?xml version="1.0" encoding="utf-8"?>'
             '<c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop>'
-            f"<d:displayname>{escape(naam)}</d:displayname>"
+            f"<d:displayname>{escape(name)}</d:displayname>"
             '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>'
             "</d:prop></d:set></c:mkcalendar>"
         )
-        self._eis_icloud(url)
-        status, _koppen, _ruw, _eind = self._verzoek(
+        self._require_icloud(url)
+        status, _response_headers, _raw, _end = self._req(
             "MKCALENDAR",
             url,
-            self._koppen_met({"Content-Type": "application/xml; charset=utf-8"}),
-            vraag.encode("utf-8"),
+            self._headers_with({"Content-Type": "application/xml; charset=utf-8"}),
+            question.encode("utf-8"),
         )
         if status == 405 or status == 501:
-            raise IcloudFout(
+            raise IcloudError(
                 "Apple laat het aanmaken van een agenda hier niet toe. "
                 "Maak de agenda in de Agenda-app en haal de lijst opnieuw op.",
                 status,
             )
-        self._eis_ok(status, (201, 200))
-        for agenda in self.agenda_lijst():
-            if _zelfde_agenda(agenda["url"], url) or agenda["naam"] == naam:
-                return {"naam": agenda["naam"], "url": agenda["url"]}
-        raise IcloudFout("De agenda is aangemaakt, maar staat nog niet in de lijst van Apple. Haal de lijst zo opnieuw op.")
+        self._require_ok(status, (201, 200))
+        for calendar in self.calendar_listing():
+            if _same_calendar(calendar["url"], url) or calendar["name"] == name:
+                return {"name": calendar["name"], "url": calendar["url"]}
+        raise IcloudError("De agenda is aangemaakt, maar staat nog niet in de lijst van Apple. Haal de lijst zo opnieuw op.")
 
-    def agenda_info(self, agenda_url: str) -> dict:
+    def calendar_info(self, calendar_url: str) -> dict:
         """Naam en adres van deze ene agenda. 404: de keuze bestaat niet meer."""
-        self._eis_icloud(agenda_url)
-        antwoorden, eind = self._propfind(agenda_url, _AGENDA_VRAAG, diepte="0")
-        for antwoord in antwoorden:
-            soorten = set(antwoord["props"].get("resourcetype", "").split())
-            if "calendar" not in soorten:
+        self._require_icloud(calendar_url)
+        answers, end = self._propfind(calendar_url, _CALENDAR_QUERY, depth="0")
+        for answer in answers:
+            kinds = set(answer["props"].get("resourcetype", "").split())
+            if "calendar" not in kinds:
                 continue
-            url = urllib.parse.urljoin(eind, antwoord["href"])
+            url = urllib.parse.urljoin(end, answer["href"])
             if not url.endswith("/"):
                 url += "/"
-            return {"naam": antwoord["props"].get("displayname") or "", "url": url}
-        raise IcloudFout("Die agenda is geen agenda meer.", 404)
+            return {"name": answer["props"].get("displayname") or "", "url": url}
+        raise IcloudError("Die agenda is geen agenda meer.", 404)
 
-    def afspraken(self, agenda_url: str, van: date, tot: date) -> list[dict]:
+    def events(self, calendar_url: str, first_day: date, last_day: date) -> list[dict]:
         """Afspraken in het venster die écht in deze agenda staan.
 
         Eerst de leden. Een calendar-query kan na verwijderen in de
@@ -187,218 +187,218 @@ class IcloudClient:
         Geeft het rapport niets, dan lezen we onze eigen bestanden uit de
         ledenlijst, anders lijkt de agenda leeg terwijl ze er nog staan.
         """
-        self._eis_icloud(agenda_url)
-        leden = self._leden(agenda_url)
-        start, einde = _bereik_utc(van, tot)
-        status, _koppen_antwoord, ruw, eind = self._verzoek(
+        self._require_icloud(calendar_url)
+        members = self._members(calendar_url)
+        start, finish = _range_utc(first_day, last_day)
+        status, _resp_headers, raw, end = self._req(
             "REPORT",
-            agenda_url,
-            self._koppen_met({
+            calendar_url,
+            self._headers_with({
                 "Depth": "1",
                 "Content-Type": "application/xml; charset=utf-8",
                 # Zonder dit kan een tussenlaag het vorige rapport teruggeven.
                 "Cache-Control": "no-cache",
             }),
-            _rapport(start, einde),
+            _query_report(start, finish),
         )
-        self._eis_ok(status, (207, 200))
+        self._require_ok(status, (207, 200))
         # Relatieve hrefs horen bij de server die uiteindelijk antwoordde,
         # niet bij het adres van vóór een doorverwijzing.
-        return _afspraken_die_er_staan(self, _afspraken_uit(ruw, eind), leden)
+        return _events_still_present(self, _events_from(raw, end), members)
 
-    def _leden(self, agenda_url: str) -> list[dict]:
-        antwoorden, eind = self._propfind(agenda_url, _LEDEN_VRAAG, diepte="1")
-        uit = []
-        for antwoord in antwoorden:
+    def _members(self, calendar_url: str) -> list[dict]:
+        answers, end = self._propfind(calendar_url, _MEMBERS_QUERY, depth="1")
+        out = []
+        for answer in answers:
             # Een 404 in de ledenlijst is geen afspraak die er nog staat.
-            if antwoord.get("weg"):
+            if answer.get("removed"):
                 continue
-            soorten = set(antwoord["props"].get("resourcetype", "").split())
+            kinds = set(answer["props"].get("resourcetype", "").split())
             # De agenda zelf staat ook in het antwoord. Dat is geen afspraak.
-            if soorten & {"collection", "calendar", "schedule-inbox", "schedule-outbox"}:
+            if kinds & {"collection", "calendar", "schedule-inbox", "schedule-outbox"}:
                 continue
-            href = urllib.parse.urljoin(eind, antwoord["href"])
-            if not href or _norm_href(href) == _norm_href(agenda_url):
+            href = urllib.parse.urljoin(end, answer["href"])
+            if not href or _norm_href(href) == _norm_href(calendar_url):
                 continue
             if not _icloud_url(href):
                 continue
-            uit.append({"href": href, "etag": antwoord["props"].get("getetag") or None})
-        return uit
+            out.append({"href": href, "etag": answer["props"].get("getetag") or None})
+        return out
 
     def haal(self, href: str) -> dict | None:
-        self._eis_icloud(href)
-        status, koppen, ruw, _eind = self._verzoek("GET", href, self._koppen_met({}), None)
+        self._require_icloud(href)
+        status, response_headers, raw, _end = self._req("GET", href, self._headers_with({}), None)
         if status == 404:
             return None
-        self._eis_ok(status, (200,))
-        return {"href": href, "etag": _kop(koppen, "ETag"), "ics": ruw.decode("utf-8", errors="replace")}
+        self._require_ok(status, (200,))
+        return {"href": href, "etag": _header(response_headers, "ETag"), "ics": raw.decode("utf-8", errors="replace")}
 
-    def schrijf(self, href: str, ics: str, etag: str | None, kenmerk: str) -> None:
+    def write(self, href: str, ics: str, etag: str | None, marker: str) -> None:
         """Nieuwe afspraak met If-None-Match, bestaande met If-Match.
 
         Een 412 betekent dat de afspraak intussen veranderde. We kijken dan
         één keer of hij nog van ons is. Van iemand anders overschrijven we niet.
         """
-        self._eis_icloud(href)
-        self._zet(href, ics, etag, kenmerk, opnieuw=True)
+        self._require_icloud(href)
+        self._put(href, ics, etag, marker, again=True)
 
-    def verwijder(self, href: str, etag: str | None, kenmerk: str) -> None:
+    def delete(self, href: str, etag: str | None, marker: str) -> None:
         if not etag:
-            raise IcloudFout("Een afspraak zonder ETag wordt niet verwijderd.")
-        self._eis_icloud(href)
-        self._wis(href, etag, kenmerk, opnieuw=True)
+            raise IcloudError("Een afspraak zonder ETag wordt niet verwijderd.")
+        self._require_icloud(href)
+        self._wipe(href, etag, marker, again=True)
 
-    def _zet(self, href: str, ics: str, etag: str | None, kenmerk: str, opnieuw: bool) -> None:
+    def _put(self, href: str, ics: str, etag: str | None, marker: str, again: bool) -> None:
         extra = {"Content-Type": "text/calendar; charset=utf-8"}
         if etag:
             extra["If-Match"] = etag
         else:
             extra["If-None-Match"] = "*"
-        status, _koppen_antwoord, _ruw, _eind = self._verzoek(
-            "PUT", href, self._koppen_met(extra), ics.encode("utf-8")
+        status, _resp_headers, _raw, _end = self._req(
+            "PUT", href, self._headers_with(extra), ics.encode("utf-8")
         )
         if status in (200, 201, 204):
             return
         # If-Match op een afspraak die intussen uit de agenda is, is 404.
         # De lokale herinnering aan die ETag klopt dan niet. Opnieuw zetten
         # zonder ETag, dus met If-None-Match *.
-        if status == 404 and etag and opnieuw:
-            self._zet(href, ics, None, kenmerk, opnieuw=False)
+        if status == 404 and etag and again:
+            self._put(href, ics, None, marker, again=False)
             return
-        if status != 412 or not opnieuw:
-            self._eis_ok(status, (200, 201, 204))
+        if status != 412 or not again:
+            self._require_ok(status, (200, 201, 204))
             return
-        bestaand = self.haal(href)
-        if bestaand is None:
+        existing = self.haal(href)
+        if existing is None:
             # GET 404: ook weg. Zelfde herstel, niet als fout laten staan.
             if etag:
-                self._zet(href, ics, None, kenmerk, opnieuw=False)
+                self._put(href, ics, None, marker, again=False)
                 return
-            raise IcloudFout("De afspraak kon niet worden gezet.", 412)
-        if not van_ons(bestaand["ics"], kenmerk):
-            raise IcloudFout("Er staat al een andere afspraak op dit adres. Hij blijft staan.", 412)
-        self._zet(href, ics, bestaand.get("etag"), kenmerk, opnieuw=False)
+            raise IcloudError("De afspraak kon niet worden gezet.", 412)
+        if not ours(existing["ics"], marker):
+            raise IcloudError("Er staat al een andere afspraak op dit adres. Hij blijft staan.", 412)
+        self._put(href, ics, existing.get("etag"), marker, again=False)
 
-    def _wis(self, href: str, etag: str, kenmerk: str, opnieuw: bool) -> None:
-        status, _koppen_antwoord, _ruw, _eind = self._verzoek(
-            "DELETE", href, self._koppen_met({"If-Match": etag}), None
+    def _wipe(self, href: str, etag: str, marker: str, again: bool) -> None:
+        status, _resp_headers, _raw, _end = self._req(
+            "DELETE", href, self._headers_with({"If-Match": etag}), None
         )
         if status in (200, 204, 404):
             return
-        if status != 412 or not opnieuw:
-            self._eis_ok(status, (200, 204, 404))
+        if status != 412 or not again:
+            self._require_ok(status, (200, 204, 404))
             return
-        bestaand = self.haal(href)
-        if bestaand is None:
+        existing = self.haal(href)
+        if existing is None:
             return
-        if not van_ons(bestaand["ics"], kenmerk):
-            raise IcloudFout("Die afspraak is niet van deze app. Hij blijft staan.", 412)
-        if not bestaand.get("etag"):
-            raise IcloudFout("De afspraak kon niet worden verwijderd.", 412)
-        self._wis(href, bestaand["etag"], kenmerk, opnieuw=False)
+        if not ours(existing["ics"], marker):
+            raise IcloudError("Die afspraak is niet van deze app. Hij blijft staan.", 412)
+        if not existing.get("etag"):
+            raise IcloudError("De afspraak kon niet worden verwijderd.", 412)
+        self._wipe(href, existing["etag"], marker, again=False)
 
-    def _eigenschap(self, url: str, naam: str, diepte: str, caldav: bool) -> str | None:
-        vraag = (_PROPFIND_CALDAV if caldav else _PROPFIND).format(naam=naam)
-        antwoorden, eind = self._propfind(url, vraag, diepte)
-        for antwoord in antwoorden:
-            href = antwoord["props"].get(naam)
+    def _attribute(self, url: str, name: str, depth: str, caldav: bool) -> str | None:
+        question = (_PROPFIND_CALDAV if caldav else _PROPFIND).format(name=name)
+        answers, end = self._propfind(url, question, depth)
+        for answer in answers:
+            href = answer["props"].get(name)
             if href:
-                return urllib.parse.urljoin(eind, href)
+                return urllib.parse.urljoin(end, href)
         return None
 
-    def _propfind(self, url: str, vraag: str, diepte: str) -> tuple[list[dict], str]:
-        self._eis_icloud(url)
-        status, _koppen_antwoord, ruw, eind = self._verzoek(
+    def _propfind(self, url: str, question: str, depth: str) -> tuple[list[dict], str]:
+        self._require_icloud(url)
+        status, _resp_headers, raw, end = self._req(
             "PROPFIND",
             url,
-            self._koppen_met({
-                "Depth": diepte,
+            self._headers_with({
+                "Depth": depth,
                 "Content-Type": "application/xml; charset=utf-8",
                 "Cache-Control": "no-cache",
             }),
-            vraag.encode("utf-8"),
+            question.encode("utf-8"),
         )
-        self._eis_ok(status, (207, 200))
-        return _multistatus(ruw), eind
+        self._require_ok(status, (207, 200))
+        return _multistatus(raw), end
 
-    def _basis_autorisatie(self) -> str:
+    def _base_authorization(self) -> str:
         import base64
 
-        token = base64.b64encode(f"{self._email}:{self._wachtwoord}".encode("utf-8")).decode("ascii")
+        token = base64.b64encode(f"{self._email}:{self._password}".encode("utf-8")).decode("ascii")
         return f"Basic {token}"
 
-    def _koppen_met(self, extra: dict) -> dict:
-        koppen = {
-            "Authorization": self._basis_autorisatie(),
+    def _headers_with(self, extra: dict) -> dict:
+        response_headers = {
+            "Authorization": self._base_authorization(),
             "User-Agent": "Rooster-add-on",
         }
-        koppen.update(extra)
-        return koppen
+        response_headers.update(extra)
+        return response_headers
 
-    def _verzoek(self, methode: str, url: str, headers: dict, body: bytes | None, sprongen: int = 0):
-        if sprongen > 5:
-            raise IcloudFout("Apple stuurde te veel doorverwijzingen.")
-        self._eis_icloud(url)
+    def _req(self, method: str, url: str, headers: dict, body: bytes | None, hops: int = 0):
+        if hops > 5:
+            raise IcloudError("Apple stuurde te veel doorverwijzingen.")
+        self._require_icloud(url)
         # Niet de binnengekomen Authorization doorsturen. Die zetten we
         # hier opnieuw, en alleen omdat deze host nog van Apple is.
-        te_sturen = {
-            sleutel: waarde
-            for sleutel, waarde in headers.items()
-            if sleutel.lower() != "authorization"
+        to_send = {
+            key: value
+            for key, value in headers.items()
+            if key.lower() != "authorization"
         }
-        te_sturen["Authorization"] = self._basis_autorisatie()
-        status, koppen, ruw = self._opener(methode, url, te_sturen, body, self._timeout)
+        to_send["Authorization"] = self._base_authorization()
+        status, response_headers, raw = self._opener(method, url, to_send, body, self._timeout)
         if status in (301, 302, 307, 308):
-            doel = _kop(koppen, "Location")
-            if not doel:
-                raise IcloudFout("Apple stuurde een doorverwijzing zonder adres.", status)
-            zonder = {
-                sleutel: waarde
-                for sleutel, waarde in headers.items()
-                if sleutel.lower() != "authorization"
+            target = _header(response_headers, "Location")
+            if not target:
+                raise IcloudError("Apple stuurde een doorverwijzing zonder adres.", status)
+            without = {
+                key: value
+                for key, value in headers.items()
+                if key.lower() != "authorization"
             }
-            return self._verzoek(
-                methode, urllib.parse.urljoin(url, doel), zonder, body, sprongen + 1
+            return self._req(
+                method, urllib.parse.urljoin(url, target), without, body, hops + 1
             )
         if status == 401:
-            raise IcloudFout(
+            raise IcloudError(
                 "Apple weigerde het e-mailadres of het app-wachtwoord.",
                 401,
             )
-        return status, koppen, ruw, url
+        return status, response_headers, raw, url
 
-    def _eis_icloud(self, url: str) -> None:
+    def _require_icloud(self, url: str) -> None:
         if not _icloud_url(url):
             # Het app-wachtwoord gaat alleen naar Apple, ook niet via een redirect.
-            raise IcloudFout("Die agenda staat niet bij iCloud.")
+            raise IcloudError("Die agenda staat niet bij iCloud.")
 
-    def _eis_ok(self, status: int, verwacht: tuple[int, ...]) -> None:
-        if status in verwacht:
+    def _require_ok(self, status: int, expected: tuple[int, ...]) -> None:
+        if status in expected:
             return
         if status == 401:
-            raise IcloudFout(
+            raise IcloudError(
                 "Apple weigerde het e-mailadres of het app-wachtwoord.",
                 401,
             )
         if status == 403:
-            raise IcloudFout("Apple geeft geen toegang tot deze agenda.", 403)
-        raise IcloudFout(f"De iCloud-agenda antwoordde met een fout ({status}).", status)
+            raise IcloudError("Apple geeft geen toegang tot deze agenda.", 403)
+        raise IcloudError(f"De iCloud-agenda antwoordde met een fout ({status}).", status)
 
 
 _PROPFIND = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:">
-  <d:prop><d:{naam}/></d:prop>
+  <d:prop><d:{name}/></d:prop>
 </d:propfind>
 """
 
 # calendar-home-set hoort bij CalDAV, niet bij DAV. Een DAV-naam levert niets op.
 _PROPFIND_CALDAV = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
-  <d:prop><c:{naam}/></d:prop>
+  <d:prop><c:{name}/></d:prop>
 </d:propfind>
 """
 
-_AGENDA_VRAAG = """<?xml version="1.0" encoding="utf-8"?>
+_CALENDAR_QUERY = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop>
     <d:resourcetype/>
@@ -410,7 +410,7 @@ _AGENDA_VRAAG = """<?xml version="1.0" encoding="utf-8"?>
 # getetag hoort bij de leden, niet bij de agendanaam. Depth 1 op de agenda
 # geeft elk .ics-bestand dat er nú staat. Een sync-token vragen we niet:
 # die zou een ronde kunnen overslaan op een oude "niets veranderd".
-_LEDEN_VRAAG = """<?xml version="1.0" encoding="utf-8"?>
+_MEMBERS_QUERY = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:">
   <d:prop>
     <d:getetag/>
@@ -420,7 +420,7 @@ _LEDEN_VRAAG = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def _rapport(start: str, einde: str) -> bytes:
+def _query_report(start: str, finish: str) -> bytes:
     # time-range is exclusief aan het eind en hoort in UTC, met een Z.
     # Zonder die vorm of zonder Depth: 1 antwoordt iCloud uit een cache:
     # weggehaalde afspraken komen terug, of het rapport is leeg. Het
@@ -435,7 +435,7 @@ def _rapport(start: str, einde: str) -> bytes:
   <c:filter>
     <c:comp-filter name="VCALENDAR">
       <c:comp-filter name="VEVENT">
-        <c:time-range start="{start}" end="{einde}"/>
+        <c:time-range start="{start}" end="{finish}"/>
       </c:comp-filter>
     </c:comp-filter>
   </c:filter>
@@ -444,171 +444,171 @@ def _rapport(start: str, einde: str) -> bytes:
     return xml.encode("utf-8")
 
 
-def _bereik_utc(van: date, tot: date) -> tuple[str, str]:
-    start = datetime(van.year, van.month, van.day, tzinfo=AMSTERDAM).astimezone(timezone.utc)
-    einde = datetime(tot.year, tot.month, tot.day, tzinfo=AMSTERDAM) + timedelta(days=1)
-    einde = einde.astimezone(timezone.utc)
-    return start.strftime("%Y%m%dT%H%M%SZ"), einde.strftime("%Y%m%dT%H%M%SZ")
+def _range_utc(first_day: date, last_day: date) -> tuple[str, str]:
+    start = datetime(first_day.year, first_day.month, first_day.day, tzinfo=AMSTERDAM).astimezone(timezone.utc)
+    finish = datetime(last_day.year, last_day.month, last_day.day, tzinfo=AMSTERDAM) + timedelta(days=1)
+    finish = finish.astimezone(timezone.utc)
+    return start.strftime("%Y%m%dT%H%M%SZ"), finish.strftime("%Y%m%dT%H%M%SZ")
 
 
-def _parse(ruw: bytes):
-    if not ruw:
-        raise IcloudFout("Apple stuurde geen leesbaar antwoord.")
+def _parse(raw: bytes):
+    if not raw:
+        raise IcloudError("Apple stuurde geen leesbaar antwoord.")
     try:
-        return ElementTree.fromstring(ruw)
-    except ElementTree.ParseError as fout:
-        raise IcloudFout("Apple stuurde geen leesbaar antwoord.") from fout
+        return ElementTree.fromstring(raw)
+    except ElementTree.ParseError as error:
+        raise IcloudError("Apple stuurde geen leesbaar antwoord.") from error
 
 
-def _multistatus(ruw: bytes) -> list[dict]:
-    wortel = _parse(ruw)
-    uit = []
-    for antwoord in wortel.iter():
-        if _lokale_naam(antwoord.tag) != "response":
+def _multistatus(raw: bytes) -> list[dict]:
+    root = _parse(raw)
+    out = []
+    for answer in root.iter():
+        if _local_name(answer.tag) != "response":
             continue
-        href_el = _kind(antwoord, "href")
-        href = _tekst(href_el) if href_el is not None else ""
+        href_el = _kind(answer, "href")
+        href = _text(href_el) if href_el is not None else ""
         # Een status direct op de response, zonder propstat, is een tombstone.
         # calendar-query kan de oude ICS er nog bij zetten nadat de Agenda-app
         # de afspraak weghaalde. Die telt niet als "staat er nog".
-        status_direct = _kind(antwoord, "status")
-        if status_direct is not None and "200" not in _tekst(status_direct):
-            uit.append({"href": href, "props": {}, "weg": True})
+        status_direct = _kind(answer, "status")
+        if status_direct is not None and "200" not in _text(status_direct):
+            out.append({"href": href, "props": {}, "removed": True})
             continue
         props: dict[str, str] = {}
-        for propstat in antwoord:
-            if _lokale_naam(propstat.tag) != "propstat":
+        for propstat in answer:
+            if _local_name(propstat.tag) != "propstat":
                 continue
             status_el = _kind(propstat, "status")
-            if status_el is not None and "200" not in _tekst(status_el):
+            if status_el is not None and "200" not in _text(status_el):
                 continue
             prop = _kind(propstat, "prop")
             if prop is None:
                 continue
-            for veld in prop:
-                naam = _lokale_naam(veld.tag)
-                if naam == "resourcetype":
-                    props["resourcetype"] = " ".join(sorted(_soorten(veld)))
-                elif naam in ("current-user-principal", "calendar-home-set"):
-                    genest = _kind(veld, "href")
-                    if genest is not None:
-                        props[naam] = _tekst(genest)
+            for field in prop:
+                name = _local_name(field.tag)
+                if name == "resourcetype":
+                    props["resourcetype"] = " ".join(sorted(_kinds(field)))
+                elif name in ("current-user-principal", "calendar-home-set"):
+                    nested = _kind(field, "href")
+                    if nested is not None:
+                        props[name] = _text(nested)
                 else:
-                    props[naam] = _tekst(veld)
-        uit.append({"href": href, "props": props, "weg": False})
-    return uit
+                    props[name] = _text(field)
+        out.append({"href": href, "props": props, "removed": False})
+    return out
 
 
-def _agenda_namen(antwoorden: list[dict], home: str) -> list[dict]:
-    gezien: dict[str, int] = {}
-    uit = []
-    for antwoord in antwoorden:
-        soorten = set(antwoord["props"].get("resourcetype", "").split())
-        if "calendar" not in soorten:
+def _calendar_names(answers: list[dict], home: str) -> list[dict]:
+    seen: dict[str, int] = {}
+    out = []
+    for answer in answers:
+        kinds = set(answer["props"].get("resourcetype", "").split())
+        if "calendar" not in kinds:
             continue
-        if soorten & {"schedule-inbox", "schedule-outbox"}:
+        if kinds & {"schedule-inbox", "schedule-outbox"}:
             continue
-        url = urllib.parse.urljoin(home, antwoord["href"])
+        url = urllib.parse.urljoin(home, answer["href"])
         if not _icloud_url(url):
             continue
-        naam = antwoord["props"].get("displayname") or _laatste_stuk(url)
-        gezien[naam] = gezien.get(naam, 0) + 1
-        label = naam if gezien[naam] == 1 else f"{naam} ({gezien[naam]})"
-        uit.append({"naam": naam, "label": label, "url": url})
-    uit.sort(key=lambda agenda: agenda["label"].lower())
-    return uit
+        name = answer["props"].get("displayname") or _last_segment(url)
+        seen[name] = seen.get(name, 0) + 1
+        label = name if seen[name] == 1 else f"{name} ({seen[name]})"
+        out.append({"name": name, "label": label, "url": url})
+    out.sort(key=lambda calendar: calendar["label"].lower())
+    return out
 
 
-def _laatste_stuk(url: str) -> str:
-    pad = urllib.parse.urlparse(url).path.rstrip("/")
-    return pad.rsplit("/", 1)[-1] or "Agenda"
+def _last_segment(url: str) -> str:
+    path = urllib.parse.urlparse(url).path.rstrip("/")
+    return path.rsplit("/", 1)[-1] or "Agenda"
 
 
-def _afspraken_uit(ruw: bytes, agenda_url: str) -> list[dict]:
+def _events_from(raw: bytes, calendar_url: str) -> list[dict]:
     """Alleen een VEVENT die de server nog als bestaand antwoordt.
 
     Een 404 of een kalenderhuls zonder afspraak komt hier niet uit. De UID
     komt uit die ICS, niet uit een lokale lijst. Een href van een andere
     agenda valt er later uit, bij het vergelijken.
     """
-    uit = []
-    for antwoord in _multistatus(ruw):
-        if antwoord.get("weg"):
+    out = []
+    for answer in _multistatus(raw):
+        if answer.get("removed"):
             continue
-        ics = antwoord["props"].get("calendar-data") or ""
+        ics = answer["props"].get("calendar-data") or ""
         if "BEGIN:VEVENT" not in ics:
             continue
-        href = urllib.parse.urljoin(agenda_url, antwoord["href"])
+        href = urllib.parse.urljoin(calendar_url, answer["href"])
         if not _icloud_url(href):
             continue
-        uit.append({
+        out.append({
             "href": href,
-            "etag": antwoord["props"].get("getetag") or None,
+            "etag": answer["props"].get("getetag") or None,
             "ics": ics,
         })
-    return uit
+    return out
 
 
-def van_ons(ics: str, kenmerk: str) -> bool:
-    kern = kern_van_ics(ics)
+def ours(ics: str, marker: str) -> bool:
+    core = core_of_ics(ics)
     return (
-        kern["uid"].startswith("rooster-app-")
-        and kern["uid"].endswith(f"@{kenmerk}")
-        and kern["kenmerk"] == kenmerk
+        core["uid"].startswith("rooster-app-")
+        and core["uid"].endswith(f"@{marker}")
+        and core["marker"] == marker
     )
 
 
-def van_ons_vorm(ics: str) -> bool:
+def our_shape(ics: str) -> bool:
     """Van deze app, ook als het kenmerk in het bestand weg is.
 
     UID-voorvoegsel en X-ROOSTER-APP horen bij elkaar. Een gezinsafspraak
     heeft geen van beide.
     """
-    kern = kern_van_ics(ics)
-    kenmerk = kern["kenmerk"]
-    return bool(kenmerk) and (
-        kern["uid"].startswith("rooster-app-") and kern["uid"].endswith(f"@{kenmerk}")
+    core = core_of_ics(ics)
+    marker = core["marker"]
+    return bool(marker) and (
+        core["uid"].startswith("rooster-app-") and core["uid"].endswith(f"@{marker}")
     )
 
 
-def _kenmerk_uit_ics(ics: str) -> str | None:
-    if not van_ons_vorm(ics):
+def _marker_from_ics(ics: str) -> str | None:
+    if not our_shape(ics):
         return None
-    return kern_van_ics(ics)["kenmerk"] or None
+    return core_of_ics(ics)["marker"] or None
 
 
-def _datum_uit_veld(waarde: str) -> date | None:
-    cijfers = "".join(teken for teken in waarde if teken.isdigit())
-    if len(cijfers) < 8:
+def _date_from_field(value: str) -> date | None:
+    digits = "".join(symbol for symbol in value if symbol.isdigit())
+    if len(digits) < 8:
         return None
     try:
-        return date(int(cijfers[0:4]), int(cijfers[4:6]), int(cijfers[6:8]))
+        return date(int(digits[0:4]), int(digits[4:6]), int(digits[6:8]))
     except ValueError:
         return None
 
 
-def _periode_uit_kern(kern: dict) -> tuple[date, date] | None:
-    start = _datum_uit_veld(kern.get("start") or "")
-    einde_veld = kern.get("einde") or ""
-    einde = _datum_uit_veld(einde_veld)
-    if start is None or einde is None:
+def _period_from_core(core: dict) -> tuple[date, date] | None:
+    start = _date_from_field(core.get("start") or "")
+    finish_field = core.get("finish") or ""
+    finish = _date_from_field(finish_field)
+    if start is None or finish is None:
         return None
-    cijfers = "".join(teken for teken in einde_veld if teken.isdigit())
+    digits = "".join(symbol for symbol in finish_field if symbol.isdigit())
     # Een hele dag heeft een exclusieve DTEND. Middernacht is hetzelfde:
     # de afspraak hoort niet meer bij die volgende dag.
-    if len(cijfers) == 8 or einde_veld.endswith("T000000"):
-        einde = einde - timedelta(days=1)
-    if einde < start:
-        einde = start
-    return start, einde
+    if len(digits) == 8 or finish_field.endswith("T000000"):
+        finish = finish - timedelta(days=1)
+    if finish < start:
+        finish = start
+    return start, finish
 
 
-def overlapt_venster(ics: str, van: date, tot: date) -> bool:
-    periode = _periode_uit_kern(kern_van_ics(ics))
-    if periode is None:
+def overlaps_window(ics: str, first_day: date, last_day: date) -> bool:
+    period = _period_from_core(core_of_ics(ics))
+    if period is None:
         return False
-    begin, eind = periode
-    return begin <= tot and eind >= van
+    begin, end = period
+    return begin <= last_day and end >= first_day
 
 
 def _norm_href(url: str) -> str:
@@ -616,28 +616,28 @@ def _norm_href(url: str) -> str:
     return urllib.parse.unquote(urllib.parse.urlparse(url).path).rstrip("/")
 
 
-def _lijkt_op_ons_bestand(href: str) -> bool:
+def _looks_like_our_file(href: str) -> bool:
     """Bestandsnaam die deze app zelf gekozen heeft.
 
     Alleen die halen we op als het rapport ze mist. Een gezinsafspraak
     heeft een andere naam en blijft ongelezen.
     """
-    naam = _norm_href(href).rsplit("/", 1)[-1]
-    return naam.startswith("rooster-app-") and naam.endswith(".ics")
+    name = _norm_href(href).rsplit("/", 1)[-1]
+    return name.startswith("rooster-app-") and name.endswith(".ics")
 
 
-def _afspraken_die_er_staan(client, rapport: list[dict], leden: list[dict]) -> list[dict]:
-    leden_per_pad = {_norm_href(lid["href"]): lid for lid in leden}
-    uit = []
-    gezien = set()
+def _events_still_present(client, query_report: list[dict], members: list[dict]) -> list[dict]:
+    members_by_path = {_norm_href(member["href"]): member for member in members}
+    out = []
+    seen = set()
     spoken = 0
-    for afspraak in rapport:
-        sleutel = _norm_href(afspraak["href"])
-        if sleutel not in leden_per_pad:
+    for event in query_report:
+        key = _norm_href(event["href"])
+        if key not in members_by_path:
             spoken += 1
             continue
-        uit.append(afspraak)
-        gezien.add(sleutel)
+        out.append(event)
+        seen.add(key)
     if spoken:
         log.info(
             "iCloud-rapport noemde %s afspraken die niet meer in de agenda staan",
@@ -646,24 +646,24 @@ def _afspraken_die_er_staan(client, rapport: list[dict], leden: list[dict]) -> l
     # Een leeg of onvolledig rapport mag onze eigen bestanden niet verbergen.
     # Die staan dan nog in de ledenlijst; zonder ze te lezen zouden we ze
     # er een tweede keer naast zetten.
-    for sleutel, lid in leden_per_pad.items():
-        if sleutel in gezien or not _lijkt_op_ons_bestand(lid["href"]):
+    for key, member in members_by_path.items():
+        if key in seen or not _looks_like_our_file(member["href"]):
             continue
-        opgehaald = client.haal(lid["href"])
-        if opgehaald is None:
+        fetched = client.haal(member["href"])
+        if fetched is None:
             continue
-        if not opgehaald.get("etag"):
-            opgehaald["etag"] = lid.get("etag")
-        uit.append(opgehaald)
-    return uit
+        if not fetched.get("etag"):
+            fetched["etag"] = member.get("etag")
+        out.append(fetched)
+    return out
 
 
-def href_voor(agenda_url: str, uid: str) -> str:
-    basis = agenda_url if agenda_url.endswith("/") else agenda_url + "/"
-    return basis + urllib.parse.quote(uid, safe="") + ".ics"
+def href_for(calendar_url: str, uid: str) -> str:
+    base = calendar_url if calendar_url.endswith("/") else calendar_url + "/"
+    return base + urllib.parse.quote(uid, safe="") + ".ics"
 
 
-def spiegel_naar_icloud(opslag, vandaag: date, client=None, opnieuw: bool = False, voortgang=None) -> dict:
+def mirror_to_icloud(storage, today: date, client=None, again: bool = False, progress=None) -> dict:
     """Maak de gekozen agenda gelijk aan het rooster in het sync-venster.
 
     Uit staat: er gaat niets naar Apple. Een fout hier mag het MyManus-rooster
@@ -673,218 +673,218 @@ def spiegel_naar_icloud(opslag, vandaag: date, client=None, opnieuw: bool = Fals
     gelijk lijkt. Nodig als het rapport een weggehaalde afspraak nog
     als aanwezig beschreef. Afspraken van anderen blijven staan.
     """
-    inst = opslag.lees_icloud()
-    if not inst["aan"]:
-        return {"gedaan": False}
-    if not inst["email"] or not inst["wachtwoord"]:
-        return _mislukt(opslag, "Vul je Apple-id en een app-wachtwoord in.")
-    if not inst["agenda_url"]:
-        return _mislukt(opslag, "Kies eerst welke agenda je wilt gebruiken.")
+    conf = storage.read_icloud()
+    if not conf["enabled"]:
+        return {"completed": False}
+    if not conf["email"] or not conf["password"]:
+        return _failed(storage, "Vul je Apple-id en een app-wachtwoord in.")
+    if not conf["calendar_url"]:
+        return _failed(storage, "Kies eerst welke agenda je wilt gebruiken.")
     if client is None:
-        client = IcloudClient(inst["email"], inst["wachtwoord"])
-    van, tot = opslag.bereik(vandaag)
+        client = IcloudClient(conf["email"], conf["password"])
+    first_day, last_day = storage.sync_range(today)
     try:
-        inst = _agenda_vastzetten(opslag, client, inst)
-        return _spiegel(opslag, client, inst, van, tot, inst["agenda_url"], opnieuw, voortgang)
-    except IcloudFout as fout:
-        log.info("iCloud-agenda mislukt (%s)", fout.status or "netwerk")
-        return _mislukt(opslag, str(fout))
+        conf = _pin_calendar(storage, client, conf)
+        return _mirror(storage, client, conf, first_day, last_day, conf["calendar_url"], again, progress)
+    except IcloudError as error:
+        log.info("iCloud-agenda mislukt (%s)", error.status or "network")
+        return _failed(storage, str(error))
 
 
-def _agenda_vastzetten(opslag, client, inst: dict) -> dict:
+def _pin_calendar(storage, client, conf: dict) -> dict:
     """Schrijf naar de agenda die nu nog zo heet.
 
     Het adres in /data kan na een verhuizing bij Apple dood zijn. De naam
     die de server nu teruggeeft, is de naam in het verslag. Een ctag of
     een lokaal opgeslagen lijst afspraken speelt hier geen rol.
     """
-    info_fn = getattr(client, "agenda_info", None)
+    info_fn = getattr(client, "calendar_info", None)
     if info_fn is None:
-        return inst
-    url = inst["agenda_url"]
+        return conf
+    url = conf["calendar_url"]
     try:
         info = info_fn(url)
-    except IcloudFout as fout:
-        if fout.status not in (404, 403):
+    except IcloudError as error:
+        if error.status not in (404, 403):
             raise
-        info = _agenda_op_naam(client, inst.get("agenda_naam") or "")
+        info = _calendar_by_name(client, conf.get("calendar_name") or "")
         if info is None:
-            raise IcloudFout(
+            raise IcloudError(
                 "De gekozen agenda staat niet meer bij iCloud. "
                 "Haal de agenda's opnieuw op en kies opnieuw."
-            ) from fout
-    nieuw_url = info.get("url") or url
-    nieuw_naam = info.get("naam") or inst.get("agenda_naam") or ""
-    if not _zelfde_agenda(nieuw_url, url) or (nieuw_naam and nieuw_naam != inst.get("agenda_naam")):
-        opslag.schrijf_icloud({"agenda_url": nieuw_url, "agenda_naam": nieuw_naam})
-        log.info("iCloud-agenda %s gebruikt het huidige adres", nieuw_naam or "zonder naam")
-    return {**inst, "agenda_url": nieuw_url, "agenda_naam": nieuw_naam}
+            ) from error
+    new_url = info.get("url") or url
+    new_name = info.get("name") or conf.get("calendar_name") or ""
+    if not _same_calendar(new_url, url) or (new_name and new_name != conf.get("calendar_name")):
+        storage.write_icloud({"calendar_url": new_url, "calendar_name": new_name})
+        log.info("iCloud-agenda %s gebruikt het huidige adres", new_name or "zonder naam")
+    return {**conf, "calendar_url": new_url, "calendar_name": new_name}
 
 
-def _agenda_op_naam(client, naam: str) -> dict | None:
-    lijst_fn = getattr(client, "agenda_lijst", None)
-    if not naam or lijst_fn is None:
+def _calendar_by_name(client, name: str) -> dict | None:
+    list_fn = getattr(client, "calendar_listing", None)
+    if not name or list_fn is None:
         return None
-    treffers = [agenda for agenda in lijst_fn() if agenda.get("naam") == naam]
-    if len(treffers) != 1:
+    matches = [calendar for calendar in list_fn() if calendar.get("name") == name]
+    if len(matches) != 1:
         return None
-    return {"naam": treffers[0]["naam"], "url": treffers[0]["url"]}
+    return {"name": matches[0]["name"], "url": matches[0]["url"]}
 
 
-def _zelfde_agenda(links: str, rechts: str) -> bool:
-    return links.rstrip("/") == rechts.rstrip("/")
+def _same_calendar(links: str, right: str) -> bool:
+    return links.rstrip("/") == right.rstrip("/")
 
 
-def _href_in_agenda(href: str, agenda_url: str) -> bool:
+def _href_in_calendar(href: str, calendar_url: str) -> bool:
     """Alleen afspraken op het gekozen adres. Een andere agenda telt niet mee."""
-    pad = _norm_href(href)
-    basis = _norm_href(agenda_url)
-    return pad == basis or pad.startswith(basis + "/")
+    path = _norm_href(href)
+    base = _norm_href(calendar_url)
+    return path == base or path.startswith(base + "/")
 
 
-def _mislukt(opslag, bericht: str) -> dict:
-    opslag.zet_icloud_status(fout=bericht)
-    return {"gedaan": False, "fout": bericht}
+def _failed(storage, message: str) -> dict:
+    storage.put_icloud_status(error=message)
+    return {"completed": False, "error": message}
 
 
-def _spiegel(opslag, client, inst: dict, van: date, tot: date, agenda_url: str, opnieuw: bool = False, voortgang=None) -> dict:
+def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calendar_url: str, again: bool = False, progress=None) -> dict:
     try:
-        gevonden = client.afspraken(agenda_url, van, tot)
-    except IcloudFout:
+        found = client.events(calendar_url, first_day, last_day)
+    except IcloudError:
         raise
     # Eerst kijken wat er al staat. Een nieuw kenmerk uit een leeg bestand
     # zou anders een tweede reeks naast de bestaande diensten zetten.
-    kenmerk = _kenmerk_kiezen(opslag, inst, gevonden)
-    inst = {**inst, "kenmerk": kenmerk}
+    marker = _choose_marker(storage, conf, found)
+    conf = {**conf, "marker": marker}
     # Nieuwe afspraken gaan naar het adres dat we net gecontroleerd hebben,
     # niet naar een standaardagenda en niet naar een url uit een vorige run.
-    gewenst = _gewenste_afspraken(opslag, kenmerk, agenda_url, van, tot)
+    wanted = _wanted_events(storage, marker, calendar_url, first_day, last_day)
     # Alleen de lijst van deze run telt. Een ETag, href of hash in /data
     # zegt niets: de afspraak kan in de agenda-app zijn weggegooid.
     # Ontbreekt hij in de lijst, dan zetten we hem opnieuw met If-None-Match *.
     # Er is geen vroege return op "niets gewijzigd": een lege gewenste lijst
     # en een lege serverlijst zijn allebei een uitkomst, en de balk noemt ze.
-    van_deze_app = {}
-    for afspraak in gevonden:
-        if not van_ons(afspraak["ics"], inst["kenmerk"]):
+    from_this_app = {}
+    for event in found:
+        if not ours(event["ics"], conf["marker"]):
             continue
-        if not _href_in_agenda(afspraak["href"], agenda_url):
+        if not _href_in_calendar(event["href"], calendar_url):
             continue
-        if not overlapt_venster(afspraak["ics"], van, tot):
+        if not overlaps_window(event["ics"], first_day, last_day):
             continue
-        uid = kern_van_ics(afspraak["ics"])["uid"]
-        van_deze_app[uid] = afspraak
+        uid = core_of_ics(event["ics"])["uid"]
+        from_this_app[uid] = event
 
-    aangemaakt = bijgewerkt = verwijderd = 0
-    fouten = []
+    created = updated = deleted = 0
+    errors = []
     # Voor de voortgangsbalk: elke afspraak die we langs gaan is een stap.
-    totaal = len(gewenst) + sum(1 for uid in van_deze_app if uid not in gewenst)
-    klaar = 0
-    if voortgang:
-        voortgang(0, totaal)
-    for uid, nieuw in gewenst.items():
-        bestaand = van_deze_app.get(uid)
-        if voortgang:
-            voortgang(klaar, totaal)
-        klaar += 1
+    total = len(wanted) + sum(1 for uid in from_this_app if uid not in wanted)
+    done = 0
+    if progress:
+        progress(0, total)
+    for uid, new in wanted.items():
+        existing = from_this_app.get(uid)
+        if progress:
+            progress(done, total)
+        done += 1
         try:
-            if bestaand is None:
-                client.schrijf(nieuw["href"], nieuw["ics"], None, inst["kenmerk"])
-                aangemaakt += 1
-            elif opnieuw or not zelfde_afspraak(nieuw["kern"], kern_van_ics(bestaand["ics"])):
+            if existing is None:
+                client.write(new["href"], new["ics"], None, conf["marker"])
+                created += 1
+            elif again or not same_event(new["core"], core_of_ics(existing["ics"])):
                 # opnieuw overschrijft ook een afspraak die er gelijk uitziet.
                 # Bestaat hij intussen niet meer, dan vangt schrijf de 404 op
                 # en zet hem met If-None-Match *.
-                client.schrijf(bestaand["href"], nieuw["ics"], bestaand.get("etag"), inst["kenmerk"])
-                bijgewerkt += 1
-        except IcloudFout as fout:
-            if fout.status == 401:
+                client.write(existing["href"], new["ics"], existing.get("etag"), conf["marker"])
+                updated += 1
+        except IcloudError as error:
+            if error.status == 401:
                 raise
-            fouten.append(str(fout))
+            errors.append(str(error))
     # Wat niet meer in de ontdubbelde lijst zit, halen we weg. Dat is ook
     # een tweede afspraak die 1.3.0 zelf schreef toen de sleutel veranderde.
     # Afspraken zonder ons kenmerk blijven staan.
-    for uid, bestaand in van_deze_app.items():
-        if uid in gewenst:
+    for uid, existing in from_this_app.items():
+        if uid in wanted:
             continue
-        if voortgang:
-            voortgang(klaar, totaal)
-        klaar += 1
+        if progress:
+            progress(done, total)
+        done += 1
         try:
-            client.verwijder(bestaand["href"], bestaand.get("etag"), inst["kenmerk"])
-            verwijderd += 1
-        except IcloudFout as fout:
-            if fout.status == 401:
+            client.delete(existing["href"], existing.get("etag"), conf["marker"])
+            deleted += 1
+        except IcloudError as error:
+            if error.status == 401:
                 raise
-            fouten.append(str(fout))
+            errors.append(str(error))
 
-    if voortgang:
-        voortgang(totaal, totaal)
-    gevonden_aantal = len(van_deze_app)
-    gewenst_aantal = len(gewenst)
-    naam = inst.get("agenda_naam") or ""
-    verslag = tekst_van_verslag({
-        "agenda_naam": naam,
-        "gewenst": gewenst_aantal,
-        "gevonden": gevonden_aantal,
-        "aangemaakt": aangemaakt,
-        "bijgewerkt": bijgewerkt,
-        "verwijderd": verwijderd,
+    if progress:
+        progress(total, total)
+    found_count = len(from_this_app)
+    wanted_count = len(wanted)
+    name = conf.get("calendar_name") or ""
+    report = report_text({
+        "calendar_name": name,
+        "wanted": wanted_count,
+        "found": found_count,
+        "created": created,
+        "updated": updated,
+        "deleted": deleted,
     })
-    if fouten:
-        verslag += " " + fouten[0]
-    nu = datetime.now(AMSTERDAM).replace(microsecond=0).isoformat()
-    opslag.zet_icloud_status(verslag=verslag, fout=fouten[0] if fouten else "", laatste=nu)
+    if errors:
+        report += " " + errors[0]
+    now = datetime.now(AMSTERDAM).replace(microsecond=0).isoformat()
+    storage.put_icloud_status(report=report, error=errors[0] if errors else "", latest=now)
     log.info(
         "iCloud-agenda %s: %s gewenst, %s gevonden, %s nieuw, %s bijgewerkt, %s verwijderd",
-        naam or "zonder naam",
-        gewenst_aantal,
-        gevonden_aantal,
-        aangemaakt,
-        bijgewerkt,
-        verwijderd,
+        name or "zonder naam",
+        wanted_count,
+        found_count,
+        created,
+        updated,
+        deleted,
     )
     return {
-        "gedaan": True,
-        "agenda_naam": naam,
-        "gewenst": gewenst_aantal,
-        "gevonden": gevonden_aantal,
-        "aangemaakt": aangemaakt,
-        "bijgewerkt": bijgewerkt,
-        "verwijderd": verwijderd,
-        "fout": fouten[0] if fouten else "",
+        "completed": True,
+        "calendar_name": name,
+        "wanted": wanted_count,
+        "found": found_count,
+        "created": created,
+        "updated": updated,
+        "deleted": deleted,
+        "error": errors[0] if errors else "",
     }
 
 
-def tekst_van_verslag(verslag: dict) -> str:
+def report_text(report: dict) -> str:
     """Tellingen voor de balk en voor Instellingen. Geen 'al gelijk'.
 
     Gewenst is het rooster in het venster. Gevonden is wat er nu van ons
     in de gekozen agenda staat. Zo is een lege gewenste lijst te onderscheiden
     van een agenda die de diensten al had.
     """
-    naam = verslag.get("agenda_naam") or ""
-    kop = f"Agenda {naam}" if naam else "Agenda"
+    name = report.get("calendar_name") or ""
+    header = f"Agenda {name}" if name else "Agenda"
     # Zonder punt. De balk en Instellingen zetten die zelf, anders wordt het '..'.
     return (
-        f"{kop}: {verslag.get('gewenst', 0)} gewenst, "
-        f"{verslag.get('gevonden', 0)} gevonden, "
-        f"{verslag.get('aangemaakt', 0)} nieuw, "
-        f"{verslag.get('bijgewerkt', 0)} bijgewerkt, "
-        f"{verslag.get('verwijderd', 0)} verwijderd"
+        f"{header}: {report.get('wanted', 0)} gewenst, "
+        f"{report.get('found', 0)} gevonden, "
+        f"{report.get('created', 0)} nieuw, "
+        f"{report.get('updated', 0)} bijgewerkt, "
+        f"{report.get('deleted', 0)} verwijderd"
     )
 
 
-def _kenmerken_in(afspraken: list[dict]) -> set[str]:
-    gevonden = set()
-    for afspraak in afspraken:
-        kenmerk = _kenmerk_uit_ics(afspraak.get("ics") or "")
-        if kenmerk:
-            gevonden.add(kenmerk)
-    return gevonden
+def _markers_in(events: list[dict]) -> set[str]:
+    found = set()
+    for event in events:
+        marker = _marker_from_ics(event.get("ics") or "")
+        if marker:
+            found.add(marker)
+    return found
 
 
-def _kenmerk_kiezen(opslag, inst: dict, afspraken: list[dict]) -> str:
+def _choose_marker(storage, conf: dict, events: list[dict]) -> str:
     """Houd het lokale kenmerk, of neem het enige kenmerk uit de agenda over.
 
     Meerdere kenmerken en geen treffer lokaal: niet gokken, en niets nieuws
@@ -892,38 +892,38 @@ def _kenmerk_kiezen(opslag, inst: dict, afspraken: list[dict]) -> str:
     """
     import secrets
 
-    gevonden = _kenmerken_in(afspraken)
-    lokaal = inst.get("kenmerk") or ""
-    if lokaal and (lokaal in gevonden or not gevonden):
-        return lokaal
-    if len(gevonden) == 1:
-        gekozen = next(iter(gevonden))
-        opslag.schrijf_icloud({"kenmerk": gekozen})
-        return gekozen
-    if not gevonden:
-        nieuw = secrets.token_hex(8)
-        opslag.schrijf_icloud({"kenmerk": nieuw})
-        return nieuw
-    raise IcloudFout(
+    found = _markers_in(events)
+    local_ = conf.get("marker") or ""
+    if local_ and (local_ in found or not found):
+        return local_
+    if len(found) == 1:
+        chosen = next(iter(found))
+        storage.write_icloud({"marker": chosen})
+        return chosen
+    if not found:
+        new = secrets.token_hex(8)
+        storage.write_icloud({"marker": new})
+        return new
+    raise IcloudError(
         "In de agenda staan afspraken van meer dan één installatie. "
         "Er is niets nieuws gezet, zodat er geen tweede reeks ontstaat."
     )
 
 
-def _dagen_met_verlof(verlof: list[dict]) -> set[date]:
+def _days_with_leave(leave: list[dict]) -> set[date]:
     """Dagen met verlof de hele dag. Deeldagverlof telt niet: dan werk je wel."""
-    uit: set[date] = set()
-    for rij in verlof:
-        if rij.get("gedeeltelijk") or rij.get("aangevraagd"):
+    out: set[date] = set()
+    for row in leave:
+        if row.get("partial") or row.get("requested"):
             continue
-        dag = rij["van"]
-        while dag <= rij["tot"]:
-            uit.add(dag)
-            dag += timedelta(days=1)
-    return uit
+        day = row["first_day"]
+        while day <= row["last_day"]:
+            out.add(day)
+            day += timedelta(days=1)
+    return out
 
 
-def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: date) -> dict:
+def _wanted_events(storage, marker: str, calendar_url: str, first_day: date, last_day: date) -> dict:
     """Ontdubbelde diensten en verlof in het venster.
 
     Zelfde rijen als het maandscherm: één rij per dag en kloktijd, ook als
@@ -932,155 +932,155 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
     uit deze lijst. Een dienst buiten het venster hoort hier niet in, een
     dienst erbinnen altijd wel.
     """
-    uit = {}
-    sjabloon = opslag.icloud_titel()
-    codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
-    diensten = opslag.zichtbare_diensten(opslag.diensten_tussen(van, tot))
-    regels = opslag.lees_wekkerregels()
-    if regels:
-        diensten = met_wekkers(diensten, codes, regels, _dagen_met_verlof(opslag.alle_verlof()))
-    for dienst in diensten:
-        uid, ics = ics_voor_icloud(
-            dienst, None, kenmerk, alarm_uren=opslag.alarm_uren(),
-            titel_sjabloon=sjabloon, uurcodes=codes,
+    out = {}
+    template = storage.icloud_title()
+    codes = {c["id"]: (c["code"], c["name"]) for c in storage.read_hour_codes()}
+    shifts = storage.visible_shifts(storage.shifts_between(first_day, last_day))
+    lines = storage.read_alarm_rules()
+    if lines:
+        shifts = with_alarms(shifts, codes, lines, _days_with_leave(storage.all_leave()))
+    for shift in shifts:
+        uid, ics = ics_for_icloud(
+            shift, None, marker, reminder_hours=storage.reminder_hours(),
+            title_template=template, hour_codes=codes,
         )
-        uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
-    for verlof in (opslag.alle_verlof() if opslag.verlof_naar_agenda() else []):
-        if verlof["tot"] < van or verlof["van"] > tot:
+        out[uid] = {"href": href_for(calendar_url, uid), "ics": ics, "core": core_of_ics(ics)}
+    for leave in (storage.all_leave() if storage.leave_to_calendar() else []):
+        if leave["last_day"] < first_day or leave["first_day"] > last_day:
             continue
-        uid, ics = ics_voor_icloud(None, verlof, kenmerk, alarm_uren=opslag.alarm_uren())
-        uit[uid] = {"href": href_voor(agenda_url, uid), "ics": ics, "kern": kern_van_ics(ics)}
-    return uit
+        uid, ics = ics_for_icloud(None, leave, marker, reminder_hours=storage.reminder_hours())
+        out[uid] = {"href": href_for(calendar_url, uid), "ics": ics, "core": core_of_ics(ics)}
+    return out
 
 
-def verwijder_eigen_afspraken(opslag, agenda_url: str, kenmerk: str, client=None, voortgang=None) -> dict:
+def delete_own_events(storage, calendar_url: str, marker: str, client=None, progress=None) -> dict:
     """Haal alle afspraken van deze installatie uit één agenda, in alle jaren.
 
     Alleen afspraken met ons eigen kenmerk. Afspraken van anderen, ook van
     een andere installatie van deze add-on, blijven staan. Een fout bij één
     afspraak stopt het wissen niet; ze worden geteld en teruggegeven.
     """
-    inst = opslag.lees_icloud()
-    if not kenmerk:
-        return {"gevonden": 0, "verwijderd": 0, "fouten": []}
+    conf = storage.read_icloud()
+    if not marker:
+        return {"found": 0, "deleted": 0, "errors": []}
     if client is None:
-        client = IcloudClient(inst["email"], inst["wachtwoord"])
-    dag = date.today()
-    van = date(dag.year - 5, 1, 1)
-    tot = date(dag.year + 3, 12, 31)
-    doel = [
-        a for a in client.afspraken(agenda_url, van, tot)
-        if van_ons(a["ics"], kenmerk) and _href_in_agenda(a["href"], agenda_url)
+        client = IcloudClient(conf["email"], conf["password"])
+    day = date.today()
+    first_day = date(day.year - 5, 1, 1)
+    last_day = date(day.year + 3, 12, 31)
+    target = [
+        a for a in client.events(calendar_url, first_day, last_day)
+        if ours(a["ics"], marker) and _href_in_calendar(a["href"], calendar_url)
     ]
-    totaal = len(doel)
-    verwijderd = 0
-    fouten: list[str] = []
-    if voortgang:
-        voortgang(0, totaal)
-    for i, afspraak in enumerate(doel):
+    total = len(target)
+    deleted = 0
+    errors: list[str] = []
+    if progress:
+        progress(0, total)
+    for i, event in enumerate(target):
         try:
-            client.verwijder(afspraak["href"], afspraak.get("etag"), kenmerk)
-            verwijderd += 1
-        except IcloudFout as fout:
-            if fout.status == 401:
+            client.delete(event["href"], event.get("etag"), marker)
+            deleted += 1
+        except IcloudError as error:
+            if error.status == 401:
                 raise
-            fouten.append(str(fout))
-        if voortgang:
-            voortgang(i + 1, totaal)
-    return {"gevonden": totaal, "verwijderd": verwijderd, "fouten": fouten}
+            errors.append(str(error))
+        if progress:
+            progress(i + 1, total)
+    return {"found": total, "deleted": deleted, "errors": errors}
 
 
-def voorbeeld_vorige_agenda(opslag, vandaag: date | None = None, client=None) -> dict:
+def preview_previous_calendar(storage, today: date | None = None, client=None) -> dict:
     """Eigen afspraken in de agenda die je net hebt losgelaten. Nog niets weg."""
-    inst = opslag.lees_icloud()
-    vorige = opslag.lees_vorige_agenda()
-    if not vorige:
-        raise IcloudFout("Er is geen vorige agenda. Er is niets verwijderd.")
-    if not inst["email"] or not inst["wachtwoord"]:
-        raise IcloudFout("Vul eerst het e-mailadres en het app-wachtwoord in.")
+    conf = storage.read_icloud()
+    previous = storage.read_previous_calendar()
+    if not previous:
+        raise IcloudError("Er is geen vorige agenda. Er is niets verwijderd.")
+    if not conf["email"] or not conf["password"]:
+        raise IcloudError("Vul eerst het e-mailadres en het app-wachtwoord in.")
     if client is None:
-        client = IcloudClient(inst["email"], inst["wachtwoord"])
-    dag = vandaag or date.today()
-    van = date(dag.year - 2, 1, 1)
-    tot = date(dag.year + 1, 12, 31)
-    gevonden = client.afspraken(vorige["url"], van, tot)
-    regels = []
-    for afspraak in gevonden:
-        if not van_ons_vorm(afspraak["ics"]):
+        client = IcloudClient(conf["email"], conf["password"])
+    day = today or date.today()
+    first_day = date(day.year - 2, 1, 1)
+    last_day = date(day.year + 1, 12, 31)
+    found = client.events(previous["url"], first_day, last_day)
+    lines = []
+    for event in found:
+        if not our_shape(event["ics"]):
             continue
-        if not overlapt_venster(afspraak["ics"], van, tot):
+        if not overlaps_window(event["ics"], first_day, last_day):
             continue
-        regels.append(_regel_uit(afspraak))
-    totaal, gekozen = _beperk(regels)
+        lines.append(_line_from(event))
+    total, chosen = _limit(lines)
     import secrets
 
     token = secrets.token_urlsafe(16)
-    opslag.zet_vorige_voorbeeld({
+    storage.set_previous_preview({
         "token": token,
-        "agenda_url": vorige["url"],
-        "totaal": totaal,
-        "afspraken": gekozen,
+        "calendar_url": previous["url"],
+        "total": total,
+        "events": chosen,
     })
-    return {"token": token, "afspraken": gekozen, "totaal": totaal}
+    return {"token": token, "events": chosen, "total": total}
 
 
-def verwijder_vorige_voorbeeld(opslag, token: str, client=None) -> dict:
+def delete_previous_preview(storage, token: str, client=None) -> dict:
     """Alleen afspraken van deze app, en alleen in de vorige agenda."""
     import secrets
 
-    bewaard = opslag.lees_vorige_voorbeeld()
-    bewaard_token = str((bewaard or {}).get("token") or "")
+    saved = storage.read_previous_preview()
+    saved_token = str((saved or {}).get("token") or "")
     if (
-        not bewaard
+        not saved
         or not token
-        or len(token) != len(bewaard_token)
-        or not secrets.compare_digest(bewaard_token, token)
+        or len(token) != len(saved_token)
+        or not secrets.compare_digest(saved_token, token)
     ):
-        raise IcloudFout("Bekijk eerst het voorbeeld. Er is niets verwijderd.")
-    vorige = opslag.lees_vorige_agenda()
-    if not vorige or vorige["url"] != bewaard.get("agenda_url"):
-        raise IcloudFout("De vorige agenda is veranderd. Bekijk het voorbeeld opnieuw.")
-    inst = opslag.lees_icloud()
+        raise IcloudError("Bekijk eerst het voorbeeld. Er is niets verwijderd.")
+    previous = storage.read_previous_calendar()
+    if not previous or previous["url"] != saved.get("calendar_url"):
+        raise IcloudError("De vorige agenda is veranderd. Bekijk het voorbeeld opnieuw.")
+    conf = storage.read_icloud()
     if client is None:
-        client = IcloudClient(inst["email"], inst["wachtwoord"])
-    verwijderd = overgeslagen = 0
-    for regel in (bewaard.get("afspraken") or [])[:_MAX_OPRUIMEN]:
-        href = str(regel.get("href") or "")
-        if not href.startswith(vorige["url"]):
-            overgeslagen += 1
+        client = IcloudClient(conf["email"], conf["password"])
+    deleted = skipped = 0
+    for line in (saved.get("events") or [])[:_MAX_CLEANUP]:
+        href = str(line.get("href") or "")
+        if not href.startswith(previous["url"]):
+            skipped += 1
             continue
         try:
-            bestaand = client.haal(href)
-            if bestaand is None or not van_ons_vorm(bestaand["ics"]):
-                overgeslagen += 1
+            existing = client.haal(href)
+            if existing is None or not our_shape(existing["ics"]):
+                skipped += 1
                 continue
-            client.verwijder(href, bestaand.get("etag"), inst["kenmerk"] or kern_van_ics(bestaand["ics"])["kenmerk"])
-            verwijderd += 1
-        except IcloudFout as fout:
-            if fout.status == 401:
+            client.delete(href, existing.get("etag"), conf["marker"] or core_of_ics(existing["ics"])["marker"])
+            deleted += 1
+        except IcloudError as error:
+            if error.status == 401:
                 raise
-            overgeslagen += 1
-    opslag.zet_vorige_voorbeeld(None)
-    totaal = int(bewaard.get("totaal") or 0)
-    if totaal <= _MAX_OPRUIMEN and overgeslagen == 0:
-        opslag.zet_vorige_agenda("", "")
-    return {"verwijderd": verwijderd, "overgeslagen": overgeslagen, "totaal": totaal}
+            skipped += 1
+    storage.set_previous_preview(None)
+    total = int(saved.get("total") or 0)
+    if total <= _MAX_CLEANUP and skipped == 0:
+        storage.put_previous_calendar("", "")
+    return {"deleted": deleted, "skipped": skipped, "total": total}
 
 
-def _regel_uit(afspraak: dict) -> dict:
-    kern = kern_van_ics(afspraak["ics"])
-    periode = _periode_uit_kern(kern)
-    wanneer = ""
-    if periode:
-        begin, eind = periode
-        wanneer = begin.isoformat() if begin == eind else f"{begin.isoformat()} – {eind.isoformat()}"
+def _line_from(event: dict) -> dict:
+    core = core_of_ics(event["ics"])
+    period = _period_from_core(core)
+    when = ""
+    if period:
+        begin, end = period
+        when = begin.isoformat() if begin == end else f"{begin.isoformat()} – {end.isoformat()}"
     return {
-        "href": afspraak["href"],
-        "titel": kern["samenvatting"] or "Afspraak",
-        "wanneer": wanneer,
+        "href": event["href"],
+        "title": core["summary"] or "Afspraak",
+        "when": when,
     }
 
 
-def _beperk(regels: list[dict]) -> tuple[int, list[dict]]:
-    regels.sort(key=lambda regel: (regel.get("wanneer") or "", regel.get("href") or ""))
-    return len(regels), regels[:_MAX_OPRUIMEN]
+def _limit(lines: list[dict]) -> tuple[int, list[dict]]:
+    lines.sort(key=lambda line: (line.get("when") or "", line.get("href") or ""))
+    return len(lines), lines[:_MAX_CLEANUP]

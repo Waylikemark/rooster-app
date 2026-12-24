@@ -7,115 +7,115 @@ from datetime import date
 
 import pytest
 
-import opslag
-from agenda import ics_voor_icloud, kern_van_ics, uid_dienst, uid_voor_icloud
-from conftest import INGRESS, csrf_uit
+import storage
+from ics import ics_for_icloud, core_of_ics, shift_uid, uid_for_icloud
+from conftest import INGRESS, csrf_from
 from icloud import (
     IcloudClient,
-    IcloudFout,
-    _afspraken_uit,
-    _gewenste_afspraken,
-    spiegel_naar_icloud,
-    tekst_van_verslag,
-    verwijder_vorige_voorbeeld,
-    voorbeeld_vorige_agenda,
+    IcloudError,
+    _events_from,
+    _wanted_events,
+    mirror_to_icloud,
+    report_text,
+    delete_previous_preview,
+    preview_previous_calendar,
 )
-from manus import ManusFout
+from manus import ManusError
 
 EMAIL = "voorbeeld@icloud.com"
-WACHTWOORD = "abcd-efgh-ijkl-mnop"
-AGENDA = "https://p01-caldav.icloud.com/123/calendars/gezin/"
-ANDERE = "https://p01-caldav.icloud.com/123/calendars/werk/"
-VANDAAG = date(2026, 10, 10)
+PASSWORD = "abcd-efgh-ijkl-mnop"
+CALENDAR = "https://p01-caldav.icloud.com/123/calendars/gezin/"
+OTHERS = "https://p01-caldav.icloud.com/123/calendars/werk/"
+TODAY = date(2026, 10, 10)
 
 
-def _dienst(**wijzigingen):
-    basis = {
-        "datum": date(2026, 10, 10),
-        "start_minuten": 9 * 60,
-        "eind_minuten": 18 * 60,
-        "pauze_minuten": 45,
-        "totaal_minuten": 495,
-        "winkel": "Bouwmarkt Voorbeeld",
-        "winkel_code": "BV01",
-        "afdeling": "Verkoop",
-        "afdeling_code": "07",
-        "afdeling_id": 3,
-        "pauzes": [],
-        "uniek": uid_dienst(date(2026, 10, 10)),
+def _shift(**changes):
+    base = {
+        "date": date(2026, 10, 10),
+        "start_minutes": 9 * 60,
+        "end_minutes": 18 * 60,
+        "break_minutes": 45,
+        "total_minutes": 495,
+        "store": "Bouwmarkt Voorbeeld",
+        "store_code": "BV01",
+        "department": "Verkoop",
+        "department_code": "07",
+        "department_id": 3,
+        "breaks": [],
+        "unique_key": shift_uid(date(2026, 10, 10)),
     }
-    basis.update(wijzigingen)
-    return basis
+    base.update(changes)
+    return base
 
 
-def _verlof():
+def _leave():
     return {
-        "van": date(2026, 11, 4),
-        "tot": date(2026, 11, 5),
+        "first_day": date(2026, 11, 4),
+        "last_day": date(2026, 11, 5),
         "code": "V",
-        "omschrijving": "Vakantie",
-        "uniek": "verlof-2026-11-04-2026-11-05-v@rooster-app",
+        "description": "Vakantie",
+        "unique_key": "verlof-2026-11-04-2026-11-05-v@rooster-app",
     }
 
 
-def _zet_icloud(**wijzigingen):
-    gegevens = {
+def _set_icloud(**changes):
+    record = {
         "email": EMAIL,
-        "wachtwoord": WACHTWOORD,
-        "aan": True,
-        "agenda_url": AGENDA,
-        "agenda_naam": "Gezin",
+        "password": PASSWORD,
+        "enabled": True,
+        "calendar_url": CALENDAR,
+        "calendar_name": "Gezin",
     }
-    gegevens.update(wijzigingen)
-    opslag.schrijf_icloud(gegevens)
-    return opslag.lees_icloud()
+    record.update(changes)
+    storage.write_icloud(record)
+    return storage.read_icloud()
 
 
-class NepAgenda:
+class FakeCalendar:
     def __init__(self, extra=None):
         self.extra = list(extra or [])
-        self.opgeslagen = {}
-        self.geschreven = []
-        self.verwijderd = []
-        self.teller = 0
+        self.stored = {}
+        self.written = []
+        self.deleted = []
+        self.counter = 0
 
-    def afspraken(self, agenda_url, van, tot):
-        eigen = [
-            {"href": href, "etag": waarde["etag"], "ics": waarde["ics"]}
-            for href, waarde in self.opgeslagen.items()
+    def events(self, calendar_url, first_day, last_day):
+        own = [
+            {"href": href, "etag": value["etag"], "ics": value["ics"]}
+            for href, value in self.stored.items()
         ]
-        return eigen + list(self.extra)
+        return own + list(self.extra)
 
-    def schrijf(self, href, ics, etag, kenmerk):
-        self.geschreven.append((href, ics, etag, kenmerk))
-        self.teller += 1
-        self.opgeslagen[href] = {"etag": f'"e{self.teller}"', "ics": ics}
+    def write(self, href, ics, etag, marker):
+        self.written.append((href, ics, etag, marker))
+        self.counter += 1
+        self.stored[href] = {"etag": f'"e{self.counter}"', "ics": ics}
 
-    def verwijder(self, href, etag, kenmerk):
-        self.verwijderd.append((href, etag, kenmerk))
-        self.opgeslagen.pop(href, None)
-        self.extra = [afspraak for afspraak in self.extra if afspraak["href"] != href]
+    def delete(self, href, etag, marker):
+        self.deleted.append((href, etag, marker))
+        self.stored.pop(href, None)
+        self.extra = [event for event in self.extra if event["href"] != href]
 
     def haal(self, href):
-        if href in self.opgeslagen:
-            waarde = self.opgeslagen[href]
-            return {"href": href, "etag": waarde["etag"], "ics": waarde["ics"]}
-        for afspraak in self.extra:
-            if afspraak["href"] == href:
-                return afspraak
+        if href in self.stored:
+            value = self.stored[href]
+            return {"href": href, "etag": value["etag"], "ics": value["ics"]}
+        for event in self.extra:
+            if event["href"] == href:
+                return event
         return None
 
 
 def _ics_scriptable(
-    wanneer="20261012T090000",
-    einde="20261012T170000",
+    when="20261012T090000",
+    finish="20261012T170000",
     uid="scriptable-1@icloud.com",
-    samenvatting="17:00 - Bouwmarkt Voorbeeld",
-    notitie=None,
+    summary="17:00 - Bouwmarkt Voorbeeld",
+    note=None,
     extra=None,
 ):
-    if notitie is None:
-        notitie = "\\n".join([
+    if note is None:
+        note = "\\n".join([
             "Locatie: Bouwmarkt Voorbeeld (BV01)",
             "Afdeling: 03 - Voorbeeld",
             "Werktijd: 6u15m",
@@ -123,7 +123,7 @@ def _ics_scriptable(
             "",
             "[AUTO-ADDED]",
         ])
-    regels = [
+    lines = [
         "BEGIN:VCALENDAR",
         "BEGIN:VTIMEZONE",
         "TZID:Europe/Amsterdam",
@@ -134,18 +134,18 @@ def _ics_scriptable(
         "END:VTIMEZONE",
         "BEGIN:VEVENT",
         f"UID:{uid}",
-        f"DTSTART;TZID=Europe/Amsterdam:{wanneer}",
-        f"DTEND;TZID=Europe/Amsterdam:{einde}",
-        f"SUMMARY:{samenvatting}",
-        f"DESCRIPTION:{notitie}",
+        f"DTSTART;TZID=Europe/Amsterdam:{when}",
+        f"DTEND;TZID=Europe/Amsterdam:{finish}",
+        f"SUMMARY:{summary}",
+        f"DESCRIPTION:{note}",
     ]
     if extra:
-        regels.extend(extra)
-    regels.extend(["END:VEVENT", "END:VCALENDAR"])
-    return "\r\n".join(regels)
+        lines.extend(extra)
+    lines.extend(["END:VEVENT", "END:VCALENDAR"])
+    return "\r\n".join(lines)
 
 
-def _ics_familie():
+def _ics_family():
     return "\r\n".join([
         "BEGIN:VCALENDAR",
         "BEGIN:VEVENT",
@@ -160,135 +160,135 @@ def _ics_familie():
 
 
 def test_uit_stuurt_niets():
-    _zet_icloud(aan=False)
-    nep = NepAgenda()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["gedaan"] is False
-    assert nep.geschreven == []
-    assert nep.verwijderd == []
+    _set_icloud(enabled=False)
+    fake = FakeCalendar()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["completed"] is False
+    assert fake.written == []
+    assert fake.deleted == []
 
 
 def test_spiegel_is_een_keer_genoeg_en_laat_anderen_staan():
-    opslag.meta_set("verlof_naar_agenda", "1")
-    inst = _zet_icloud()
-    oud = ics_voor_icloud(_dienst(datum=date(2026, 7, 31), uniek="dienst-2026-07-31-540-1080-3@rooster-app"), None, inst["kenmerk"])
-    buiten = {
+    storage.meta_set("leave_to_calendar", "1")
+    conf = _set_icloud()
+    old = ics_for_icloud(_shift(date=date(2026, 7, 31), unique_key="dienst-2026-07-31-540-1080-3@rooster-app"), None, conf["marker"])
+    outside = {
         "href": "https://p01-caldav.icloud.com/123/calendars/gezin/buiten.ics",
         "etag": '"oud"',
-        "ics": oud[1],
+        "ics": old[1],
     }
-    vreemd = {
+    foreign = {
         "href": "https://p01-caldav.icloud.com/123/calendars/gezin/familie.ics",
         "etag": '"fam"',
-        "ics": _ics_familie(),
+        "ics": _ics_family(),
     }
     scriptable = {
         "href": "https://p01-caldav.icloud.com/123/calendars/gezin/scriptable.ics",
         "etag": '"scr"',
         "ics": _ics_scriptable(),
     }
-    verdwenen_uid, verdwenen_ics = ics_voor_icloud(
-        _dienst(datum=date(2026, 10, 11), uniek="dienst-2026-10-11-540-1080-3@rooster-app"),
+    gone_uid, gone_ics = ics_for_icloud(
+        _shift(date=date(2026, 10, 11), unique_key="dienst-2026-10-11-540-1080-3@rooster-app"),
         None,
-        inst["kenmerk"],
+        conf["marker"],
     )
-    verdwenen = {
+    gone = {
         "href": "https://p01-caldav.icloud.com/123/calendars/gezin/weg.ics",
         "etag": '"weg"',
-        "ics": verdwenen_ics,
+        "ics": gone_ics,
     }
-    opslag.bewaar_diensten([_dienst()])
-    opslag.vervang_verlof_van_jaren([2026], [_verlof()])
-    nep = NepAgenda(extra=[buiten, vreemd, verdwenen, scriptable])
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["gedaan"] is True
-    assert verslag["aangemaakt"] == 2
-    assert verslag["verwijderd"] == 1
-    assert verslag["verwijderd"] == 1
-    assert nep.verwijderd[0][0] == verdwenen["href"]
-    assert all(href != vreemd["href"] for href, _etag, _kenmerk in nep.verwijderd)
-    assert all(href != buiten["href"] for href, _etag, _kenmerk in nep.verwijderd)
-    assert all(href != scriptable["href"] for href, _etag, _kenmerk in nep.verwijderd)
-    lichamen = [ics for _href, ics, etag, _kenmerk in nep.geschreven]
-    assert all(etag is None for _href, _ics, etag, _kenmerk in nep.geschreven)
-    kernen = [kern_van_ics(ics) for ics in lichamen]
-    assert any(kern["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld" for kern in kernen)
-    assert any("Afdeling: 07 - Verkoop" in kern["omschrijving"] for kern in kernen)
-    assert any("Werktijd: 8u15m" in kern["omschrijving"] for kern in kernen)
-    assert any("Pauze: 0u45m" in kern["omschrijving"] for kern in kernen)
-    assert any(kern["omschrijving"].endswith("[AUTO-ADDED]") for kern in kernen)
-    assert any(kern["alarm"] == "-PT2H" for kern in kernen)
-    assert all("LOCATION" not in ics and "\nURL:" not in ics for ics in lichamen)
-    assert any("DTSTART;TZID=Europe/Amsterdam:20261010T090000" in ics for ics in lichamen)
-    assert any(f"X-ROOSTER-APP:{inst['kenmerk']}" in ics for ics in lichamen)
-    assert any("DTSTART;VALUE=DATE:20261104" in ics for ics in lichamen)
-    assert any("DTEND;VALUE=DATE:20261106" in ics for ics in lichamen)
-    assert all(uid_voor_icloud("x", inst["kenmerk"]).split("@", 1)[1] == inst["kenmerk"] for _h, ics, _e, _k in nep.geschreven)
-    assert "2 nieuw" in opslag.lees_icloud_status()["verslag"]
-    assert "al gelijk" not in opslag.lees_icloud_status()["verslag"]
+    storage.save_shifts([_shift()])
+    storage.replace_leave_of_years([2026], [_leave()])
+    fake = FakeCalendar(extra=[outside, foreign, gone, scriptable])
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["completed"] is True
+    assert report["created"] == 2
+    assert report["deleted"] == 1
+    assert report["deleted"] == 1
+    assert fake.deleted[0][0] == gone["href"]
+    assert all(href != foreign["href"] for href, _etag, _marker in fake.deleted)
+    assert all(href != outside["href"] for href, _etag, _marker in fake.deleted)
+    assert all(href != scriptable["href"] for href, _etag, _marker in fake.deleted)
+    bodies = [ics for _href, ics, etag, _marker in fake.written]
+    assert all(etag is None for _href, _ics, etag, _marker in fake.written)
+    cores = [core_of_ics(ics) for ics in bodies]
+    assert any(core["summary"] == "18:00 - Bouwmarkt Voorbeeld" for core in cores)
+    assert any("Afdeling: 07 - Verkoop" in core["description"] for core in cores)
+    assert any("Werktijd: 8u15m" in core["description"] for core in cores)
+    assert any("Pauze: 0u45m" in core["description"] for core in cores)
+    assert any(core["description"].endswith("[AUTO-ADDED]") for core in cores)
+    assert any(core["reminder"] == "-PT2H" for core in cores)
+    assert all("LOCATION" not in ics and "\nURL:" not in ics for ics in bodies)
+    assert any("DTSTART;TZID=Europe/Amsterdam:20261010T090000" in ics for ics in bodies)
+    assert any(f"X-ROOSTER-APP:{conf['marker']}" in ics for ics in bodies)
+    assert any("DTSTART;VALUE=DATE:20261104" in ics for ics in bodies)
+    assert any("DTEND;VALUE=DATE:20261106" in ics for ics in bodies)
+    assert all(uid_for_icloud("x", conf["marker"]).split("@", 1)[1] == conf["marker"] for _h, ics, _e, _k in fake.written)
+    assert "2 nieuw" in storage.read_icloud_status()["report"]
+    assert "al gelijk" not in storage.read_icloud_status()["report"]
 
-    nep.geschreven.clear()
-    nep.verwijderd.clear()
-    opnieuw = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert opnieuw["aangemaakt"] == 0
-    assert opnieuw["bijgewerkt"] == 0
-    assert opnieuw["verwijderd"] == 0
-    assert nep.geschreven == []
+    fake.written.clear()
+    fake.deleted.clear()
+    again = mirror_to_icloud(storage, TODAY, client=fake)
+    assert again["created"] == 0
+    assert again["updated"] == 0
+    assert again["deleted"] == 0
+    assert fake.written == []
 
-    opgeslagen = opslag.alle_diensten()
-    gewijzigd = dict(opgeslagen[0])
-    gewijzigd["winkel"] = "Bouwmarkt Andere"
-    opslag.vervang_week(date(2026, 10, 10), date(2026, 10, 10), [gewijzigd])
-    bijgewerkt = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert bijgewerkt["bijgewerkt"] == 1
-    assert bijgewerkt["aangemaakt"] == 0
-    assert nep.geschreven[-1][2].startswith('"e')
-    assert "Bouwmarkt Andere" in nep.geschreven[-1][1]
+    stored = storage.all_shifts()
+    changed = dict(stored[0])
+    changed["store"] = "Bouwmarkt Andere"
+    storage.replace_week(date(2026, 10, 10), date(2026, 10, 10), [changed])
+    updated = mirror_to_icloud(storage, TODAY, client=fake)
+    assert updated["updated"] == 1
+    assert updated["created"] == 0
+    assert fake.written[-1][2].startswith('"e')
+    assert "Bouwmarkt Andere" in fake.written[-1][1]
 
 
 def test_verdwenen_dienst_in_het_venster_gaat_weg():
-    inst = _zet_icloud()
-    opslag.bewaar_diensten([_dienst()])
-    nep = NepAgenda()
-    spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    opslag.vervang_week(date(2026, 10, 10), date(2026, 10, 10), [])
-    nep.verwijderd.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["verwijderd"] == 1
-    assert nep.verwijderd[0][2] == inst["kenmerk"]
+    conf = _set_icloud()
+    storage.save_shifts([_shift()])
+    fake = FakeCalendar()
+    mirror_to_icloud(storage, TODAY, client=fake)
+    storage.replace_week(date(2026, 10, 10), date(2026, 10, 10), [])
+    fake.deleted.clear()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["deleted"] == 1
+    assert fake.deleted[0][2] == conf["marker"]
 
 
 def test_wachtwoord_blijft_uit_de_fout_en_het_bestand_is_afgeschermd():
     class Opener:
         def __init__(self):
-            self.aanroepen = []
+            self.calls = []
 
-        def __call__(self, methode, url, headers, body, timeout):
-            self.aanroepen.append(url)
-            return 401, {}, f"echo {WACHTWOORD}".encode()
+        def __call__(self, method, url, headers, body, timeout):
+            self.calls.append(url)
+            return 401, {}, f"echo {PASSWORD}".encode()
 
     opener = Opener()
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=opener)
-    with pytest.raises(IcloudFout) as gevonden:
-        client.agenda_lijst()
-    assert gevonden.value.status == 401
-    assert "weigerde" in str(gevonden.value)
-    assert WACHTWOORD not in str(gevonden.value)
-    assert opener.aanroepen == ["https://caldav.icloud.com/"]
+    client = IcloudClient(EMAIL, PASSWORD, opener=opener)
+    with pytest.raises(IcloudError) as found:
+        client.calendar_listing()
+    assert found.value.status == 401
+    assert "weigerde" in str(found.value)
+    assert PASSWORD not in str(found.value)
+    assert opener.calls == ["https://caldav.icloud.com/"]
 
-    oud = os.umask(0)
+    old = os.umask(0)
     try:
-        _zet_icloud()
-        modus = os.stat(opslag.ICLOUD_PATH).st_mode & 0o777
+        _set_icloud()
+        mode = os.stat(storage.ICLOUD_PATH).st_mode & 0o777
     finally:
-        os.umask(oud)
-    assert modus == 0o600
-    eerste = opslag.lees_icloud()["kenmerk"]
-    opslag.schrijf_icloud({"email": "ander@icloud.com", "wachtwoord": None})
-    opnieuw = opslag.lees_icloud()
-    assert opnieuw["kenmerk"] == eerste
-    assert opnieuw["wachtwoord"] == WACHTWOORD
-    assert opnieuw["agenda_url"] == ""
+        os.umask(old)
+    assert mode == 0o600
+    first = storage.read_icloud()["marker"]
+    storage.write_icloud({"email": "ander@icloud.com", "password": None})
+    again = storage.read_icloud()
+    assert again["marker"] == first
+    assert again["password"] == PASSWORD
+    assert again["calendar_url"] == ""
 
 
 def test_doorverwijzing_blijft_bij_icloud_en_leest_gedeelde_agendas():
@@ -296,7 +296,7 @@ def test_doorverwijzing_blijft_bij_icloud_en_leest_gedeelde_agendas():
         def __init__(self):
             self.urls = []
 
-        def __call__(self, methode, url, headers, body, timeout):
+        def __call__(self, method, url, headers, body, timeout):
             self.urls.append(url)
             if url == "https://caldav.icloud.com/":
                 return 301, {"Location": "https://p01-caldav.icloud.com/"}, b""
@@ -364,9 +364,9 @@ def test_doorverwijzing_blijft_bij_icloud_en_leest_gedeelde_agendas():
             return 404, {}, b""
 
     opener = Opener()
-    lijst = IcloudClient(EMAIL, WACHTWOORD, opener=opener).agenda_lijst()
-    assert [agenda["naam"] for agenda in lijst] == ["Gezin"]
-    assert lijst[0]["url"] == "https://p01-caldav.icloud.com/123/calendars/gezin/"
+    listing = IcloudClient(EMAIL, PASSWORD, opener=opener).calendar_listing()
+    assert [calendar["name"] for calendar in listing] == ["Gezin"]
+    assert listing[0]["url"] == "https://p01-caldav.icloud.com/123/calendars/gezin/"
     assert opener.urls[0] == "https://caldav.icloud.com/"
     assert all(url.startswith("https://") and "icloud.com" in url for url in opener.urls)
 
@@ -376,117 +376,117 @@ def test_doorverwijzing_naar_een_andere_site_stuurt_het_wachtwoord_niet():
         def __init__(self):
             self.urls = []
 
-        def __call__(self, methode, url, headers, body, timeout):
+        def __call__(self, method, url, headers, body, timeout):
             self.urls.append(url)
             return 301, {"Location": "https://evil.example/stel"}, b""
 
     opener = Opener()
-    with pytest.raises(IcloudFout) as gevonden:
-        IcloudClient(EMAIL, WACHTWOORD, opener=opener).agenda_lijst()
-    assert "niet bij iCloud" in str(gevonden.value)
+    with pytest.raises(IcloudError) as found:
+        IcloudClient(EMAIL, PASSWORD, opener=opener).calendar_listing()
+    assert "niet bij iCloud" in str(found.value)
     assert opener.urls == ["https://caldav.icloud.com/"]
-    assert WACHTWOORD not in str(gevonden.value)
+    assert PASSWORD not in str(found.value)
 
 
 def test_put_met_verouderde_etag_zet_een_weggehaalde_afspraak_opnieuw():
     class Opener:
         def __init__(self):
-            self.aanroepen = []
+            self.calls = []
 
-        def __call__(self, methode, url, headers, body, timeout):
-            self.aanroepen.append((methode, headers.get("If-Match"), headers.get("If-None-Match")))
-            if methode == "PUT" and headers.get("If-Match"):
+        def __call__(self, method, url, headers, body, timeout):
+            self.calls.append((method, headers.get("If-Match"), headers.get("If-None-Match")))
+            if method == "PUT" and headers.get("If-Match"):
                 return 404, {}, b""
-            if methode == "GET":
+            if method == "GET":
                 return 404, {}, b""
-            if methode == "PUT" and headers.get("If-None-Match") == "*":
+            if method == "PUT" and headers.get("If-None-Match") == "*":
                 return 201, {"ETag": '"terug"'}, b""
             return 500, {}, b""
 
     opener = Opener()
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=opener)
+    client = IcloudClient(EMAIL, PASSWORD, opener=opener)
     href = "https://p01-caldav.icloud.com/123/calendars/gezin/dienst.ics"
-    client.schrijf(href, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", '"weg"', "kenmerk")
-    assert opener.aanroepen == [
+    client.write(href, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", '"weg"', "marker")
+    assert opener.calls == [
         ("PUT", '"weg"', None),
         ("PUT", None, "*"),
     ]
 
 
 def test_lege_agenda_zet_elke_dienst_een_keer_terug():
-    inst = _zet_icloud()
-    rijen = [
-        _dienst(uniek="dienst-2026-10-10-540-1080-3@rooster-app"),
-        _dienst(uniek=uid_dienst(date(2026, 10, 10), "42")),
-        _dienst(
-            datum=date(2026, 10, 11),
-            start_minuten=10 * 60,
-            eind_minuten=15 * 60,
-            pauze_minuten=0,
-            totaal_minuten=300,
-            uniek=uid_dienst(date(2026, 10, 11), "7"),
+    conf = _set_icloud()
+    rows = [
+        _shift(unique_key="dienst-2026-10-10-540-1080-3@rooster-app"),
+        _shift(unique_key=shift_uid(date(2026, 10, 10), "42")),
+        _shift(
+            date=date(2026, 10, 11),
+            start_minutes=10 * 60,
+            end_minutes=15 * 60,
+            break_minutes=0,
+            total_minutes=300,
+            unique_key=shift_uid(date(2026, 10, 11), "7"),
         ),
     ]
-    with opslag.verbinding() as conn:
-        for dienst in rijen:
+    with storage.connection() as conn:
+        for shift in rows:
             conn.execute(
                 """
-                INSERT INTO diensten (
-                    datum, start_minuten, eind_minuten, pauze_minuten, totaal_minuten,
-                    winkel, winkel_code, afdeling, afdeling_code, afdeling_id, pauzes_json, uniek
+                INSERT INTO shifts (
+                    date, start_minutes, end_minutes, break_minutes, total_minutes,
+                    store, store_code, department, department_code, department_id, breaks_json, unique_key
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)
                 """,
                 (
-                    dienst["datum"].isoformat(),
-                    dienst["start_minuten"],
-                    dienst["eind_minuten"],
-                    dienst["pauze_minuten"],
-                    dienst["totaal_minuten"],
-                    dienst["winkel"],
-                    dienst["winkel_code"],
-                    dienst["afdeling"],
-                    dienst["afdeling_code"],
-                    dienst["afdeling_id"],
-                    dienst["uniek"],
+                    shift["date"].isoformat(),
+                    shift["start_minutes"],
+                    shift["end_minutes"],
+                    shift["break_minutes"],
+                    shift["total_minutes"],
+                    shift["store"],
+                    shift["store_code"],
+                    shift["department"],
+                    shift["department_code"],
+                    shift["department_id"],
+                    shift["unique_key"],
                 ),
             )
-    with opslag.verbinding() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM diensten").fetchone()[0] == 3
-    assert len(opslag.alle_diensten()) == 2
-    nep = NepAgenda()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["gedaan"] is True
-    assert verslag["fout"] == ""
-    assert verslag["aangemaakt"] == 2
-    assert verslag["bijgewerkt"] == 0
-    assert verslag["verwijderd"] == 0
-    assert len(nep.geschreven) == 2
-    assert all(etag is None for _href, _ics, etag, _kenmerk in nep.geschreven)
-    uids = {kern_van_ics(ics)["uid"] for _href, ics, _etag, _kenmerk in nep.geschreven}
-    assert uid_voor_icloud(uid_dienst(date(2026, 10, 10), "42"), inst["kenmerk"]) in uids
-    assert uid_voor_icloud(uid_dienst(date(2026, 10, 11), "7"), inst["kenmerk"]) in uids
-    assert uid_voor_icloud("dienst-2026-10-10-540-1080-3@rooster-app", inst["kenmerk"]) not in uids
-    nep.geschreven.clear()
-    nep.verwijderd.clear()
-    opnieuw = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert opnieuw["aangemaakt"] == 0
-    assert opnieuw["bijgewerkt"] == 0
-    assert opnieuw["verwijderd"] == 0
-    assert opnieuw["fout"] == ""
-    assert nep.geschreven == []
-    assert nep.verwijderd == []
+    with storage.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM shifts").fetchone()[0] == 3
+    assert len(storage.all_shifts()) == 2
+    fake = FakeCalendar()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["completed"] is True
+    assert report["error"] == ""
+    assert report["created"] == 2
+    assert report["updated"] == 0
+    assert report["deleted"] == 0
+    assert len(fake.written) == 2
+    assert all(etag is None for _href, _ics, etag, _marker in fake.written)
+    uids = {core_of_ics(ics)["uid"] for _href, ics, _etag, _marker in fake.written}
+    assert uid_for_icloud(shift_uid(date(2026, 10, 10), "42"), conf["marker"]) in uids
+    assert uid_for_icloud(shift_uid(date(2026, 10, 11), "7"), conf["marker"]) in uids
+    assert uid_for_icloud("dienst-2026-10-10-540-1080-3@rooster-app", conf["marker"]) not in uids
+    fake.written.clear()
+    fake.deleted.clear()
+    again = mirror_to_icloud(storage, TODAY, client=fake)
+    assert again["created"] == 0
+    assert again["updated"] == 0
+    assert again["deleted"] == 0
+    assert again["error"] == ""
+    assert fake.written == []
+    assert fake.deleted == []
 
 
 def test_put_gebruikt_if_match_en_raakt_een_vreemde_afspraak_niet():
     class Opener:
         def __init__(self):
-            self.aanroepen = []
+            self.calls = []
 
-        def __call__(self, methode, url, headers, body, timeout):
-            self.aanroepen.append((methode, headers.get("If-Match"), headers.get("If-None-Match")))
-            if methode == "PUT" and headers.get("If-None-Match") == "*":
+        def __call__(self, method, url, headers, body, timeout):
+            self.calls.append((method, headers.get("If-Match"), headers.get("If-None-Match")))
+            if method == "PUT" and headers.get("If-None-Match") == "*":
                 return 412, {}, b""
-            if methode == "GET":
+            if method == "GET":
                 return 200, {"ETag": '"van-een-ander"'}, b"""BEGIN:VCALENDAR
 BEGIN:VEVENT
 UID:van-oma@icloud.com
@@ -499,114 +499,114 @@ END:VCALENDAR
             return 500, {}, b""
 
     opener = Opener()
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=opener)
+    client = IcloudClient(EMAIL, PASSWORD, opener=opener)
     href = "https://p01-caldav.icloud.com/123/calendars/gezin/nieuw.ics"
-    with pytest.raises(IcloudFout) as gevonden:
-        client.schrijf(href, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", None, "kenmerk")
-    assert "blijft staan" in str(gevonden.value)
-    assert opener.aanroepen[0][2] == "*"
-    assert opener.aanroepen[0][1] is None
+    with pytest.raises(IcloudError) as found:
+        client.write(href, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", None, "marker")
+    assert "blijft staan" in str(found.value)
+    assert opener.calls[0][2] == "*"
+    assert opener.calls[0][1] is None
 
 
-def _wacht_op_taak():
+def _wait_for_task():
     """De taak draait in een eigen thread. Zonder wachten lekt hij naar de volgende test."""
     import time
 
-    import icloud_beheer
+    import icloud_admin
 
     for _ in range(200):
-        stand = icloud_beheer.taak_stand()
-        if not stand or stand["status"] != "bezig":
+        state = icloud_admin.task_state()
+        if not state or state["status"] != "running":
             # Het slot gaat pas na de laatste statuswijziging open.
-            if icloud_beheer._sync_lock.acquire(timeout=5):
-                icloud_beheer._sync_lock.release()
-            return stand
+            if icloud_admin._sync_lock.acquire(timeout=5):
+                icloud_admin._sync_lock.release()
+            return state
         time.sleep(0.02)
     raise AssertionError("de taak werd niet klaar")
 
 
 @pytest.fixture
-def geen_taak():
-    import icloud_beheer
+def none_task():
+    import icloud_admin
 
-    icloud_beheer._taak = None
+    icloud_admin._task = None
     yield
-    _wacht_op_taak()
-    icloud_beheer._taak = None
+    _wait_for_task()
+    icloud_admin._task = None
 
 
-def _post(client, pad, **velden):
-    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+def _post(client, path, **fields):
+    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     return client.post(
-        pad, data={"csrf_token": csrf_uit(html), **velden}, headers=INGRESS, follow_redirects=True,
+        path, data={"csrf_token": csrf_from(html), **fields}, headers=INGRESS, follow_redirects=True,
     ).get_data(as_text=True)
 
 
-def test_inloggen_en_instellen_tonen_het_wachtwoord_nooit(client, monkeypatch, geen_taak):
-    import icloud_beheer
+def test_inloggen_en_instellen_tonen_het_wachtwoord_nooit(client, monkeypatch, none_task):
+    import icloud_admin
 
-    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     assert "account.apple.com" in html
     assert "iCloud ontkoppelen" not in html
 
-    class NepClient:
-        def __init__(self, email, wachtwoord, opener=None, timeout=20):
-            assert (email, wachtwoord) == (EMAIL, WACHTWOORD)
+    class FakeClient:
+        def __init__(self, email, password, opener=None, timeout=20):
+            assert (email, password) == (EMAIL, PASSWORD)
 
-        def agenda_lijst(self):
-            return [{"naam": "Gezin", "label": "Gezin", "url": AGENDA}]
+        def calendar_listing(self):
+            return [{"name": "Gezin", "label": "Gezin", "url": CALENDAR}]
 
-    gevuld = []
+    filled = []
 
-    def nep_spiegel(opslag_arg, vandaag, client=None, opnieuw=False, voortgang=None):
-        gevuld.append(opslag.lees_icloud()["agenda_url"])
-        return {"gedaan": True, "agenda_naam": "Gezin", "fout": ""}
+    def fake_mirror(storage_arg, today, client=None, again=False, progress=None):
+        filled.append(storage.read_icloud()["calendar_url"])
+        return {"completed": True, "calendar_name": "Gezin", "error": ""}
 
-    monkeypatch.setattr(icloud_beheer, "IcloudClient", NepClient)
-    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", nep_spiegel)
-    monkeypatch.setattr(icloud_beheer, "tekst_van_verslag", lambda verslag: "Klaar")
+    monkeypatch.setattr(icloud_admin, "IcloudClient", FakeClient)
+    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", fake_mirror)
+    monkeypatch.setattr(icloud_admin, "report_text", lambda report: "Klaar")
 
-    html = _post(client, "/instellingen/icloud/inloggen", email=EMAIL, wachtwoord=WACHTWOORD)
+    html = _post(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
     assert "Gezin" in html and "stap 1 van 3" in html
-    assert WACHTWOORD not in html
-    assert opslag.lees_icloud()["wachtwoord"] == WACHTWOORD
-    assert opslag.lees_icloud()["aan"] is False
+    assert PASSWORD not in html
+    assert storage.read_icloud()["password"] == PASSWORD
+    assert storage.read_icloud()["enabled"] is False
 
-    html = _post(client, "/instellingen/icloud/stap", actie="volgende", agenda="0")
-    assert 'name="alarm_uren" type="number" min="0" max="48" value="2"' in html
-    html = _post(client, "/instellingen/icloud/stap", actie="volgende", alarm_uren="3")
+    html = _post(client, "/settings/icloud/step", action="next", calendar="0")
+    assert 'name="reminder_hours" type="number" min="0" max="48" value="2"' in html
+    html = _post(client, "/settings/icloud/step", action="next", reminder_hours="3")
     assert "3 uur voor de dienst" in html
-    html = _post(client, "/instellingen/icloud/stap", actie="volgende")
-    assert WACHTWOORD not in html
-    assert _wacht_op_taak()["status"] == "klaar"
-    assert gevuld == [AGENDA]
-    assert opslag.lees_icloud()["aan"] is True
-    assert opslag.alarm_uren() == 3
+    html = _post(client, "/settings/icloud/step", action="next")
+    assert PASSWORD not in html
+    assert _wait_for_task()["status"] == "done"
+    assert filled == [CALENDAR]
+    assert storage.read_icloud()["enabled"] is True
+    assert storage.reminder_hours() == 3
 
 
-def test_een_geweigerd_wachtwoord_wordt_niet_bewaard(client, monkeypatch, geen_taak):
-    import icloud_beheer
+def test_een_geweigerd_wachtwoord_wordt_niet_bewaard(client, monkeypatch, none_task):
+    import icloud_admin
 
-    class Weigert:
+    class Refuses:
         def __init__(self, *args, **kwargs):
             pass
 
-        def agenda_lijst(self):
-            raise IcloudFout("Apple weigerde het e-mailadres of het app-wachtwoord.", 401)
+        def calendar_listing(self):
+            raise IcloudError("Apple weigerde het e-mailadres of het app-wachtwoord.", 401)
 
-    monkeypatch.setattr(icloud_beheer, "IcloudClient", Weigert)
-    html = _post(client, "/instellingen/icloud/inloggen", email=EMAIL, wachtwoord=WACHTWOORD)
+    monkeypatch.setattr(icloud_admin, "IcloudClient", Refuses)
+    html = _post(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
     assert "weigerde" in html
-    assert WACHTWOORD not in html
-    assert opslag.lees_icloud()["wachtwoord"] == ""
+    assert PASSWORD not in html
+    assert storage.read_icloud()["password"] == ""
 
 
 def test_agendalink_en_scriptable_opruimen_zijn_weg(client):
-    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     assert "Scriptable" not in html
     assert "Agendalink" not in html
-    for pad in ("/instellingen/token", "/instellingen/adres", "/agenda/geheim.ics"):
-        assert client.get(pad, headers=INGRESS).status_code == 404
+    for path in ("/settings/token", "/settings/address", "/calendar/secret.ics"):
+        assert client.get(path, headers=INGRESS).status_code == 404
 
 
 def test_sync_schrijft_daarna_de_agenda(monkeypatch):
@@ -614,25 +614,25 @@ def test_sync_schrijft_daarna_de_agenda(monkeypatch):
 
     monkeypatch.setattr(
         main,
-        "synchroniseer",
-        lambda *args, **kwargs: {"weken": 1, "periodes": 0, "waarschuwingen": []},
+        "synchronize",
+        lambda *args, **kwargs: {"weeks": 1, "periods": 0, "warnings": []},
     )
-    gezien = {}
+    seen = {}
 
-    def nep(opslag_arg, vandaag, client=None):
-        gezien["vandaag"] = vandaag
-        return {"gedaan": True, "aangemaakt": 1, "bijgewerkt": 0, "verwijderd": 0, "fout": ""}
+    def fake(storage_arg, today, client=None):
+        seen["today"] = today
+        return {"completed": True, "created": 1, "updated": 0, "deleted": 0, "error": ""}
 
-    monkeypatch.setattr(main, "spiegel_naar_icloud", nep)
-    uitkomst, tekst = main.voer_sync_uit()
-    assert uitkomst == "gelukt"
-    assert gezien["vandaag"] == main.nu().date()
-    assert "1 nieuw" in tekst
-    assert "al gelijk" not in tekst
+    monkeypatch.setattr(main, "mirror_to_icloud", fake)
+    outcome, text = main.run_sync()
+    assert outcome == "success"
+    assert seen["today"] == main.now().date()
+    assert "1 nieuw" in text
+    assert "al gelijk" not in text
 
 
 def test_herinnering_staat_standaard_op_twee_uur():
-    assert opslag.alarm_uren() == 2
+    assert storage.reminder_hours() == 2
 
 
 def test_oude_opruiminstelling_blijft_niet_bewaard():
@@ -641,273 +641,273 @@ def test_oude_opruiminstelling_blijft_niet_bewaard():
     """
     import json
 
-    with open(opslag.ICLOUD_PATH, "w", encoding="utf-8") as bestand:
+    with open(storage.ICLOUD_PATH, "w", encoding="utf-8") as file:
         json.dump({
             "email": EMAIL,
-            "wachtwoord": WACHTWOORD,
-            "aan": True,
-            "agenda_url": AGENDA,
-            "agenda_naam": "Gezin",
-            "kenmerk": "ab12cd34",
-            "opruimen": True,
-            "marker": "iets-anders",
-        }, bestand)
-    gelezen = opslag.lees_icloud()
-    assert "opruimen" not in gelezen
-    assert "marker" not in gelezen
-    assert gelezen["kenmerk"] == "ab12cd34"
-    opslag.schrijf_icloud({"aan": True})
-    with open(opslag.ICLOUD_PATH, encoding="utf-8") as bestand:
-        ruw = json.load(bestand)
-    assert "opruimen" not in ruw
-    assert "marker" not in ruw
-    assert ruw["kenmerk"] == "ab12cd34"
-    assert ruw["wachtwoord"] == WACHTWOORD
+            "password": PASSWORD,
+            "enabled": True,
+            "calendar_url": CALENDAR,
+            "calendar_name": "Gezin",
+            "marker": "ab12cd34",
+            "cleanup": True,
+            "old_marker": "iets-anders",
+        }, file)
+    read_back = storage.read_icloud()
+    assert "cleanup" not in read_back
+    assert "old_marker" not in read_back
+    assert read_back["marker"] == "ab12cd34"
+    storage.write_icloud({"enabled": True})
+    with open(storage.ICLOUD_PATH, encoding="utf-8") as file:
+        raw = json.load(file)
+    assert "cleanup" not in raw
+    assert "old_marker" not in raw
+    assert raw["marker"] == "ab12cd34"
+    assert raw["password"] == PASSWORD
 
 
 def test_herinnering_komt_in_de_afspraak():
-    _uid, ics = ics_voor_icloud(_dienst(), None, "ab12", alarm_uren=3)
-    kern = kern_van_ics(ics)
-    assert kern["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld"
-    assert "Locatie: Bouwmarkt Voorbeeld (BV01)" in kern["omschrijving"]
-    assert kern["omschrijving"].endswith("[AUTO-ADDED]")
-    assert kern["alarm"] == "-PT3H"
+    _uid, ics = ics_for_icloud(_shift(), None, "ab12", reminder_hours=3)
+    core = core_of_ics(ics)
+    assert core["summary"] == "18:00 - Bouwmarkt Voorbeeld"
+    assert "Locatie: Bouwmarkt Voorbeeld (BV01)" in core["description"]
+    assert core["description"].endswith("[AUTO-ADDED]")
+    assert core["reminder"] == "-PT3H"
     assert "X-ROOSTER-APP:ab12" in ics
     assert "LOCATION" not in ics
 
 
 def test_andere_herinnering_werkt_de_afspraak_bij():
-    inst = _zet_icloud()
-    opslag.bewaar_diensten([_dienst()])
-    nep = NepAgenda()
-    spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    opslag.zet_alarm_uren(1)
-    nep.geschreven.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["bijgewerkt"] == 1
-    assert "TRIGGER:-PT1H" in nep.geschreven[-1][1]
-    assert inst["kenmerk"] in nep.geschreven[-1][1]
+    conf = _set_icloud()
+    storage.save_shifts([_shift()])
+    fake = FakeCalendar()
+    mirror_to_icloud(storage, TODAY, client=fake)
+    storage.set_reminder_hours(1)
+    fake.written.clear()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["updated"] == 1
+    assert "TRIGGER:-PT1H" in fake.written[-1][1]
+    assert conf["marker"] in fake.written[-1][1]
 
 
 def test_kern_negeert_het_tijdstempel():
-    _uid, ics = ics_voor_icloud(_dienst(), None, "ab12", nu=__import__("datetime").datetime(2026, 10, 10, tzinfo=__import__("datetime").timezone.utc))
-    andere = ics.replace("DTSTAMP:20261010T000000Z", "DTSTAMP:20261011T010000Z")
-    assert kern_van_ics(ics)["samenvatting"] == "18:00 - Bouwmarkt Voorbeeld"
-    assert kern_van_ics(ics)["start"] == kern_van_ics(andere)["start"]
-    from agenda import zelfde_afspraak
-    assert zelfde_afspraak(kern_van_ics(ics), kern_van_ics(andere))
+    _uid, ics = ics_for_icloud(_shift(), None, "ab12", now=__import__("datetime").datetime(2026, 10, 10, tzinfo=__import__("datetime").timezone.utc))
+    others = ics.replace("DTSTAMP:20261010T000000Z", "DTSTAMP:20261011T010000Z")
+    assert core_of_ics(ics)["summary"] == "18:00 - Bouwmarkt Voorbeeld"
+    assert core_of_ics(ics)["start"] == core_of_ics(others)["start"]
+    from ics import same_event
+    assert same_event(core_of_ics(ics), core_of_ics(others))
 
 
 def test_andere_tijdzone_schrijft_de_afspraak_niet_opnieuw():
-    _zet_icloud()
-    opslag.bewaar_diensten([_dienst()])
-    nep = NepAgenda()
-    spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    href = nep.geschreven[-1][0]
-    nep.opgeslagen[href]["ics"] = nep.opgeslagen[href]["ics"].replace(
+    _set_icloud()
+    storage.save_shifts([_shift()])
+    fake = FakeCalendar()
+    mirror_to_icloud(storage, TODAY, client=fake)
+    href = fake.written[-1][0]
+    fake.stored[href]["ics"] = fake.stored[href]["ics"].replace(
         "TZOFFSETFROM:+0100", "TZOFFSETFROM:+0059", 1
     )
-    nep.geschreven.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["bijgewerkt"] == 0
-    assert verslag["aangemaakt"] == 0
-    assert verslag["verwijderd"] == 0
-    assert nep.geschreven == []
+    fake.written.clear()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["updated"] == 0
+    assert report["created"] == 0
+    assert report["deleted"] == 0
+    assert fake.written == []
 
 
 def test_vorige_agenda_toont_hooguit_tweehonderd():
-    inst = _zet_icloud()
+    conf = _set_icloud()
     extra = []
-    for nummer in range(201):
-        _uid, ics = ics_voor_icloud(
-            _dienst(uniek=uid_dienst(date(2026, 10, 10), str(nummer))),
+    for number in range(201):
+        _uid, ics = ics_for_icloud(
+            _shift(unique_key=shift_uid(date(2026, 10, 10), str(number))),
             None,
-            inst["kenmerk"],
+            conf["marker"],
         )
         extra.append({
-            "href": f"{ANDERE}s{nummer:03d}.ics",
-            "etag": f'"{nummer}"',
+            "href": f"{OTHERS}s{number:03d}.ics",
+            "etag": f'"{number}"',
             "ics": ics,
         })
     extra.append({
-        "href": ANDERE + "scriptable.ics",
+        "href": OTHERS + "scriptable.ics",
         "etag": '"s"',
         "ics": _ics_scriptable(),
     })
-    nep = NepAgenda(extra=extra)
-    opslag.zet_vorige_agenda(ANDERE, "Werk")
-    voorbeeld = voorbeeld_vorige_agenda(opslag, VANDAAG, client=nep)
-    assert voorbeeld["totaal"] == 201
-    assert len(voorbeeld["afspraken"]) == 200
-    assert nep.verwijderd == []
-    verslag = verwijder_vorige_voorbeeld(opslag, voorbeeld["token"], client=nep)
-    assert verslag["verwijderd"] == 200
-    assert all(not href.endswith("scriptable.ics") for href, _etag, _kenmerk in nep.verwijderd)
+    fake = FakeCalendar(extra=extra)
+    storage.put_previous_calendar(OTHERS, "Werk")
+    example = preview_previous_calendar(storage, TODAY, client=fake)
+    assert example["total"] == 201
+    assert len(example["events"]) == 200
+    assert fake.deleted == []
+    report = delete_previous_preview(storage, example["token"], client=fake)
+    assert report["deleted"] == 200
+    assert all(not href.endswith("scriptable.ics") for href, _etag, _marker in fake.deleted)
 
 
 def test_verloren_bestand_neemt_het_kenmerk_uit_de_agenda_over():
-    inst = _zet_icloud()
-    origineel = inst["kenmerk"]
-    opslag.bewaar_diensten([_dienst()])
-    nep = NepAgenda()
-    eerste = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert eerste["aangemaakt"] == 1
-    os.remove(opslag.ICLOUD_PATH)
-    opslag.schrijf_icloud({
+    conf = _set_icloud()
+    original = conf["marker"]
+    storage.save_shifts([_shift()])
+    fake = FakeCalendar()
+    first = mirror_to_icloud(storage, TODAY, client=fake)
+    assert first["created"] == 1
+    os.remove(storage.ICLOUD_PATH)
+    storage.write_icloud({
         "email": EMAIL,
-        "wachtwoord": WACHTWOORD,
-        "aan": True,
-        "agenda_url": AGENDA,
-        "agenda_naam": "Gezin",
+        "password": PASSWORD,
+        "enabled": True,
+        "calendar_url": CALENDAR,
+        "calendar_name": "Gezin",
     })
-    assert opslag.lees_icloud()["kenmerk"] != origineel
-    nep.geschreven.clear()
-    nep.verwijderd.clear()
-    opnieuw = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert opnieuw["aangemaakt"] == 0
-    assert opnieuw["verwijderd"] == 0
-    assert opslag.lees_icloud()["kenmerk"] == origineel
+    assert storage.read_icloud()["marker"] != original
+    fake.written.clear()
+    fake.deleted.clear()
+    again = mirror_to_icloud(storage, TODAY, client=fake)
+    assert again["created"] == 0
+    assert again["deleted"] == 0
+    assert storage.read_icloud()["marker"] == original
 
 
 def test_leeg_kenmerk_wordt_uit_de_agenda_gelezen():
-    inst = _zet_icloud()
-    origineel = inst["kenmerk"]
-    opslag.bewaar_diensten([_dienst()])
-    nep = NepAgenda()
-    spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    ruw = open(opslag.ICLOUD_PATH, encoding="utf-8").read()
+    conf = _set_icloud()
+    original = conf["marker"]
+    storage.save_shifts([_shift()])
+    fake = FakeCalendar()
+    mirror_to_icloud(storage, TODAY, client=fake)
+    raw = open(storage.ICLOUD_PATH, encoding="utf-8").read()
     import json
-    data = json.loads(ruw)
-    data["kenmerk"] = ""
-    opslag.schrijf_bestand_0600(opslag.ICLOUD_PATH, json.dumps(data))
-    nep.geschreven.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["aangemaakt"] == 0
-    assert verslag["verwijderd"] == 0
-    assert opslag.lees_icloud()["kenmerk"] == origineel
+    data = json.loads(raw)
+    data["marker"] = ""
+    storage.write_file_0600(storage.ICLOUD_PATH, json.dumps(data))
+    fake.written.clear()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["created"] == 0
+    assert report["deleted"] == 0
+    assert storage.read_icloud()["marker"] == original
 
 
 def test_meerdere_kenmerken_maken_geen_tweede_reeks():
-    _zet_icloud()
-    opslag.bewaar_diensten([_dienst()])
-    _, een = ics_voor_icloud(_dienst(), None, "aaaa1111")
-    _, twee = ics_voor_icloud(
-        _dienst(datum=date(2026, 10, 11), uniek=uid_dienst(date(2026, 10, 11), "9")),
+    _set_icloud()
+    storage.save_shifts([_shift()])
+    _, one = ics_for_icloud(_shift(), None, "aaaa1111")
+    _, two = ics_for_icloud(
+        _shift(date=date(2026, 10, 11), unique_key=shift_uid(date(2026, 10, 11), "9")),
         None,
         "bbbb2222",
     )
-    nep = NepAgenda(extra=[
-        {"href": AGENDA + "a.ics", "etag": '"1"', "ics": een},
-        {"href": AGENDA + "b.ics", "etag": '"2"', "ics": twee},
+    fake = FakeCalendar(extra=[
+        {"href": CALENDAR + "a.ics", "etag": '"1"', "ics": one},
+        {"href": CALENDAR + "b.ics", "etag": '"2"', "ics": two},
     ])
-    ruw = __import__("json").loads(open(opslag.ICLOUD_PATH, encoding="utf-8").read())
-    ruw["kenmerk"] = ""
-    opslag.schrijf_bestand_0600(opslag.ICLOUD_PATH, __import__("json").dumps(ruw))
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["gedaan"] is False
-    assert "tweede reeks" in verslag["fout"]
-    assert nep.geschreven == []
+    raw = __import__("json").loads(open(storage.ICLOUD_PATH, encoding="utf-8").read())
+    raw["marker"] = ""
+    storage.write_file_0600(storage.ICLOUD_PATH, __import__("json").dumps(raw))
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["completed"] is False
+    assert "tweede reeks" in report["error"]
+    assert fake.written == []
 
 
 def test_dubbele_afspraak_van_ons_gaat_weg_een_familieafspraak_blijft():
-    inst = _zet_icloud()
-    nieuw = _dienst(uniek=uid_dienst(date(2026, 10, 10), "42"))
-    oud = _dienst(uniek="dienst-2026-10-10-540-1080-3@rooster-app")
-    with opslag.verbinding() as conn:
-        for dienst in (oud, nieuw):
+    conf = _set_icloud()
+    new = _shift(unique_key=shift_uid(date(2026, 10, 10), "42"))
+    old = _shift(unique_key="dienst-2026-10-10-540-1080-3@rooster-app")
+    with storage.connection() as conn:
+        for shift in (old, new):
             conn.execute(
                 """
-                INSERT INTO diensten (
-                    datum, start_minuten, eind_minuten, pauze_minuten, totaal_minuten,
-                    winkel, winkel_code, afdeling, afdeling_code, afdeling_id, pauzes_json, uniek
+                INSERT INTO shifts (
+                    date, start_minutes, end_minutes, break_minutes, total_minutes,
+                    store, store_code, department, department_code, department_id, breaks_json, unique_key
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)
                 """,
                 (
-                    dienst["datum"].isoformat(),
-                    dienst["start_minuten"],
-                    dienst["eind_minuten"],
-                    dienst["pauze_minuten"],
-                    dienst["totaal_minuten"],
-                    dienst["winkel"],
-                    dienst["winkel_code"],
-                    dienst["afdeling"],
-                    dienst["afdeling_code"],
-                    dienst["afdeling_id"],
-                    dienst["uniek"],
+                    shift["date"].isoformat(),
+                    shift["start_minutes"],
+                    shift["end_minutes"],
+                    shift["break_minutes"],
+                    shift["total_minutes"],
+                    shift["store"],
+                    shift["store_code"],
+                    shift["department"],
+                    shift["department_code"],
+                    shift["department_id"],
+                    shift["unique_key"],
                 ),
             )
-    assert opslag.ruim_dubbele_diensten() == 1
-    assert [dienst["uniek"] for dienst in opslag.alle_diensten()] == [nieuw["uniek"]]
-    _uid_oud, ics_oud = ics_voor_icloud(oud, None, inst["kenmerk"])
-    _uid_nieuw, ics_nieuw = ics_voor_icloud(nieuw, None, inst["kenmerk"])
-    familie = {
-        "href": AGENDA + "familie.ics",
+    assert storage.remove_duplicate_shifts() == 1
+    assert [shift["unique_key"] for shift in storage.all_shifts()] == [new["unique_key"]]
+    _uid_old, ics_old = ics_for_icloud(old, None, conf["marker"])
+    _uid_new, ics_new = ics_for_icloud(new, None, conf["marker"])
+    family = {
+        "href": CALENDAR + "familie.ics",
         "etag": '"fam"',
-        "ics": _ics_familie(),
+        "ics": _ics_family(),
     }
-    nep = NepAgenda(extra=[
-        {"href": AGENDA + "oud.ics", "etag": '"oud"', "ics": ics_oud},
-        {"href": AGENDA + "nieuw.ics", "etag": '"nieuw"', "ics": ics_nieuw},
-        familie,
+    fake = FakeCalendar(extra=[
+        {"href": CALENDAR + "oud.ics", "etag": '"oud"', "ics": ics_old},
+        {"href": CALENDAR + "nieuw.ics", "etag": '"nieuw"', "ics": ics_new},
+        family,
     ])
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["gedaan"] is True
-    assert verslag["aangemaakt"] == 0
-    assert [href for href, _etag, _kenmerk in nep.verwijderd] == [AGENDA + "oud.ics"]
-    assert all(href != familie["href"] for href, _etag, _kenmerk in nep.verwijderd)
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["completed"] is True
+    assert report["created"] == 0
+    assert [href for href, _etag, _marker in fake.deleted] == [CALENDAR + "oud.ics"]
+    assert all(href != family["href"] for href, _etag, _marker in fake.deleted)
 
 
 def test_verschoven_tijd_werkt_de_afspraak_bij():
-    _zet_icloud()
-    dienst = _dienst(uniek=uid_dienst(date(2026, 10, 10), "42"))
-    opslag.bewaar_diensten([dienst])
-    nep = NepAgenda()
-    eerste = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert eerste["aangemaakt"] == 1
-    later = dict(dienst)
-    later["start_minuten"] = 10 * 60
-    later["eind_minuten"] = 17 * 60
-    opslag.vervang_week(date(2026, 10, 10), date(2026, 10, 10), [later])
-    nep.geschreven.clear()
-    nep.verwijderd.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["bijgewerkt"] == 1
-    assert verslag["aangemaakt"] == 0
-    assert verslag["verwijderd"] == 0
-    assert "20261010T100000" in nep.geschreven[-1][1]
+    _set_icloud()
+    shift = _shift(unique_key=shift_uid(date(2026, 10, 10), "42"))
+    storage.save_shifts([shift])
+    fake = FakeCalendar()
+    first = mirror_to_icloud(storage, TODAY, client=fake)
+    assert first["created"] == 1
+    later = dict(shift)
+    later["start_minutes"] = 10 * 60
+    later["end_minutes"] = 17 * 60
+    storage.replace_week(date(2026, 10, 10), date(2026, 10, 10), [later])
+    fake.written.clear()
+    fake.deleted.clear()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["updated"] == 1
+    assert report["created"] == 0
+    assert report["deleted"] == 0
+    assert "20261010T100000" in fake.written[-1][1]
 
 
 def test_authorization_wordt_opnieuw_gezet_naar_een_andere_icloud_host():
     import base64
 
-    verwacht = "Basic " + base64.b64encode(f"{EMAIL}:{WACHTWOORD}".encode()).decode()
-    gezien = []
+    expected = "Basic " + base64.b64encode(f"{EMAIL}:{PASSWORD}".encode()).decode()
+    seen = []
 
-    def opener(methode, url, headers, body, timeout):
-        gezien.append((url, headers.get("Authorization"), body))
+    def opener(method, url, headers, body, timeout):
+        seen.append((url, headers.get("Authorization"), body))
         if url == "https://caldav.icloud.com/x":
             return 302, {"Location": "https://p01-caldav.icloud.com/x"}, b""
         return 204, {}, b""
 
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=opener)
-    status, _koppen, _ruw, _eind = client._verzoek(
+    client = IcloudClient(EMAIL, PASSWORD, opener=opener)
+    status, _response_headers, _raw, _end = client._req(
         "PROPFIND",
         "https://caldav.icloud.com/x",
         {"Authorization": "Basic fout", "Depth": "0"},
         b"<xml/>",
     )
     assert status == 204
-    assert [auth for _url, auth, _body in gezien] == [verwacht, verwacht]
-    assert gezien[1][0] == "https://p01-caldav.icloud.com/x"
-    assert gezien[1][2] == b"<xml/>"
-    assert "Basic fout" not in [auth for _url, auth, _body in gezien]
+    assert [auth for _url, auth, _body in seen] == [expected, expected]
+    assert seen[1][0] == "https://p01-caldav.icloud.com/x"
+    assert seen[1][2] == b"<xml/>"
+    assert "Basic fout" not in [auth for _url, auth, _body in seen]
 
 
 def test_opener_volgt_een_redirect_niet_zelf():
     from http.server import BaseHTTPRequestHandler, HTTPServer
     import threading
 
-    from icloud import standaard_opener
+    from icloud import default_opener
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -918,7 +918,7 @@ def test_opener_volgt_een_redirect_niet_zelf():
                 return
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b"tweede")
+            self.wfile.write(b"second")
 
         def log_message(self, fmt, *args):
             return
@@ -927,232 +927,232 @@ def test_opener_volgt_een_redirect_niet_zelf():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        status, _koppen, body = standaard_opener(
+        status, _response_headers, body = default_opener(
             "GET", f"http://127.0.0.1:{server.server_address[1]}/eerste", {}, None, 2
         )
     finally:
         server.shutdown()
     assert status == 302
-    assert b"tweede" not in body
+    assert b"second" not in body
 
 
 def test_vorige_agenda_verwijdert_alleen_eigen_afspraken():
-    inst = _zet_icloud()
-    _uid, eigen = ics_voor_icloud(_dienst(), None, inst["kenmerk"])
-    nep = NepAgenda(extra=[
-        {"href": ANDERE + "eigen.ics", "etag": '"e"', "ics": eigen},
-        {"href": ANDERE + "familie.ics", "etag": '"f"', "ics": _ics_familie()},
-        {"href": ANDERE + "scriptable.ics", "etag": '"s"', "ics": _ics_scriptable()},
+    conf = _set_icloud()
+    _uid, own = ics_for_icloud(_shift(), None, conf["marker"])
+    fake = FakeCalendar(extra=[
+        {"href": OTHERS + "eigen.ics", "etag": '"e"', "ics": own},
+        {"href": OTHERS + "familie.ics", "etag": '"f"', "ics": _ics_family()},
+        {"href": OTHERS + "scriptable.ics", "etag": '"s"', "ics": _ics_scriptable()},
     ])
-    opslag.zet_vorige_agenda(ANDERE, "Werk")
-    voorbeeld = __import__("icloud").voorbeeld_vorige_agenda(opslag, VANDAAG, client=nep)
-    assert [regel["titel"] for regel in voorbeeld["afspraken"]] == ["18:00 - Bouwmarkt Voorbeeld"]
-    assert nep.verwijderd == []
-    verslag = __import__("icloud").verwijder_vorige_voorbeeld(opslag, voorbeeld["token"], client=nep)
-    assert verslag["verwijderd"] == 1
-    assert nep.verwijderd[0][0].endswith("eigen.ics")
-    assert opslag.lees_vorige_agenda() is None
+    storage.put_previous_calendar(OTHERS, "Werk")
+    example = __import__("icloud").preview_previous_calendar(storage, TODAY, client=fake)
+    assert [line["title"] for line in example["events"]] == ["18:00 - Bouwmarkt Voorbeeld"]
+    assert fake.deleted == []
+    report = __import__("icloud").delete_previous_preview(storage, example["token"], client=fake)
+    assert report["deleted"] == 1
+    assert fake.deleted[0][0].endswith("eigen.ics")
+    assert storage.read_previous_calendar() is None
 
 
-def test_wisselen_vult_de_nieuwe_agenda_en_ruimt_de_oude_op(client, monkeypatch, geen_taak):
-    import icloud_beheer
+def test_wisselen_vult_de_nieuwe_agenda_en_ruimt_de_oude_op(client, monkeypatch, none_task):
+    import icloud_admin
 
-    _zet_icloud()
-    agendas = [
-        {"naam": "Gezin", "label": "Gezin", "url": AGENDA},
-        {"naam": "Werk", "label": "Werk", "url": ANDERE},
+    _set_icloud()
+    calendars = [
+        {"name": "Gezin", "label": "Gezin", "url": CALENDAR},
+        {"name": "Werk", "label": "Werk", "url": OTHERS},
     ]
 
-    class NepClient:
+    class FakeClient:
         def __init__(self, *args, **kwargs):
             pass
 
-        def agenda_lijst(self):
-            return agendas
+        def calendar_listing(self):
+            return calendars
 
-    gewist = []
+    wiped = []
 
-    def nep_wissen(opslag_arg, url, kenmerk, voortgang=None):
-        gewist.append(url)
-        return {"gevonden": 4, "verwijderd": 4, "fouten": []}
+    def fake_wipe(storage_arg, url, marker, progress=None):
+        wiped.append(url)
+        return {"found": 4, "deleted": 4, "errors": []}
 
-    monkeypatch.setattr(icloud_beheer, "IcloudClient", NepClient)
-    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", lambda *a, **k: {"gedaan": True, "fout": ""})
-    monkeypatch.setattr(icloud_beheer, "verwijder_eigen_afspraken", nep_wissen)
+    monkeypatch.setattr(icloud_admin, "IcloudClient", FakeClient)
+    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", lambda *a, **k: {"completed": True, "error": ""})
+    monkeypatch.setattr(icloud_admin, "delete_own_events", fake_wipe)
 
-    assert "Van agenda wisselen" in _post(client, "/instellingen/icloud/wisselen")
-    html = _post(client, "/instellingen/icloud/stap", actie="volgende", agenda="0")
+    assert "Van agenda wisselen" in _post(client, "/settings/icloud/switch")
+    html = _post(client, "/settings/icloud/step", action="next", calendar="0")
     assert "Dat is de agenda die je al gebruikt" in html
-    _post(client, "/instellingen/icloud/stap", actie="volgende", agenda="1")
-    _post(client, "/instellingen/icloud/stap", actie="volgende")
-    stand = _wacht_op_taak()
-    assert stand["status"] == "klaar"
-    assert "4 afspraken zijn uit Gezin verwijderd" in stand["bericht"]
-    assert gewist == [AGENDA]
-    assert opslag.lees_icloud()["agenda_url"] == ANDERE
+    _post(client, "/settings/icloud/step", action="next", calendar="1")
+    _post(client, "/settings/icloud/step", action="next")
+    state = _wait_for_task()
+    assert state["status"] == "done"
+    assert "4 afspraken zijn uit Gezin verwijderd" in state["message"]
+    assert wiped == [CALENDAR]
+    assert storage.read_icloud()["calendar_url"] == OTHERS
 
 
-def test_wisselen_valt_terug_als_de_nieuwe_agenda_niet_vult(client, monkeypatch, geen_taak):
-    import icloud_beheer
+def test_wisselen_valt_terug_als_de_nieuwe_agenda_niet_vult(client, monkeypatch, none_task):
+    import icloud_admin
 
-    _zet_icloud()
-    gewist = []
-    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", lambda *a, **k: {"gedaan": False, "fout": "Kapot."})
-    monkeypatch.setattr(icloud_beheer, "verwijder_eigen_afspraken", lambda *a, **k: gewist.append(1))
-    icloud_beheer._start("wisselen", "Van agenda wisselen", icloud_beheer._werk_wisselen(AGENDA, "Gezin", ANDERE, "Werk"))
-    stand = _wacht_op_taak()
-    assert stand["status"] == "fout"
-    assert "Je gebruikt nog Gezin" in stand["bericht"]
-    assert gewist == []
-    assert opslag.lees_icloud()["agenda_url"] == AGENDA
+    _set_icloud()
+    wiped = []
+    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", lambda *a, **k: {"completed": False, "error": "Kapot."})
+    monkeypatch.setattr(icloud_admin, "delete_own_events", lambda *a, **k: wiped.append(1))
+    icloud_admin._start("switch", "Van agenda wisselen", icloud_admin._switch_job(CALENDAR, "Gezin", OTHERS, "Werk"))
+    state = _wait_for_task()
+    assert state["status"] == "error"
+    assert "Je gebruikt nog Gezin" in state["message"]
+    assert wiped == []
+    assert storage.read_icloud()["calendar_url"] == CALENDAR
 
 
-def test_ontkoppelen_wist_de_afspraken_en_haalt_het_wachtwoord_weg(client, monkeypatch, geen_taak):
-    import icloud_beheer
+def test_ontkoppelen_wist_de_afspraken_en_haalt_het_wachtwoord_weg(client, monkeypatch, none_task):
+    import icloud_admin
 
-    inst = _zet_icloud()
+    conf = _set_icloud()
     monkeypatch.setattr(
-        icloud_beheer, "verwijder_eigen_afspraken",
-        lambda *a, **k: {"gevonden": 2, "verwijderd": 2, "fouten": []},
+        icloud_admin, "delete_own_events",
+        lambda *a, **k: {"found": 2, "deleted": 2, "errors": []},
     )
-    vraag = client.get("/instellingen/icloud/ontkoppelen", headers=INGRESS).get_data(as_text=True)
-    assert "iCloud ontkoppelen?" in vraag
-    zonder = client.post("/instellingen/icloud/ontkoppelen", data={}, headers=INGRESS)
-    assert zonder.status_code == 400
-    assert opslag.lees_icloud()["wachtwoord"] == WACHTWOORD
-    _post(client, "/instellingen/icloud/ontkoppelen")
-    stand = _wacht_op_taak()
-    assert stand["status"] == "klaar"
-    assert "ontkoppeld" in stand["bericht"]
-    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
-    assert WACHTWOORD not in html
+    question = client.get("/settings/icloud/disconnect", headers=INGRESS).get_data(as_text=True)
+    assert "iCloud ontkoppelen?" in question
+    without = client.post("/settings/icloud/disconnect", data={}, headers=INGRESS)
+    assert without.status_code == 400
+    assert storage.read_icloud()["password"] == PASSWORD
+    _post(client, "/settings/icloud/disconnect")
+    state = _wait_for_task()
+    assert state["status"] == "done"
+    assert "ontkoppeld" in state["message"]
+    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
+    assert PASSWORD not in html
     assert EMAIL not in html
-    bewaard = opslag.lees_icloud()
-    assert bewaard["wachtwoord"] == ""
-    assert bewaard["email"] == ""
-    assert bewaard["aan"] is False
-    assert bewaard["kenmerk"] == inst["kenmerk"]
+    saved = storage.read_icloud()
+    assert saved["password"] == ""
+    assert saved["email"] == ""
+    assert saved["enabled"] is False
+    assert saved["marker"] == conf["marker"]
 
 
 def test_dienst_en_deeldagverlof_blijven_twee_afspraken():
-    opslag.meta_set("verlof_naar_agenda", "1")
-    opslag.bewaar_diensten([_dienst()])
-    opslag.vervang_verlof_van_jaren([2026], [{
-        "van": date(2026, 10, 10),
-        "tot": date(2026, 10, 10),
+    storage.meta_set("leave_to_calendar", "1")
+    storage.save_shifts([_shift()])
+    storage.replace_leave_of_years([2026], [{
+        "first_day": date(2026, 10, 10),
+        "last_day": date(2026, 10, 10),
         "code": "V",
-        "omschrijving": "",
+        "description": "",
         "memo": "",
-        "soort": "Vakantie",
-        "gedeeltelijk": True,
-        "van_minuten": 18 * 60,
-        "tot_minuten": 23 * 60 + 59,
-        "aangevraagd": False,
-        "uniek": "verlof-id-42@rooster-app",
+        "kind": "Vakantie",
+        "partial": True,
+        "from_minutes": 18 * 60,
+        "to_minutes": 23 * 60 + 59,
+        "requested": False,
+        "unique_key": "verlof-id-42@rooster-app",
     }])
-    _zet_icloud()
-    kenmerk = opslag.lees_icloud()["kenmerk"]
-    gewenst = _gewenste_afspraken(
-        opslag, kenmerk, AGENDA, date(2026, 10, 1), date(2026, 11, 15)
+    _set_icloud()
+    marker = storage.read_icloud()["marker"]
+    wanted = _wanted_events(
+        storage, marker, CALENDAR, date(2026, 10, 1), date(2026, 11, 15)
     )
-    assert len(gewenst) == 2
-    dienst = next(item["ics"] for item in gewenst.values() if "DTSTART;TZID=Europe/Amsterdam:20261010T090000" in item["ics"])
-    verlof = next(item["ics"] for item in gewenst.values() if "Vrij vanaf 18:00" in item["ics"])
-    assert "BEGIN:VALARM" in dienst
-    assert "BEGIN:VALARM" not in verlof
-    assert "DTSTART;TZID=Europe/Amsterdam:20261010T180000" in verlof
+    assert len(wanted) == 2
+    shift = next(item["ics"] for item in wanted.values() if "DTSTART;TZID=Europe/Amsterdam:20261010T090000" in item["ics"])
+    leave = next(item["ics"] for item in wanted.values() if "Vrij vanaf 18:00" in item["ics"])
+    assert "BEGIN:VALARM" in shift
+    assert "BEGIN:VALARM" not in leave
+    assert "DTSTART;TZID=Europe/Amsterdam:20261010T180000" in leave
 
 
 def test_geannuleerde_afspraak_wordt_opnieuw_gezet():
     """STATUS:CANCELLED toont de agenda-app niet. Dezelfde titel is dan niet 'al gelijk'."""
-    from agenda import zelfde_afspraak
+    from ics import same_event
 
-    inst = _zet_icloud()
-    opslag.bewaar_diensten([_dienst()])
-    uid, ics = ics_voor_icloud(_dienst(), None, inst["kenmerk"])
-    geannuleerd = ics.replace("END:VEVENT", "STATUS:CANCELLED\r\nEND:VEVENT")
-    assert zelfde_afspraak(kern_van_ics(ics), kern_van_ics(geannuleerd)) is False
-    nep = NepAgenda(extra=[{
-        "href": AGENDA + "weg.ics",
+    conf = _set_icloud()
+    storage.save_shifts([_shift()])
+    uid, ics = ics_for_icloud(_shift(), None, conf["marker"])
+    cancelled = ics.replace("END:VEVENT", "STATUS:CANCELLED\r\nEND:VEVENT")
+    assert same_event(core_of_ics(ics), core_of_ics(cancelled)) is False
+    fake = FakeCalendar(extra=[{
+        "href": CALENDAR + "weg.ics",
         "etag": '"weg"',
-        "ics": geannuleerd,
+        "ics": cancelled,
     }])
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["aangemaakt"] == 0
-    assert verslag["bijgewerkt"] == 1
-    assert "STATUS:CANCELLED" not in nep.geschreven[-1][1]
-    assert uid in nep.geschreven[-1][1]
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["created"] == 0
+    assert report["updated"] == 1
+    assert "STATUS:CANCELLED" not in fake.written[-1][1]
+    assert uid in fake.written[-1][1]
 
 
-def test_opnieuw_vullen_overschrijft_ook_een_gelijke_afspraak(client, monkeypatch, geen_taak):
-    import icloud_beheer
+def test_opnieuw_vullen_overschrijft_ook_een_gelijke_afspraak(client, monkeypatch, none_task):
+    import icloud_admin
     import main
 
-    _zet_icloud(agenda_naam="Diensten voorbeeld")
-    gezien = {}
+    _set_icloud(calendar_name="Diensten voorbeeld")
+    seen = {}
 
-    def nep(opslag_arg, vandaag, client=None, opnieuw=False, voortgang=None):
-        gezien.update(opnieuw=opnieuw, vandaag=vandaag)
+    def fake(storage_arg, today, client=None, again=False, progress=None):
+        seen.update(again=again, today=today)
         return {
-            "gedaan": True, "agenda_naam": "Diensten voorbeeld", "gewenst": 2, "gevonden": 2,
-            "aangemaakt": 0, "bijgewerkt": 2, "verwijderd": 0, "fout": "",
+            "completed": True, "calendar_name": "Diensten voorbeeld", "wanted": 2, "found": 2,
+            "created": 0, "updated": 2, "deleted": 0, "error": "",
         }
 
-    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", nep)
-    _post(client, "/instellingen/icloud/opnieuw-vullen")
-    stand = _wacht_op_taak()
-    assert stand["status"] == "klaar"
-    assert gezien == {"opnieuw": True, "vandaag": main.nu().date()}
-    assert "2 bijgewerkt" in stand["bericht"]
+    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", fake)
+    _post(client, "/settings/icloud/refill")
+    state = _wait_for_task()
+    assert state["status"] == "done"
+    assert seen == {"again": True, "today": main.now().date()}
+    assert "2 bijgewerkt" in state["message"]
 
 
 def test_dode_agenda_url_schrijft_naar_de_agenda_met_dezelfde_naam():
-    oud = "https://p01-caldav.icloud.com/123/calendars/oud/"
-    nieuw = "https://p01-caldav.icloud.com/123/calendars/werken/"
-    _zet_icloud(agenda_url=oud, agenda_naam="Diensten voorbeeld")
-    opslag.bewaar_diensten([_dienst()])
+    old = "https://p01-caldav.icloud.com/123/calendars/oud/"
+    new = "https://p01-caldav.icloud.com/123/calendars/werken/"
+    _set_icloud(calendar_url=old, calendar_name="Diensten voorbeeld")
+    storage.save_shifts([_shift()])
 
-    class Verhuis:
+    class Relocate:
         def __init__(self):
-            self.geschreven = []
-            self.gevraagd = []
+            self.written = []
+            self.asked = []
 
-        def agenda_info(self, url):
-            self.gevraagd.append(url)
-            if url == oud:
-                raise IcloudFout("weg", 404)
-            return {"naam": "Diensten voorbeeld", "url": url}
+        def calendar_info(self, url):
+            self.asked.append(url)
+            if url == old:
+                raise IcloudError("removed", 404)
+            return {"name": "Diensten voorbeeld", "url": url}
 
-        def agenda_lijst(self):
+        def calendar_listing(self):
             return [
-                {"naam": "Thuis", "label": "Thuis", "url": AGENDA},
-                {"naam": "Diensten voorbeeld", "label": "Diensten voorbeeld", "url": nieuw},
+                {"name": "Thuis", "label": "Thuis", "url": CALENDAR},
+                {"name": "Diensten voorbeeld", "label": "Diensten voorbeeld", "url": new},
             ]
 
-        def afspraken(self, url, van, tot):
-            assert url == nieuw
+        def events(self, url, first_day, last_day):
+            assert url == new
             return []
 
-        def schrijf(self, href, ics, etag, kenmerk):
-            self.geschreven.append(href)
+        def write(self, href, ics, etag, marker):
+            self.written.append(href)
 
-    nep = Verhuis()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=nep)
-    assert verslag["gedaan"] is True
-    assert verslag["aangemaakt"] == 1
-    assert nep.geschreven[0].startswith(nieuw)
-    assert opslag.lees_icloud()["agenda_url"] == nieuw
-    assert "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw" in opslag.lees_icloud_status()["verslag"]
-
-
-WERK = "https://p01-caldav.icloud.com/123/calendars/werken/"
+    fake = Relocate()
+    report = mirror_to_icloud(storage, TODAY, client=fake)
+    assert report["completed"] is True
+    assert report["created"] == 1
+    assert fake.written[0].startswith(new)
+    assert storage.read_icloud()["calendar_url"] == new
+    assert "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw" in storage.read_icloud_status()["report"]
 
 
-def _xml_tekst(tekst: str) -> str:
-    return tekst.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+JOB = "https://p01-caldav.icloud.com/123/calendars/werken/"
 
 
-class NepCalDav:
+def _xml_text(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+class FakeCalDav:
     """CalDAV-opener. Leden zijn de waarheid; het rapport mag daar van afwijken.
 
     Zo blijft een weggegooide afspraak in een verouderd calendar-query staan
@@ -1160,34 +1160,34 @@ class NepCalDav:
     """
 
     def __init__(self):
-        self.leden = {}
-        self.rapport_vast = None
-        self.aanroepen = []
+        self.members = {}
+        self.fixed_report = None
+        self.calls = []
         self.puts = []
-        self.teller = 0
-        self.naam = "Diensten voorbeeld"
+        self.counter = 0
+        self.name = "Diensten voorbeeld"
 
-    def __call__(self, methode, url, headers, body, timeout):
-        diepte = headers.get("Depth")
-        lading = body.decode("utf-8") if isinstance(body, bytes) else (body or "")
-        self.aanroepen.append((methode, url, diepte, lading))
-        if methode == "PROPFIND" and diepte == "0":
+    def __call__(self, method, url, headers, body, timeout):
+        depth = headers.get("Depth")
+        body_ = body.decode("utf-8") if isinstance(body, bytes) else (body or "")
+        self.calls.append((method, url, depth, body_))
+        if method == "PROPFIND" and depth == "0":
             return 207, {}, self._info(url)
-        if methode == "PROPFIND" and diepte == "1":
-            return 207, {}, self._leden_xml()
-        if methode == "REPORT":
-            return 207, {}, self._rapport()
-        if methode == "GET":
+        if method == "PROPFIND" and depth == "1":
+            return 207, {}, self._members_xml()
+        if method == "REPORT":
+            return 207, {}, self._query_report()
+        if method == "GET":
             return self._get(url)
-        if methode == "PUT":
+        if method == "PUT":
             self.puts.append((url, headers.get("If-Match"), headers.get("If-None-Match")))
-            return self._put(url, headers, lading)
-        if methode == "DELETE":
-            self.leden.pop(url, None)
+            return self._put(url, headers, body_)
+        if method == "DELETE":
+            self.members.pop(url, None)
             return 204, {}, b""
         return 500, {}, b"onverwacht"
 
-    def _pad(self, url: str) -> str:
+    def _path(self, url: str) -> str:
         from urllib.parse import urlparse
 
         return urlparse(url).path
@@ -1196,10 +1196,10 @@ class NepCalDav:
         return f"""<?xml version="1.0"?>
 <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:response>
-    <d:href>{self._pad(url)}</d:href>
+    <d:href>{self._path(url)}</d:href>
     <d:propstat>
       <d:prop>
-        <d:displayname>{self.naam}</d:displayname>
+        <d:displayname>{self.name}</d:displayname>
         <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
@@ -1207,8 +1207,8 @@ class NepCalDav:
   </d:response>
 </d:multistatus>""".encode()
 
-    def _leden_xml(self) -> bytes:
-        stukken = ["""<?xml version="1.0"?>
+    def _members_xml(self) -> bytes:
+        pieces = ["""<?xml version="1.0"?>
 <d:multistatus xmlns:d="DAV:">
   <d:response>
     <d:href>/123/calendars/werken/</d:href>
@@ -1219,71 +1219,71 @@ class NepCalDav:
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
   </d:response>"""]
-        for href, waarde in self.leden.items():
-            stukken.append(f"""
+        for href, value in self.members.items():
+            pieces.append(f"""
   <d:response>
-    <d:href>{self._pad(href)}</d:href>
+    <d:href>{self._path(href)}</d:href>
     <d:propstat>
       <d:prop>
-        <d:getetag>{_xml_tekst(waarde["etag"])}</d:getetag>
+        <d:getetag>{_xml_text(value["etag"])}</d:getetag>
         <d:resourcetype/>
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
   </d:response>""")
-        stukken.append("\n</d:multistatus>")
-        return "".join(stukken).encode()
+        pieces.append("\n</d:multistatus>")
+        return "".join(pieces).encode()
 
-    def _rapport(self) -> bytes:
-        bron = self.leden if self.rapport_vast is None else {
-            item["href"]: item for item in self.rapport_vast
+    def _query_report(self) -> bytes:
+        source = self.members if self.fixed_report is None else {
+            item["href"]: item for item in self.fixed_report
         }
-        stukken = ["""<?xml version="1.0"?>
+        pieces = ["""<?xml version="1.0"?>
 <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"""]
-        for href, waarde in bron.items():
-            if waarde.get("weg"):
+        for href, value in source.items():
+            if value.get("removed"):
                 # Oude ICS én een 404. Alleen de 404 telt: de afspraak is weg.
-                stukken.append(f"""
+                pieces.append(f"""
   <d:response>
-    <d:href>{self._pad(href)}</d:href>
+    <d:href>{self._path(href)}</d:href>
     <d:status>HTTP/1.1 404 Not Found</d:status>
     <d:propstat>
       <d:prop>
-        <d:getetag>{_xml_tekst(waarde["etag"])}</d:getetag>
-        <c:calendar-data>{_xml_tekst(waarde["ics"])}</c:calendar-data>
+        <d:getetag>{_xml_text(value["etag"])}</d:getetag>
+        <c:calendar-data>{_xml_text(value["ics"])}</c:calendar-data>
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
   </d:response>""")
                 continue
-            stukken.append(f"""
+            pieces.append(f"""
   <d:response>
-    <d:href>{self._pad(href)}</d:href>
+    <d:href>{self._path(href)}</d:href>
     <d:propstat>
       <d:prop>
-        <d:getetag>{_xml_tekst(waarde["etag"])}</d:getetag>
-        <c:calendar-data>{_xml_tekst(waarde["ics"])}</c:calendar-data>
+        <d:getetag>{_xml_text(value["etag"])}</d:getetag>
+        <c:calendar-data>{_xml_text(value["ics"])}</c:calendar-data>
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
   </d:response>""")
-        stukken.append("\n</d:multistatus>")
-        return "".join(stukken).encode()
+        pieces.append("\n</d:multistatus>")
+        return "".join(pieces).encode()
 
     def _get(self, url):
-        waarde = self.leden.get(url)
-        if waarde is None:
+        value = self.members.get(url)
+        if value is None:
             return 404, {}, b""
-        return 200, {"ETag": waarde["etag"]}, waarde["ics"].encode()
+        return 200, {"ETag": value["etag"]}, value["ics"].encode()
 
     def _put(self, url, headers, ics):
-        if headers.get("If-None-Match") == "*" and url in self.leden:
+        if headers.get("If-None-Match") == "*" and url in self.members:
             return 412, {}, b""
-        if headers.get("If-Match") and url not in self.leden:
+        if headers.get("If-Match") and url not in self.members:
             return 404, {}, b""
-        self.teller += 1
-        self.leden[url] = {"etag": f'"e{self.teller}"', "ics": ics}
-        return 201, {"ETag": f'"e{self.teller}"'}, b""
+        self.counter += 1
+        self.members[url] = {"etag": f'"e{self.counter}"', "ics": ics}
+        return 201, {"ETag": f'"e{self.counter}"'}, b""
 
 
 def test_verwijderde_afspraken_komen_terug_ook_als_lokaal_staat_dat_ze_er_zijn():
@@ -1296,124 +1296,124 @@ def test_verwijderde_afspraken_komen_terug_ook_als_lokaal_staat_dat_ze_er_zijn()
 
     import main
 
-    inst = _zet_icloud(agenda_url=WERK, agenda_naam="Diensten voorbeeld")
-    diensten = [
-        _dienst(),
-        _dienst(
-            datum=date(2026, 10, 11),
-            start_minuten=12 * 60,
-            eind_minuten=18 * 60,
-            pauze_minuten=30,
-            totaal_minuten=330,
-            uniek=uid_dienst(date(2026, 10, 11), "7"),
+    conf = _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
+    shifts = [
+        _shift(),
+        _shift(
+            date=date(2026, 10, 11),
+            start_minutes=12 * 60,
+            end_minutes=18 * 60,
+            break_minutes=30,
+            total_minutes=330,
+            unique_key=shift_uid(date(2026, 10, 11), "7"),
         ),
     ]
-    opslag.bewaar_diensten(diensten)
-    server = NepCalDav()
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=server)
-    eerste = spiegel_naar_icloud(opslag, VANDAAG, client=client)
-    assert eerste["aangemaakt"] == 2
-    assert eerste["agenda_naam"] == "Diensten voorbeeld"
-    assert all(href.startswith(WERK) for href in server.leden)
-    rapporten = [lading for methode, _url, _diepte, lading in server.aanroepen if methode == "REPORT"]
-    assert rapporten
-    assert "calendar-query" in rapporten[0]
-    assert re.search(r'start="\d{8}T\d{6}Z"', rapporten[0])
-    assert re.search(r'end="\d{8}T\d{6}Z"', rapporten[0])
+    storage.save_shifts(shifts)
+    server = FakeCalDav()
+    client = IcloudClient(EMAIL, PASSWORD, opener=server)
+    first = mirror_to_icloud(storage, TODAY, client=client)
+    assert first["created"] == 2
+    assert first["calendar_name"] == "Diensten voorbeeld"
+    assert all(href.startswith(JOB) for href in server.members)
+    query_reports = [body_ for method, _url, _depth, body_ in server.calls if method == "REPORT"]
+    assert query_reports
+    assert "calendar-query" in query_reports[0]
+    assert re.search(r'start="\d{8}T\d{6}Z"', query_reports[0])
+    assert re.search(r'end="\d{8}T\d{6}Z"', query_reports[0])
     assert all(
-        diepte == "1"
-        for methode, _url, diepte, _lading in server.aanroepen
-        if methode == "REPORT"
+        depth == "1"
+        for method, _url, depth, _body in server.calls
+        if method == "REPORT"
     )
 
     # Weggegooid in de agenda-app: de ledenlijst is leeg, het rapport niet.
-    vast = [
-        {"href": href, "etag": waarde["etag"], "ics": waarde["ics"]}
-        for href, waarde in server.leden.items()
+    fixed = [
+        {"href": href, "etag": value["etag"], "ics": value["ics"]}
+        for href, value in server.members.items()
     ]
-    familie_href = WERK + "familie.ics"
-    server.leden = {
-        familie_href: {"etag": '"fam"', "ics": _ics_familie()},
+    family_href = JOB + "familie.ics"
+    server.members = {
+        family_href: {"etag": '"fam"', "ics": _ics_family()},
     }
-    server.rapport_vast = vast + [{
-        "href": familie_href,
+    server.fixed_report = fixed + [{
+        "href": family_href,
         "etag": '"fam"',
-        "ics": _ics_familie(),
+        "ics": _ics_family(),
     }]
-    with open(opslag.ICLOUD_PATH, encoding="utf-8") as bestand:
-        lokaal = json.load(bestand)
-    lokaal["ctag"] = "oud-ctag"
-    lokaal["sync_token"] = "https://p01-caldav.icloud.com/123/calendars/werken/sync/1"
-    lokaal["laatste_hash"] = "niet-gebruiken"
-    lokaal["hrefs"] = [item["href"] for item in vast]
-    with open(opslag.ICLOUD_PATH, "w", encoding="utf-8") as bestand:
-        json.dump(lokaal, bestand)
-    server.aanroepen.clear()
+    with open(storage.ICLOUD_PATH, encoding="utf-8") as file:
+        local_ = json.load(file)
+    local_["ctag"] = "oud-ctag"
+    local_["sync_token"] = "https://p01-caldav.icloud.com/123/calendars/werken/sync/1"
+    local_["last_hash"] = "niet-gebruiken"
+    local_["hrefs"] = [item["href"] for item in fixed]
+    with open(storage.ICLOUD_PATH, "w", encoding="utf-8") as file:
+        json.dump(local_, file)
+    server.calls.clear()
     server.puts.clear()
 
-    opnieuw = spiegel_naar_icloud(opslag, VANDAAG, client=client)
-    assert opnieuw["gedaan"] is True
-    assert opnieuw["gewenst"] == 2
-    assert opnieuw["gevonden"] == 0
-    assert opnieuw["aangemaakt"] == 2
-    assert opnieuw["verwijderd"] == 0
-    assert familie_href in server.leden
-    assert _ics_familie() == server.leden[familie_href]["ics"]
+    again = mirror_to_icloud(storage, TODAY, client=client)
+    assert again["completed"] is True
+    assert again["wanted"] == 2
+    assert again["found"] == 0
+    assert again["created"] == 2
+    assert again["deleted"] == 0
+    assert family_href in server.members
+    assert _ics_family() == server.members[family_href]["ics"]
     assert len(server.puts) == 2
-    assert all(url.startswith(WERK) for url, _match, _geen in server.puts)
-    assert all(geen == "*" and match is None for _url, match, geen in server.puts)
-    assert not any("sync-collection" in (lading or "") or "niet-gebruiken" in (lading or "") or "oud-ctag" in (lading or "") for _m, _u, _d, lading in server.aanroepen)
-    assert sum(1 for methode, _u, _d, _l in server.aanroepen if methode == "REPORT") == 1
-    tekst = tekst_van_verslag(opnieuw)
-    assert "al gelijk" not in tekst
-    assert tekst == "Agenda Diensten voorbeeld: 2 gewenst, 0 gevonden, 2 nieuw, 0 bijgewerkt, 0 verwijderd"
-    assert opslag.lees_icloud()["kenmerk"] == inst["kenmerk"]
+    assert all(url.startswith(JOB) for url, _match, _none in server.puts)
+    assert all(none == "*" and match is None for _url, match, none in server.puts)
+    assert not any("sync-collection" in (body_ or "") or "niet-gebruiken" in (body_ or "") or "oud-ctag" in (body_ or "") for _m, _u, _d, body_ in server.calls)
+    assert sum(1 for method, _u, _d, _l in server.calls if method == "REPORT") == 1
+    text = report_text(again)
+    assert "al gelijk" not in text
+    assert text == "Agenda Diensten voorbeeld: 2 gewenst, 0 gevonden, 2 nieuw, 0 bijgewerkt, 0 verwijderd"
+    assert storage.read_icloud()["marker"] == conf["marker"]
     # De hash in het bestand is geen bron. Hij mag blijven staan; hij stuurt niets aan.
-    with open(opslag.ICLOUD_PATH, encoding="utf-8") as bestand:
-        nog = json.load(bestand)
-    assert nog.get("laatste_hash") == "niet-gebruiken"
-    assert "laatste_hash" not in opslag.lees_icloud()
+    with open(storage.ICLOUD_PATH, encoding="utf-8") as file:
+        still = json.load(file)
+    assert still.get("last_hash") == "niet-gebruiken"
+    assert "last_hash" not in storage.read_icloud()
 
 
 def test_leeg_rapport_leest_eigen_bestanden_en_maakt_geen_tweede_reeks():
-    inst = _zet_icloud(agenda_url=WERK, agenda_naam="Diensten voorbeeld")
-    opslag.bewaar_diensten([_dienst()])
-    server = NepCalDav()
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=server)
-    spiegel_naar_icloud(opslag, VANDAAG, client=client)
-    assert len(server.leden) == 1
-    server.rapport_vast = []
-    server.aanroepen.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=client)
-    assert verslag["aangemaakt"] == 0
-    assert verslag["bijgewerkt"] == 0
-    assert verslag["gevonden"] == 1
-    assert len(server.leden) == 1
-    assert inst["kenmerk"] in next(iter(server.leden))
+    conf = _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
+    storage.save_shifts([_shift()])
+    server = FakeCalDav()
+    client = IcloudClient(EMAIL, PASSWORD, opener=server)
+    mirror_to_icloud(storage, TODAY, client=client)
+    assert len(server.members) == 1
+    server.fixed_report = []
+    server.calls.clear()
+    report = mirror_to_icloud(storage, TODAY, client=client)
+    assert report["created"] == 0
+    assert report["updated"] == 0
+    assert report["found"] == 1
+    assert len(server.members) == 1
+    assert conf["marker"] in next(iter(server.members))
 
 
 def test_opnieuw_vullen_schrijft_ook_als_de_tekst_gelijk_is():
-    _zet_icloud(agenda_url=WERK, agenda_naam="Diensten voorbeeld")
-    opslag.bewaar_diensten([_dienst()])
-    server = NepCalDav()
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=server)
-    spiegel_naar_icloud(opslag, VANDAAG, client=client)
-    server.aanroepen.clear()
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=client, opnieuw=True)
-    assert verslag["gevonden"] == 1
-    assert verslag["bijgewerkt"] == 1
-    assert verslag["aangemaakt"] == 0
-    puts = [url for methode, url, _d, _l in server.aanroepen if methode == "PUT"]
+    _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
+    storage.save_shifts([_shift()])
+    server = FakeCalDav()
+    client = IcloudClient(EMAIL, PASSWORD, opener=server)
+    mirror_to_icloud(storage, TODAY, client=client)
+    server.calls.clear()
+    report = mirror_to_icloud(storage, TODAY, client=client, again=True)
+    assert report["found"] == 1
+    assert report["updated"] == 1
+    assert report["created"] == 0
+    puts = [url for method, url, _d, _l in server.calls if method == "PUT"]
     assert len(puts) == 1
-    assert puts[0].startswith(WERK)
-    assert verslag["gewenst"] == 1
+    assert puts[0].startswith(JOB)
+    assert report["wanted"] == 1
 
 
 def test_tombstone_met_oude_ics_telt_niet_als_aanwezig():
     """Een 404 met de oude tekst er nog in is geen afspraak die er staat."""
-    _uid, ics = ics_voor_icloud(_dienst(), None, "ab12cd34")
+    _uid, ics = ics_for_icloud(_shift(), None, "ab12cd34")
     href = "/123/calendars/werken/rooster-app-dienst.ics"
-    ruw = f"""<?xml version="1.0"?>
+    raw = f"""<?xml version="1.0"?>
 <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:response>
     <d:href>{href}</d:href>
@@ -1421,13 +1421,13 @@ def test_tombstone_met_oude_ics_telt_niet_als_aanwezig():
     <d:propstat>
       <d:prop>
         <d:getetag>"oud"</d:getetag>
-        <c:calendar-data>{_xml_tekst(ics)}</c:calendar-data>
+        <c:calendar-data>{_xml_text(ics)}</c:calendar-data>
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
   </d:response>
 </d:multistatus>""".encode()
-    assert _afspraken_uit(ruw, WERK) == []
+    assert _events_from(raw, JOB) == []
 
 
 def test_ontdubbelde_diensten_vullen_een_lege_agenda():
@@ -1439,63 +1439,63 @@ def test_ontdubbelde_diensten_vullen_een_lege_agenda():
     """
     import json
 
-    inst = _zet_icloud(agenda_url=WERK, agenda_naam="Diensten voorbeeld")
-    nieuw = _dienst(uniek=uid_dienst(date(2026, 10, 10), "42"))
-    oud = _dienst(uniek="dienst-2026-10-10-540-1080-3@rooster-app")
-    buiten = _dienst(
-        datum=date(2024, 6, 1),
-        uniek=uid_dienst(date(2024, 6, 1), "3"),
+    conf = _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
+    new = _shift(unique_key=shift_uid(date(2026, 10, 10), "42"))
+    old = _shift(unique_key="dienst-2026-10-10-540-1080-3@rooster-app")
+    outside = _shift(
+        date=date(2024, 6, 1),
+        unique_key=shift_uid(date(2024, 6, 1), "3"),
     )
-    with opslag.verbinding() as conn:
-        for dienst in (oud, nieuw, buiten):
+    with storage.connection() as conn:
+        for shift in (old, new, outside):
             conn.execute(
                 """
-                INSERT INTO diensten (
-                    datum, start_minuten, eind_minuten, pauze_minuten, totaal_minuten,
-                    winkel, winkel_code, afdeling, afdeling_code, afdeling_id, pauzes_json, uniek
+                INSERT INTO shifts (
+                    date, start_minutes, end_minutes, break_minutes, total_minutes,
+                    store, store_code, department, department_code, department_id, breaks_json, unique_key
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)
                 """,
                 (
-                    dienst["datum"].isoformat(),
-                    dienst["start_minuten"],
-                    dienst["eind_minuten"],
-                    dienst["pauze_minuten"],
-                    dienst["totaal_minuten"],
-                    dienst["winkel"],
-                    dienst["winkel_code"],
-                    dienst["afdeling"],
-                    dienst["afdeling_code"],
-                    dienst["afdeling_id"],
-                    dienst["uniek"],
+                    shift["date"].isoformat(),
+                    shift["start_minutes"],
+                    shift["end_minutes"],
+                    shift["break_minutes"],
+                    shift["total_minutes"],
+                    shift["store"],
+                    shift["store_code"],
+                    shift["department"],
+                    shift["department_code"],
+                    shift["department_id"],
+                    shift["unique_key"],
                 ),
             )
-    assert len(opslag.diensten_tussen(date(2026, 8, 1), date(2026, 11, 14))) == 1
-    _uid, ics = ics_voor_icloud(nieuw, None, inst["kenmerk"])
-    server = NepCalDav()
-    server.rapport_vast = [
-        {"href": WERK + "rooster-app-oud.ics", "etag": '"weg"', "ics": ics, "weg": True},
-        {"href": ANDERE + "rooster-app-kopie.ics", "etag": '"kopie"', "ics": ics},
+    assert len(storage.shifts_between(date(2026, 8, 1), date(2026, 11, 14))) == 1
+    _uid, ics = ics_for_icloud(new, None, conf["marker"])
+    server = FakeCalDav()
+    server.fixed_report = [
+        {"href": JOB + "rooster-app-oud.ics", "etag": '"weg"', "ics": ics, "removed": True},
+        {"href": OTHERS + "rooster-app-kopie.ics", "etag": '"kopie"', "ics": ics},
     ]
-    with open(opslag.ICLOUD_PATH, encoding="utf-8") as bestand:
-        lokaal = json.load(bestand)
-    lokaal["hrefs"] = [WERK + "rooster-app-oud.ics"]
-    lokaal["laatste_hash"] = "niet-gebruiken"
-    with open(opslag.ICLOUD_PATH, "w", encoding="utf-8") as bestand:
-        json.dump(lokaal, bestand)
-    client = IcloudClient(EMAIL, WACHTWOORD, opener=server)
-    verslag = spiegel_naar_icloud(opslag, VANDAAG, client=client)
-    assert verslag["gedaan"] is True
-    assert verslag["gewenst"] == 1
-    assert verslag["gevonden"] == 0
-    assert verslag["aangemaakt"] == 1
-    assert verslag["bijgewerkt"] == 0
-    assert verslag["verwijderd"] == 0
+    with open(storage.ICLOUD_PATH, encoding="utf-8") as file:
+        local_ = json.load(file)
+    local_["hrefs"] = [JOB + "rooster-app-oud.ics"]
+    local_["last_hash"] = "niet-gebruiken"
+    with open(storage.ICLOUD_PATH, "w", encoding="utf-8") as file:
+        json.dump(local_, file)
+    client = IcloudClient(EMAIL, PASSWORD, opener=server)
+    report = mirror_to_icloud(storage, TODAY, client=client)
+    assert report["completed"] is True
+    assert report["wanted"] == 1
+    assert report["found"] == 0
+    assert report["created"] == 1
+    assert report["updated"] == 0
+    assert report["deleted"] == 0
     assert len(server.puts) == 1
-    url, match, geen = server.puts[0]
-    assert url.startswith(WERK)
-    assert match is None and geen == "*"
+    url, match, none = server.puts[0]
+    assert url.startswith(JOB)
+    assert match is None and none == "*"
     assert "2024" not in url
-    tekst = tekst_van_verslag(verslag)
-    assert tekst == "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw, 0 bijgewerkt, 0 verwijderd"
-    assert tekst in opslag.lees_icloud_status()["verslag"]
+    text = report_text(report)
+    assert text == "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw, 0 bijgewerkt, 0 verwijderd"
+    assert text in storage.read_icloud_status()["report"]
 

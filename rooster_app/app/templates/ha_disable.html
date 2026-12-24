@@ -1,0 +1,17 @@
+{% extends "_layout.html" %}
+{% block title %}Home Assistant-agenda uitzetten{% endblock %}
+{% block content %}
+<section class="kaart">
+  <h1>Home Assistant-agenda uitzetten?</h1>
+  {% if ha.entity %}
+  <p>Weet je het zeker? Alle afspraken die deze app in de agenda <b>{{ ha.calendar_name or ha.entity }}</b> heeft gezet, worden <b>verwijderd</b>, ook van eerdere maanden. De agenda zelf blijft in Home Assistant bestaan. Je kunt hem later weer aanzetten.</p>
+  {% else %}
+  <p>Weet je het zeker?</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('calendars.disable_ha') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="gevaar">{% if ha.entity %}Ja, uitzetten en afspraken verwijderen{% else %}Ja, uitzetten{% endif %}</button>
+  </form>
+  <p style="margin-top:12px"><a href="{{ url_for('settings') }}">Annuleren</a></p>
+</section>
+{% endblock %}

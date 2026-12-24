@@ -1,0 +1,175 @@
+{% extends "_layout.html" %}
+{% block title %}Instellingen · Rooster{% endblock %}
+{% block content %}
+<style>
+details.iset { margin: 0 0 12px; }
+details.iset > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 10px 4px; }
+details.iset > .binnen { padding-top: 4px; }
+.gevaar-link { color: var(--fout); }
+.voorbeeld { margin: 8px 0 4px; }
+#voorbeeld.fout { color: var(--fout); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips button { width: auto; padding: 6px 12px; font-size: .88rem; }
+.binnen h3 { font-size: .85rem; font-weight: 680; color: var(--zacht); margin: 16px 0 4px; }
+.binnen label.vink { padding: 9px 0; border-top: 1px solid var(--lijn, rgba(128,128,128,.25)); }
+.binnen label.vink small { display: block; font-weight: 500; color: var(--zacht); }
+</style>
+
+{% include "_task.html" %}
+
+<details class="iset" open>
+  <summary>Rooster</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Weergave</h2>
+      <form method="post" action="{{ url_for('save_schedule_settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="vink"><input type="checkbox" name="mark" {% if mark_hour_codes %}checked{% endif %}><span>Markeer diensten met een andere uurcode</span></label>
+        <p class="zacht">Alleen voor uurcodes die je zelf hebt aangezet bij Geavanceerd. Deze uren krijgen dan een rode streep en de naam van de uurcode wordt weergegeven.</p>
+        <button type="submit">Opslaan</button>
+      </form>
+    </section>
+  </div>
+</details>
+
+<details class="iset" open>
+  <summary>Agenda's</summary>
+  <div class="binnen">
+    {% include "_calendars.html" %}
+  </div>
+</details>
+
+<details class="iset" open>
+  <summary>iCloud</summary>
+  <div class="binnen">
+    {% include "_icloud.html" %}
+  </div>
+</details>
+
+<details class="iset">
+  <summary>Wekkers</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Wekkerregels</h2>
+      <p class="zacht">Een regel zegt: een dienst op dit filiaal, met een van de uurcodes die je aanvinkt en deze begintijd, krijgt een wekker op deze tijd. De app zet dan <code>Wekker: 08:10</code> in de notitie van de afspraak in je iCloud-agenda. Past een dienst bij geen regel, dan staat er <code>Wekker: onbekend</code>. De wekker zelf zet je iPhone, met een opdracht in de app Opdrachten (zie de uitleg in DOCS.md). Alleen de eerste dienst van de dag krijgt een wekker, en een dag met verlof de hele dag geen. Zonder regels verandert er niets in je agenda.</p>
+      <form method="post" action="{{ url_for('save_alarms') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for r in alarm.rows %}
+        {% set row = loop.index0 %}
+        <h3>{% if r.new %}Nieuwe regel{% else %}Regel {{ loop.index }}{% endif %}</h3>
+        <label class="veld">Filiaal
+          <select name="branch">
+            <option value="">Kies een filiaal</option>
+            {% for f in r.branches %}<option value="{{ f.value }}" {% if f.value|lower == r.branch|lower %}selected{% endif %}>{{ f.text }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="veld">Staat je filiaal er niet bij? Typ de naam of de code<input name="branch_other" value="" placeholder="bijvoorbeeld Roermond"></label>
+        <details>
+          <summary>Uurcodes{% set enabled = r.choices | selectattr("enabled") | list %}: {% if enabled %}{{ enabled | map(attribute="code") | join(", ") }}{% else %}kies{% endif %}</summary>
+          {% for k in r.choices %}
+          <label class="vink"><input type="checkbox" name="uurcode_{{ row }}" value="{{ k.code }}" {% if k.enabled %}checked{% endif %}><span>{{ k.code }} {{ k.name }}</span></label>
+          {% else %}<p class="zacht">Er zijn nog geen uurcodes opgehaald. Vernieuw eerst je rooster.</p>{% endfor %}
+        </details>
+        <label class="veld">Begintijd van de dienst<input type="time" name="begin" value="{{ r.begin }}" step="60"></label>
+        <label class="veld">Wekker<input type="time" name="alarm" value="{{ r.alarm }}" step="60"></label>
+        {% if not r.new %}<label class="vink"><input type="checkbox" name="removed" value="{{ loop.index0 }}"><span>Deze regel verwijderen</span></label>{% endif %}
+        {% endfor %}
+        <button type="submit">Opslaan</button>
+      </form>
+    </section>
+  </div>
+</details>
+
+<details class="iset" open>
+  <summary>Home Assistant-agenda</summary>
+  <div class="binnen">
+    {% include "_ha.html" %}
+  </div>
+</details>
+
+<details class="iset" open>
+  <summary>Synchroniseren</summary>
+  <div class="binnen">
+    {% include "_sync.html" %}
+  </div>
+</details>
+
+<details class="iset">
+  <summary>Geavanceerd</summary>
+  <div class="binnen">
+    <section class="kaart">
+      <h2>Saldi</h2>
+      {% if not balance_choice.names %}
+      <p class="zacht">Er zijn nog geen saldi opgehaald. Vernieuw eerst.</p>
+      {% else %}
+      <p class="zacht">Het tabblad Plus/min toont het saldo dat de app als plus/min herkent. Herkent hij het verkeerde saldo, of geeft je werkgever het onder een andere naam, kies het hier. Andere saldi die MyManus geeft kun je erbij zetten. Het verlofsaldo staat altijd op het tabblad Verlof.</p>
+      <form method="post" action="{{ url_for('save_balances') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="veld">Plus/min-saldo
+          <select name="time_balance">
+            <option value="">Automatisch{% if balance_choice.automatic %} ({{ balance_choice.automatic }}){% endif %}</option>
+            {% for n in balance_choice.names %}<option value="{{ n.name }}" {% if balance_choice.chosen == n.name %}selected{% endif %}>{{ n.label }}{% if n.label != n.name %} ({{ n.name }}){% endif %}</option>{% endfor %}
+          </select>
+        </label>
+        <h3>Ook tonen</h3>
+        {% for n in balance_choice.names %}
+        <label class="vink"><input type="checkbox" name="extra" value="{{ n.name }}" {% if n.extra %}checked{% endif %}><span>{{ n.label }}{% if n.label != n.name %} <small>({{ n.name }})</small>{% endif %}</span></label>
+        {% endfor %}
+        <button type="submit">Opslaan</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="kaart">
+      <h2>Uurcodes</h2>
+      <p class="zacht">Elke dienst heeft een uurcode. Diensten die MyManus niet als aanwezigheid ziet, bijvoorbeeld opname plus/min, zijn standaard verborgen. De standaard klopt meestal; pas dit alleen aan als je weet wat je doet. Dit geldt voor het tabblad Rooster en je agenda's.</p>
+      {% if not hour_codes %}
+      <p>Er zijn nog geen uurcodes opgehaald. Vernieuw eerst je rooster.</p>
+      {% else %}
+      <form method="post" action="{{ url_for('save_hour_codes') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for c in hour_codes %}<input type="hidden" name="all" value="{{ c.id }}">{% endfor %}
+        <h3>Gebruikt in je rooster</h3>
+        {% for c in hour_codes if c.used %}
+        <label class="vink"><input type="checkbox" name="show" value="{{ c.id }}" {% if c.show %}checked{% endif %}><span>{{ c.code }} {{ c.name }}<br><small>Standaard: {{ "tonen" if c.default else "verbergen" }}</small></span></label>
+        {% else %}<p class="zacht">Nog geen diensten met een uurcode.</p>{% endfor %}
+        <details style="margin-top:12px">
+          <summary>Alle andere codes</summary>
+          {% for c in hour_codes if not c.used %}
+          <label class="vink"><input type="checkbox" name="show" value="{{ c.id }}" {% if c.show %}checked{% endif %}><span>{{ c.code }} {{ c.name }}<br><small>Standaard: {{ "tonen" if c.default else "verbergen" }}</small></span></label>
+          {% endfor %}
+        </details>
+        <button type="submit">Opslaan</button>
+      </form>
+      <form method="post" action="{{ url_for('reset_hour_codes') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="secundair">Standaard herstellen</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="kaart">
+      <h2>MyManus-gegevens exporteren</h2>
+      <p class="zacht">Haalt op wat MyManus aanlevert (verlof, afgesloten maanden, je profiel en het rooster van deze en vorige week) en zet het in één tekstbestand om te delen bij een vraag of fout. Je medewerkersnummer, id's, namen en vrije tekst gaan er eerst uit. Er wordt niets gewijzigd bij MyManus.</p>
+      <form method="post" action="{{ url_for('export_diagnostics') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="secundair">Bestand downloaden</button>
+      </form>
+    </section>
+  </div>
+</details>
+
+{% if standalone %}
+<details class="iset">
+  <summary>Account</summary>
+  <div class="binnen">
+<section class="kaart">
+  <h2>Uitloggen</h2>
+  <p class="zacht">Wachtwoord vergeten? Wis op de Pi het bestand <code>data/toegang.json</code> en kies bij het openen een nieuw.</p>
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="secundair">Uitloggen</button>
+  </form>
+</section>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
