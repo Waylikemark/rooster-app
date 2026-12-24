@@ -12,8 +12,8 @@ from conftest import INGRESS, csrf_uit
 
 CODES = {1: ("99", "Gewerkt"), 2: ("77", "Teamoverleg")}
 REGELS = [
-    {"filiaal": "Sittard", "uurcode": "99", "begin": 9 * 60 + 45, "wekker": 8 * 60 + 10},
-    {"filiaal": "3137", "uurcode": "99", "begin": 9 * 60 + 45, "wekker": 8 * 60 + 45},
+    {"filiaal": "Sittard", "uurcodes": ["99"], "begin": 9 * 60 + 45, "wekker": 8 * 60 + 10},
+    {"filiaal": "3137", "uurcodes": ["99"], "begin": 9 * 60 + 45, "wekker": 8 * 60 + 45},
 ]
 
 
@@ -38,7 +38,7 @@ def test_een_andere_uurcode_begintijd_of_filiaal_is_onbekend():
 
 
 def test_hoofdletters_en_extra_spaties_maken_niet_uit():
-    regels = [{"filiaal": " sittard ", "uurcode": "99", "begin": 585, "wekker": 490}]
+    regels = [{"filiaal": " sittard ", "uurcodes": ["99"], "begin": 585, "wekker": 490}]
     assert wekker.wekkertijd(_dienst(winkel="SITTARD"), CODES, regels) == 490
 
 
@@ -69,10 +69,11 @@ def test_een_dag_met_verlof_krijgt_geen_wekker():
 
 
 @pytest.mark.parametrize("rijen,deel", [
-    ((["Sittard"], ["99"], ["09:45"], [""]), "half ingevuld"),
-    ((["Sittard"], ["99"], ["negen uur"], ["08:10"]), "uu:mm"),
-    ((["Sittard"], ["99"], ["09:45"], ["09:45"]), "vóór het begin"),
-    ((["Sittard", "sittard"], ["99", "99"], ["09:45", "9:45"], ["08:10", "08:00"]), "staat er al"),
+    ((["Sittard"], [["99"]], ["09:45"], [""]), "half ingevuld"),
+    ((["Sittard"], [[]], ["09:45"], ["08:10"]), "minstens één uurcode"),
+    ((["Sittard"], [["99"]], ["negen uur"], ["08:10"]), "uu:mm"),
+    ((["Sittard"], [["99"]], ["09:45"], ["09:45"]), "vóór het begin"),
+    ((["Sittard", "sittard"], [["99", "77"], ["77"]], ["09:45", "9:45"], ["08:10", "08:00"]), "uurcode 77 staat al"),
 ])
 def test_het_formulier_weigert_foute_regels(rijen, deel):
     regels, fout = wekker.regels_uit_formulier(*rijen)
@@ -82,10 +83,29 @@ def test_het_formulier_weigert_foute_regels(rijen, deel):
 
 def test_het_formulier_laat_lege_rijen_en_verwijderde_rijen_weg():
     regels, fout = wekker.regels_uit_formulier(
-        ["Sittard", "Roermond", ""], ["99", "99", ""], ["09:45", "09:45", ""], ["8:10", "08:45", ""], weg=["1"],
+        ["Sittard", "Roermond", ""], [["99"], ["99"], []], ["09:45", "09:45", ""], ["8:10", "08:45", ""], weg=["1"],
     )
     assert fout == ""
-    assert regels == [{"filiaal": "Sittard", "uurcode": "99", "begin": 585, "wekker": 490}]
+    assert regels == [{"filiaal": "Sittard", "uurcodes": ["99"], "begin": 585, "wekker": 490}]
+
+
+def test_een_regel_met_meerdere_uurcodes_past_bij_elk_van_die_codes():
+    regels = [{"filiaal": "Sittard", "uurcodes": ["99", "77"], "begin": 585, "wekker": 490}]
+    assert wekker.wekkertijd(_dienst(uurcode=1), CODES, regels) == 490
+    assert wekker.wekkertijd(_dienst(uurcode=2), CODES, regels) == 490
+    assert wekker.wekkertijd(_dienst(uurcode=3), {**CODES, 3: ("55", "Cursus")}, regels) is None
+
+
+def test_dezelfde_uurcode_met_een_andere_begintijd_in_een_tweede_regel_mag():
+    regels, fout = wekker.regels_uit_formulier(
+        ["Sittard", "Sittard"], [["99"], ["99"]], ["09:45", "12:00"], ["08:10", "10:30"],
+    )
+    assert fout == "" and len(regels) == 2
+
+
+def test_regels_uit_versie_1_18_0_met_een_enkele_uurcode_worden_gelezen(client):
+    opslag.meta_set("wekkerregels", '[{"filiaal": "Sittard", "uurcode": "99", "begin": 585, "wekker": 490}]')
+    assert opslag.lees_wekkerregels() == [{"filiaal": "Sittard", "uurcodes": ["99"], "begin": 585, "wekker": 490}]
 
 
 def test_regels_bewaren_en_op_de_instellingenpagina_zien(client):
@@ -93,12 +113,12 @@ def test_regels_bewaren_en_op_de_instellingenpagina_zien(client):
     token = csrf_uit(html)
     antwoord = client.post(
         "/instellingen/wekkers",
-        data={"csrf_token": token, "filiaal": ["Sittard", ""], "uurcode": ["99", ""],
+        data={"csrf_token": token, "filiaal": ["Sittard", ""], "uurcode_0": ["99", "77"], "uurcode_1": [],
               "begin": ["9:45", ""], "wekker": ["08:10", ""]},
         headers=INGRESS, follow_redirects=True,
     )
     assert "Wekkerregels opgeslagen" in antwoord.get_data(as_text=True)
-    assert opslag.lees_wekkerregels() == [{"filiaal": "Sittard", "uurcode": "99", "begin": 585, "wekker": 490}]
+    assert opslag.lees_wekkerregels() == [{"filiaal": "Sittard", "uurcodes": ["99", "77"], "begin": 585, "wekker": 490}]
     html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
     assert 'value="Sittard"' in html and 'value="08:10"' in html
 
@@ -107,7 +127,7 @@ def test_een_foute_regel_wordt_niet_bewaard(client):
     token = csrf_uit(client.get("/instellingen", headers=INGRESS).get_data(as_text=True))
     client.post(
         "/instellingen/wekkers",
-        data={"csrf_token": token, "filiaal": ["Sittard"], "uurcode": ["99"], "begin": ["09:45"], "wekker": ["10:00"]},
+        data={"csrf_token": token, "filiaal": ["Sittard"], "uurcode_0": ["99"], "begin": ["09:45"], "wekker": ["10:00"]},
         headers=INGRESS,
     )
     assert opslag.lees_wekkerregels() == []
@@ -128,3 +148,15 @@ def test_de_agenda_krijgt_de_wekkerregel(client):
     opslag.schrijf_wekkerregels([])
     gewenst = icloud._gewenste_afspraken(opslag, "kenmerk", "https://agenda.test/a/", date(2026, 12, 1), date(2026, 12, 31))
     assert not any("Wekker" in a["kern"]["omschrijving"] for a in gewenst.values())
+
+
+def test_de_instellingenpagina_biedt_de_uurcodes_als_keuzelijst(client):
+    opslag.zet_uurcodes([
+        {"id": 1, "code": "99", "naam": "Gewerkt", "aanwezig": True},
+        {"id": 2, "code": "77", "naam": "Overleg", "aanwezig": True},
+    ])
+    opslag.schrijf_wekkerregels([{"filiaal": "Sittard", "uurcodes": ["99"], "begin": 585, "wekker": 490}])
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    assert 'type="checkbox" name="uurcode_0" value="99" checked' in html
+    assert 'type="checkbox" name="uurcode_0" value="77" >' in html or 'name="uurcode_0" value="77" ' in html
+    assert 'name="uurcode_1" value="99"' in html  # de lege rij onderaan

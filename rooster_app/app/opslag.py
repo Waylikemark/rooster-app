@@ -765,13 +765,28 @@ def lees_wekkerregels() -> list[dict]:
     uit = []
     for regel in lijst if isinstance(lijst, list) else []:
         try:
+            codes = regel.get("uurcodes")
+            if codes is None:  # regels uit 1.18.0 hadden precies één uurcode
+                codes = [regel["uurcode"]]
+            codes = [str(c) for c in codes]
+            if not codes:
+                continue
             uit.append({
-                "filiaal": str(regel["filiaal"]), "uurcode": str(regel["uurcode"]),
+                "filiaal": str(regel["filiaal"]), "uurcodes": codes,
                 "begin": int(regel["begin"]), "wekker": int(regel["wekker"]),
             })
         except (KeyError, TypeError, ValueError):
             continue
     return uit
+
+
+def filialen_in_rooster() -> list[str]:
+    """De filialen waar je diensten hebt, als hulp bij het invullen van een wekkerregel."""
+    with verbinding() as conn:
+        rijen = conn.execute(
+            "SELECT DISTINCT winkel FROM diensten WHERE winkel IS NOT NULL AND winkel <> '' ORDER BY winkel"
+        ).fetchall()
+    return [r[0] for r in rijen]
 
 
 def schrijf_wekkerregels(regels: list[dict]) -> None:

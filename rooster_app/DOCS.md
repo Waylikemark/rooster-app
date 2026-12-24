@@ -310,9 +310,9 @@ overneemt en er geen tweede reeks ontstaat.
 De app zet geen wekker. Dat kan niet vanuit een add-on: alleen je iPhone mag een wekker zetten. De app doet het voorbereidende werk. Jij legt regels vast, de app zet het resultaat in de notitie van elke dienst in je iCloud-agenda, en een opdracht in de app Opdrachten (Shortcuts) zet er elke avond de wekker van.
 
 ### Regels
-Onder **Instellingen → Wekkers** staat een regel uit vier velden: filiaal, uurcode, begintijd van de dienst en de wekkertijd. Een dienst krijgt alleen een wekker als alle drie de eerste velden kloppen. Het filiaal mag de naam zijn (`Sittard`) of de code (`3176`). De uurcode is de korte code, bijvoorbeeld `99`, niet de naam.
+Onder **Instellingen → Wekkers** staat een regel uit vier velden: filiaal, uurcodes, begintijd van de dienst en de wekkertijd. De uurcodes kies je uit een lijst: open **Uurcodes** en vink er een of meer aan. Een dienst krijgt een wekker als het filiaal, een van de aangevinkte uurcodes en de begintijd kloppen. Het filiaal mag de naam zijn (`Sittard`) of de code (`3176`); tijdens het typen biedt de app de filialen uit je rooster aan.
 
-Voorbeeld: filiaal `Sittard`, uurcode `99`, begintijd `09:45`, wekker `08:10`.
+Voorbeeld: filiaal `Sittard`, uurcodes `99` en `77`, begintijd `09:45`, wekker `08:10`. Dezelfde uurcode mag in twee regels staan zolang de begintijd of het filiaal verschilt.
 
 In de notitie van de afspraak komt dan een regel:
 - `Wekker: 08:10` als er een regel past.
