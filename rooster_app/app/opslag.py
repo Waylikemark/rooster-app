@@ -780,13 +780,23 @@ def lees_wekkerregels() -> list[dict]:
     return uit
 
 
-def filialen_in_rooster() -> list[str]:
-    """De filialen waar je diensten hebt, als hulp bij het invullen van een wekkerregel."""
+def filialen_in_rooster() -> list[dict]:
+    """De filialen waar je diensten hebt (naam en code), voor de keuzelijst bij een wekkerregel."""
     with verbinding() as conn:
         rijen = conn.execute(
-            "SELECT DISTINCT winkel FROM diensten WHERE winkel IS NOT NULL AND winkel <> '' ORDER BY winkel"
+            "SELECT DISTINCT winkel, winkel_code FROM diensten "
+            "WHERE (winkel IS NOT NULL AND winkel <> '') OR (winkel_code IS NOT NULL AND winkel_code <> '') "
+            "ORDER BY winkel, winkel_code"
         ).fetchall()
-    return [r[0] for r in rijen]
+    uit, gezien = [], set()
+    for naam, code in rijen:
+        naam, code = (naam or "").strip(), str(code or "").strip()
+        waarde = naam or code
+        if waarde.casefold() in gezien:
+            continue
+        gezien.add(waarde.casefold())
+        uit.append({"waarde": waarde, "tekst": f"{naam} ({code})" if naam and code else waarde})
+    return uit
 
 
 def schrijf_wekkerregels(regels: list[dict]) -> None:

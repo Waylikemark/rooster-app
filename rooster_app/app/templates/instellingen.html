@@ -54,11 +54,16 @@ details.iset > .binnen { padding-top: 4px; }
       <p class="zacht">Een regel zegt: een dienst op dit filiaal, met een van de uurcodes die je aanvinkt en deze begintijd, krijgt een wekker op deze tijd. De app zet dan <code>Wekker: 08:10</code> in de notitie van de afspraak in je iCloud-agenda. Past een dienst bij geen regel, dan staat er <code>Wekker: onbekend</code>. De wekker zelf zet je iPhone, met een opdracht in de app Opdrachten (zie de uitleg in DOCS.md). Alleen de eerste dienst van de dag krijgt een wekker, en een dag met verlof de hele dag geen. Zonder regels verandert er niets in je agenda.</p>
       <form method="post" action="{{ url_for('wekkers_opslaan') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <datalist id="wekker-filialen">{% for f in wekker.filialen %}<option value="{{ f }}">{% endfor %}</datalist>
         {% for r in wekker.rijen %}
         {% set rij = loop.index0 %}
         <h3>{% if r.nieuw %}Nieuwe regel{% else %}Regel {{ loop.index }}{% endif %}</h3>
-        <label class="veld">Filiaal (naam of code)<input name="filiaal" value="{{ r.filiaal }}" list="wekker-filialen" placeholder="Sittard"></label>
+        <label class="veld">Filiaal
+          <select name="filiaal">
+            <option value="">Kies een filiaal</option>
+            {% for f in r.filialen %}<option value="{{ f.waarde }}" {% if f.waarde|lower == r.filiaal|lower %}selected{% endif %}>{{ f.tekst }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="veld">Staat je filiaal er niet bij? Typ de naam of de code<input name="filiaal_anders" value="" placeholder="bijvoorbeeld Roermond"></label>
         <details>
           <summary>Uurcodes{% set aan = r.keuzes | selectattr("aan") | list %}: {% if aan %}{{ aan | map(attribute="code") | join(", ") }}{% else %}kies{% endif %}</summary>
           {% for k in r.keuzes %}
