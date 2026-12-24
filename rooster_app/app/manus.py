@@ -11,7 +11,9 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+
 import storage
+from i18n import t
 
 TENANT = str(storage.read_options().get("tenant", "")).strip()
 API_BASE = f"https://server.manus.plus/{TENANT}/api/"
@@ -81,7 +83,7 @@ def follow_redirects(send, method: str, url: str, headers: dict, body: bytes | N
     body_ = body
     for _hop in range(max_hops + 1):
         if not allowed(url):
-            raise error_class("Die doorverwijzing gaat niet naar de bekende server.")
+            raise error_class(t("error.redirect"))
         to_send = dict(base)
         if token and allowed(url):
             to_send["Authorization"] = token
@@ -94,16 +96,16 @@ def follow_redirects(send, method: str, url: str, headers: dict, body: bytes | N
                 target = value
                 break
         if not target:
-            raise error_class("De server stuurde een doorverwijzing zonder adres.", status)
+            raise error_class(t("error.redirect"), status)
         next_ = urllib.parse.urljoin(url, target)
         if not allowed(next_):
-            raise error_class("Die doorverwijzing gaat niet naar de bekende server.")
+            raise error_class(t("error.redirect"))
         # After a 301 or 302 a POST must not send its body along any more.
         if status in (301, 302) and current not in ("GET", "HEAD"):
             current = "GET"
             body_ = None
         url = next_
-    raise error_class("De server stuurde te veel doorverwijzingen.")
+    raise error_class(t("error.redirect"))
 
 
 def _once(method: str, url: str, headers: dict, body: bytes | None, timeout: float):
@@ -125,7 +127,7 @@ def default_opener(method: str, url: str, headers: dict, body: bytes | None, tim
             send, method, url, headers, body, _manus_url, ManusError
         )
     except urllib.error.URLError as error:
-        raise ManusError("MyManus is niet bereikbaar. Probeer het later opnieuw.") from error
+        raise ManusError(t("manus.error.unreachable")) from error
     return status, raw
 
 
@@ -157,13 +159,13 @@ class ManusClient:
             # Do not pass on the error text of the server: depending on the installation
             # it can say more than needed. The password is not in our own message in any
             # case.
-            raise ManusError("MyManus weigerde de gebruikersnaam of het wachtwoord.", status)
+            raise ManusError(t("manus.error.credentials"), status)
         self.token = data["access_token"]
         return data
 
     def get_json(self, path: str):
         if not self.token:
-            raise ManusError("Er is geen sessie. Eerst inloggen.")
+            raise ManusError(t("manus.error.session"))
         status, raw = self._request(
             "GET",
             _url(path),
@@ -178,20 +180,20 @@ class ManusClient:
         # closed periods has a recognisable code and is not a failure.
         content = _json_lenient(raw) if status >= 400 else None
         if status == 401:
-            raise ManusError("De sessie bij MyManus is verlopen.", 401, content)
+            raise ManusError(t("manus.error.session"), 401, content)
         if status == 404:
-            raise ManusError("MyManus kent dit adres niet.", 404, content)
+            raise ManusError(t("manus.error.not_found"), 404, content)
         if status >= 400:
-            raise ManusError(f"MyManus antwoordde met een fout ({status}).", status, content)
+            raise ManusError(t("manus.error.status", status=status), status, content)
         if not raw:
             return None
         return _json(raw)
 
     def _request(self, method: str, url: str, headers: dict, body: bytes | None):
         if method == "POST" and url != TOKEN_URL:
-            raise ReadOnlyError("Alleen het inloggen mag iets sturen; de rest blijft lezen.")
+            raise ReadOnlyError("Only the login may send something; the rest is read-only.")
         if method not in ("GET", "POST"):
-            raise ReadOnlyError("Deze app schrijft niets terug naar MyManus.")
+            raise ReadOnlyError("This app writes nothing back to MyManus.")
         return self._opener(method, url, headers, body, self._timeout)
 
 
@@ -205,7 +207,7 @@ def _json(raw: bytes):
     try:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ManusError("MyManus stuurde geen leesbaar antwoord.") from error
+        raise ManusError(t("manus.error.unreadable")) from error
 
 
 def _json_lenient(raw: bytes):

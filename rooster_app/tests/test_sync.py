@@ -273,7 +273,7 @@ def test_the_sync_stores_shift_period_and_leave(monkeypatch):
     assert balance["now_minutes"] == 1800
     # The simplified fake has no lastagreedperiod. A 404 there is not an empty year; the
     # summary after it does come in.
-    assert report["warnings"] == ["De laatst afgesloten periode is niet opgehaald."]
+    assert report["warnings"] == ["Een periode is niet opgehaald."]
     # Not lastagreedperiod-summary: that path does exist and is the fallback.
     assert not any("/agreedperiod-summary" in path for _method, path in fake.calls)
 
@@ -351,7 +351,7 @@ def test_the_old_and_new_key_count_once_after_the_migration():
     assert len(storage.all_shifts()) == 2
     assert sum(d["total_minutes"] for d in storage.all_shifts()) == 450 + 240
 
-    assert storage.remove_duplicate_shifts() == 1
+    storage.init_db()  # every start removes the duplicate
     assert _row_count() == 2
     over = storage.all_shifts()
     assert [shift["unique_key"] for shift in over] == [
@@ -548,7 +548,7 @@ def test_the_newest_period_follows_the_end_date(monkeypatch):
         },
     )
     report = _sync(fake)
-    assert report["warnings"] == ["De laatst afgesloten periode is niet opgehaald."]
+    assert report["warnings"] == ["Een periode is niet opgehaald."]
     assert "ERR_" not in report["warnings"][0]
     assert {row["period_id"] for row in storage.all_summaries()} == {8001, 9001}
     fake.calls.clear()
@@ -583,7 +583,7 @@ def test_a_missing_overview_falls_back_to_the_last_summary(monkeypatch):
         summary_error=ManusError("removed", 404),
     )
     report = _sync(fake)
-    assert report["warnings"] == ["Een periodeoverzicht is niet opgehaald."]
+    assert report["warnings"] == ["Een periode is niet opgehaald."]
     assert "ERR_" not in report["warnings"][0]
     assert storage.all_summaries()[0]["realized_minutes"] == 4800
     assert _paths(fake, "lastagreedperiod-summary")
@@ -651,9 +651,9 @@ def test_the_code_no_periods_is_silent_but_another_404_is_not(monkeypatch, caplo
     )
     with caplog.at_level(logging.WARNING, logger="schedule"):
         report = _sync(fake)
-    assert report["warnings"] == ["Een periodeoverzicht is niet opgehaald."]
+    assert report["warnings"] == ["Een periode is niet opgehaald."]
     assert "ERR_" not in report["warnings"][0]
-    assert "Een periodeoverzicht is niet opgehaald." in caplog.text
+    assert "Een periode is niet opgehaald." in caplog.text
 
 
 class FakeSameShift(Fake):
@@ -802,7 +802,7 @@ def test_a_redirect_does_not_send_the_token_to_another_host():
             _manus_url,
             ManusError,
         )
-    assert "bekende server" in str(found.value)
+    assert "onbekend adres" in str(found.value)
     assert calls == [(
         "POST",
         "https://server.manus.plus/intergamma/app/token",
@@ -1128,7 +1128,7 @@ def test_a_week_beyond_the_published_schedule_is_silent(monkeypatch):
     day = date(2026, 11, 10)
     storage.save_shifts([_shift_on(day)])
     fake = _WeekError({
-        (2026, 46): ManusError("MyManus antwoordde met een fout (400).", 400),
+        (2026, 46): ManusError("MyManus gaf een fout (400).", 400),
     })
     report = synchronize(
         fake, storage, date(2026, 10, 10), break_=0, weeks=[(2026, 45), (2026, 46)],
@@ -1141,7 +1141,7 @@ def test_a_week_beyond_the_published_schedule_is_silent(monkeypatch):
 def test_a_week_error_between_published_weeks_mentions_the_reason(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = _WeekError({
-        (2026, 45): ManusError("MyManus antwoordde met een fout (500).", 500),
+        (2026, 45): ManusError("MyManus gaf een fout (500).", 500),
     })
     report = synchronize(
         fake,
@@ -1152,7 +1152,7 @@ def test_a_week_error_between_published_weeks_mentions_the_reason(monkeypatch):
     )
     assert report["weeks"] == 2
     assert report["warnings"] == [
-        "Week 45 van 2026 niet opgehaald: MyManus antwoordde met een fout (500)."
+        "Week 45 van 2026 is niet opgehaald: MyManus gaf een fout (500)."
     ]
     assert "ERR_" not in report["warnings"][0]
 
@@ -1228,7 +1228,6 @@ def test_the_running_and_next_period_are_refreshed_every_sync_and_are_not_final(
     assert sorted(fetched) == ["10001", "11001", "8001", "9001"]   # December is the third open period: not yet
     flags = {s["period_id"]: s["closed"] for s in storage.all_summaries()}
     assert flags == {8001: True, 9001: True, 10001: False, 11001: False}
-    assert [s["period_id"] for s in storage.closed_summaries()] == [8001, 9001]
 
     fake.calls.clear()
     _sync(fake)

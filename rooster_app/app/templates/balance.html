@@ -1,94 +1,74 @@
 {% extends "_layout.html" %}
-{% block title %}Plus/min · Rooster{% endblock %}
-{% macro unit(value) %}{{ value|signed_hours }} <small>uur</small>{% endmacro %}
-{% block content %}
-<style>
-  .pm-groot { font-size: clamp(2rem, 9vw, 2.4rem); font-weight: 750; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-  .pm-groot.negatief { color: var(--fout); }
-  .pm-groot small { font-size: 1.05rem; font-weight: 650; letter-spacing: 0; }
-  .pm-kop { color: var(--zacht); font-size: 0.85rem; font-weight: 650; }
-  .pm-sub { color: var(--zacht); font-size: 0.85rem; }
-  .pm-blok + .pm-blok { margin-top: 16px; }
-  .pm-rij { padding: 10px 0; border-top: 1px solid var(--lijn); }
-  .pm-rij > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-  .pm-rij > summary::-webkit-details-marker { display: none; }
-  .pm-rij > summary b { display: block; font-weight: 700; }
-  .pm-rij > summary small { display: block; color: var(--zacht); font-size: 0.8rem; font-weight: 400; }
-  .pm-eind { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .pm-reken { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; margin: 8px 0 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-  .pm-reken dt { color: var(--zacht); }
-  .pm-reken dd { margin: 0; text-align: right; }
-  .pm-reken .sluit { font-weight: 700; border-top: 1px solid var(--lijn); padding-top: 3px; }
-  .pm-weken { color: var(--zacht); font-size: 0.82rem; margin-top: 8px; }
-  .pm-weken span { display: inline-block; margin-right: 12px; font-variant-numeric: tabular-nums; }
-</style>
-<div class="maandkop"><div><h1 style="text-transform:none">Plus/min</h1></div></div>
+{% import "_macros.html" as ui with context %}
+{% set section = "balance" %}
+{% block title %}{{ t("balance.title") }} – {{ t("app.name") }}{% endblock %}
 
-{% if not p %}
-<section class="kaart">
-  <p class="leeg">MyManus geeft voor jou geen plus/min-saldo, of de app heeft het nog niet opgehaald. Vernieuw eerst via Instellingen. Geeft jouw werkgever het saldo onder een andere naam, dan kies je het onder Instellingen, Geavanceerd, Saldi.</p>
-</section>
-{% else %}
-
-<section class="kaart">
-  <div class="pm-blok">
-    <div class="pm-kop">{% if p.state %}Saldo per {{ p.state.last_day.day }} {{ month_name(p.state.last_day.year, p.state.last_day.month).split()[0] }}{% else %}Saldo{% endif %}</div>
-    {% if p.state %}
-    <div class="pm-groot{% if p.state.end < 0 %} negatief{% endif %}">{{ p.state.end|signed_hours }} <small>uur</small></div>
-    <div class="pm-sub">Einde van {{ p.state.name }}, de laatst afgesloten periode</div>
-    {% else %}
-    <p class="leeg">Er is nog geen afgesloten periode.</p>
-    {% endif %}
-  </div>
-  {% if p.expected %}
-  <div class="pm-blok">
-    <div class="pm-kop">Verwacht per {{ p.expected.last_day.day }} {{ month_name(p.expected.last_day.year, p.expected.last_day.month).split()[0] }}</div>
-    <div class="pm-groot{% if p.expected.end < 0 %} negatief{% endif %}">{{ p.expected.end|signed_hours }} <small>uur</small></div>
-    <div class="pm-sub">Einde van {{ p.expected.name }}, volgens je rooster{% if p.expected.schedule_until_week %} tot en met week {{ p.expected.schedule_until_week }}{% endif %}{% if p.expected.difference is not none %} · {{ p.expected.difference|signed_hours }} uur ten opzichte van de stand hierboven{% endif %}. Verandert met je rooster.</div>
-  </div>
-  {% endif %}
-  {% for a in p.others %}
-  <div class="pm-blok">
-    <div class="pm-kop">{{ a.label }}{% if a.last_day %} per {{ a.last_day.day }} {{ month_name(a.last_day.year, a.last_day.month).split()[0] }}{% endif %}</div>
-    <div class="pm-sub" style="font-size:1.05rem;color:var(--tekst);font-weight:650">{{ a.hours|signed_hours }} uur</div>
-  </div>
-  {% endfor %}
-</section>
-
-{% if p.expected %}
-{% set v = p.expected %}
-<section class="kaart">
-  <h2>Lopende periode · {{ v.name }}</h2>
-  <p class="zacht">{{ v.first_day|short }} – {{ v.last_day|short }}. Een verwachting: MyManus rekent hem uit je rooster en hij is nog niet afgesloten.</p>
-  <dl class="pm-reken">
-    <dt>Saldo aan het begin</dt><dd>{{ v.begin|signed_hours }}</dd>
-    <dt>Plus/min deze periode</dt><dd>{{ v.time_balance|signed_hours }}</dd>
-    {% if v.other is not none %}<dt>{{ v.other_label }}</dt><dd>{{ v.other|signed_hours }}</dd>{% endif %}
-    <dt class="sluit">Verwacht saldo aan het eind</dt><dd class="sluit">{{ v.end|signed_hours }}</dd>
+{# What happened in one period, from the opening to the closing balance. #}
+{% macro line(period) %}
+<div class="fold-body">
+  <dl class="sum">
+    <dt>{{ t("balance.begin") }}</dt><dd>{{ period.begin|signed }}</dd>
+    {% if period.time_balance is not none %}<dt>{{ t("balance.difference") }}</dt><dd>{{ period.time_balance|signed }}</dd>{% endif %}
+    {% if period.other is not none %}<dt>{{ period.other_label }}</dt><dd>{{ period.other|signed }}</dd>{% endif %}
+    <dt class="total">{{ t("balance.end") }}</dt><dd class="total">{{ period.end|signed }}</dd>
+    {% if period.worked is not none %}<dt class="gap">{{ t("balance.worked") }}</dt><dd class="gap">{{ period.worked|hours }}</dd>{% endif %}
+    {% if period.leave %}<dt>{{ t("balance.of_which_leave") }}</dt><dd>{{ period.leave|hours }}</dd>{% endif %}
+    {% for week in period.weeks %}<dt{% if loop.first %} class="gap"{% endif %}>{{ t("balance.week", number=week.week) }}</dt><dd{% if loop.first %} class="gap"{% endif %}>{{ week.hours|hours }}</dd>{% endfor %}
   </dl>
-  {% if v.weeks %}<div class="pm-weken">{% for w in v.weeks %}<span>week {{ w.week }}: {{ w.hours|hours }} uur</span>{% endfor %}</div>{% endif %}
-</section>
-{% endif %}
+</div>
+{% endmacro %}
 
-<section class="kaart">
-  <h2>Afgesloten periodes</h2>
-  {% if not p.history %}<p class="leeg">Er zijn nog geen afgesloten periodes opgehaald.</p>{% endif %}
-  {% for r in p.history %}
-  <details class="pm-rij">
-    <summary>
-      <span><b>{{ r.name }}</b><small>{{ r.first_day|short }} – {{ r.last_day|short }}{% if r.other is not none %} · {{ r.other_label|lower }} {{ r.other|signed_hours }} uur{% endif %}</small></span>
-      <span class="pm-eind">{{ r.end|signed_hours }}</span>
-    </summary>
-    <dl class="pm-reken">
-      <dt>Saldo aan het begin</dt><dd>{{ r.begin|signed_hours }}</dd>
-      {% if r.time_balance is not none %}<dt>Plus/min deze periode</dt><dd>{{ r.time_balance|signed_hours }}</dd>{% endif %}
-      {% if r.other is not none %}<dt>{{ r.other_label }}</dt><dd>{{ r.other|signed_hours }}</dd>{% endif %}
-      <dt class="sluit">Saldo aan het eind</dt><dd class="sluit">{{ r.end|signed_hours }}</dd>
-    </dl>
-    <div class="pm-sub" style="margin-top:8px">Gerealiseerd {{ r.worked|hours }} uur{% if r.leave %}, waarvan verlof {{ r.leave|hours }} uur{% endif %}</div>
-    {% if r.weeks %}<div class="pm-weken">{% for w in r.weeks %}<span>week {{ w.week }}: {{ w.hours|hours }}</span>{% endfor %}</div>{% endif %}
+{% macro chart(c) %}
+{% set last = c.points[-1] %}{% set latest = c.closed[-1] %}
+<div class="chart" role="group" aria-label="{{ t('balance.chart') }}">
+  <div class="chart-plot"><div class="chart-area">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {% if c.zero is not none %}<polyline class="zero" points="0,{{ 100 - c.zero }} 100,{{ 100 - c.zero }}"/>{% endif %}
+      <polyline points="{% for p in c.closed %}{{ p.x }},{{ 100 - p.y }} {% endfor %}"/>
+      {% if last.expected %}<polyline class="dashed" points="{{ latest.x }},{{ 100 - latest.y }} {{ last.x }},{{ 100 - last.y }}"/>{% endif %}
+    </svg>
+    <span class="chart-value start" style="left:{{ c.points[0].x }}%;bottom:{{ c.points[0].y }}%" aria-hidden="true">{{ c.points[0].end|signed }}</span>
+    {% for p in c.points %}<button type="button" class="point{% if p.expected %} expected{% elif p is sameas latest %} latest{% endif %}" style="left:{{ p.x }}%;bottom:{{ p.y }}%" aria-label="{{ formats.day_short(p.day) }}: {{ p.end|signed }}"></button>{% endfor %}
+    <span class="chart-tip" aria-hidden="true" hidden></span>
+  </div></div>
+  <div class="chart-months" aria-hidden="true">{% for p in c.points if p.month %}<span style="left:{{ p.x }}%">{{ formats.month_short(p.day) }}</span>{% endfor %}</div>
+</div>
+{% endmacro %}
+
+{% block content %}
+{% call ui.top(t("balance.title")) %}{{ ui.sync_button() }}{% endcall %}
+{% if not state %}
+{{ ui.empty(t("balance.none"), t("balance.none_text"), url_for("settings.balances"), t("balance.none_button")) }}
+{% else %}
+{% if state.state %}
+<div class="card pad">
+  <div class="label">{{ t("balance.on", day=formats.day_month(state.state.last_day)) }}</div>
+  <div class="figure{% if state.state.end < 0 %} bad{% endif %}">{{ state.state.end|signed }}</div>
+  {% if state.chart %}{{ chart(state.chart) }}{% endif %}
+</div>
+{% endif %}
+{% if state.expected %}
+<div class="card">
+  <details class="fold" id="expected">
+    <summary class="row"><span class="grow"><b>{{ t("balance.expected", day=formats.day_month(state.expected.last_day)) }}</b><small>{{ t("balance.from_schedule") }}</small></span><span class="value"><b>{{ state.expected.end|signed }}</b>{% if state.expected.difference is not none %}<small>{{ state.expected.difference|signed }}</small>{% endif %}</span>{{ icon("chevron-down", 20) }}</summary>
+    {{ line(state.expected) }}
   </details>
-  {% endfor %}
-</section>
+</div>
+{% endif %}
+{% if state.others %}
+<h2>{{ t("balance.others") }}</h2>
+<div class="card">
+  {% for other in state.others %}<div class="row"><span class="grow"><b>{{ other.label }}</b>{% if other.last_day %}<small>{{ t("balance.on", day=formats.day_month(other.last_day)) }}</small>{% endif %}</span><span class="value"><b>{{ other.hours|signed }}</b></span></div>{% endfor %}
+</div>
+{% endif %}
+<h2>{{ t("balance.periods") }}</h2>
+<div class="card">
+  {% for period in state.history %}
+  <details class="fold" id="period-{{ period.last_day }}">
+    <summary class="row"><span class="grow"><b>{{ period.name }}</b>{% if period.first_day and period.last_day %}<small>{{ formats.day_range(period.first_day, period.last_day) }}{% if period.last_day.year != today.year %} {{ period.last_day.year }}{% endif %}</small>{% endif %}</span><span class="value"><b>{{ period.end|signed }}</b><small>{% if period.time_balance is not none %}{{ period.time_balance|signed }}{% endif %}</small></span>{{ icon("chevron-down", 20) }}</summary>
+    {{ line(period) }}
+  </details>
+  {% else %}<p class="row muted">{{ t("balance.no_periods") }}</p>{% endfor %}
+</div>
 {% endif %}
 {% endblock %}

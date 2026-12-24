@@ -1,0 +1,8 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("settings.export") }}{% endblock %}
+{% block page %}
+<p class="note">{{ t("export.intro") }}</p>
+{# A download, so the browser has to handle this form itself. #}
+<form method="post" data-plain>{{ ui.csrf() }}<button class="button">{{ icon("download", 20) }}{{ t("export.button") }}</button></form>
+{% endblock %}

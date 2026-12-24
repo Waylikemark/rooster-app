@@ -1,0 +1,8 @@
+{# A page under Settings: an arrow back and a title. #}
+{% extends "_layout.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ self.heading() }} – {{ t("app.name") }}{% endblock %}
+{% block content %}
+{{ ui.top(self.heading(), back=url_for("settings.overview")) }}
+{% block page %}{% endblock %}
+{% endblock %}

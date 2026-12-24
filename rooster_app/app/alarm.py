@@ -2,9 +2,8 @@
 
 A rule says: a shift at this branch, with one of these hour codes and this start time,
 gets an alarm at this time. When no rule fits, the note says "onbekend" (unknown) and
-the user picks a time. The app only writes a line in the note of the event ("Wekker:
-08:10"). Setting the alarm itself is done by the iPhone, with a shortcut in the
-Shortcuts app.
+the iPhone asks. The app only writes a line in the note of the event ("Wekker: 08:10").
+Setting the alarm itself is done by the iPhone, with a shortcut in the Shortcuts app.
 
 The rules are plain settings without personal data. There are no default rules: every
 employer and every branch is different.
@@ -12,68 +11,56 @@ employer and every branch is different.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
+
+from dates import minutes_to_clock
+from i18n import t
 
 UNKNOWN = "onbekend"
+
 _CLOCK = re.compile(r"^\s*(\d{1,2})[:.]?(\d{2})\s*$")
 
 
 def clock_to_minutes(text) -> int | None:
-    """"9:45", "09:45", "9.45" and "0945" become 585. Anything that is not a clock time
-    gives None.
-    """
-    found = _CLOCK.match(str(text or ""))
-    if not found:
+    """"9:45", "09:45", "9.45" and "0945" become 585. Anything that is not a clock time gives None."""
+    match = _CLOCK.match(str(text or ""))
+    if not match:
         return None
-    hour, minute = int(found.group(1)), int(found.group(2))
-    if hour > 23 or minute > 59:
+    hours, minutes = int(match.group(1)), int(match.group(2))
+    if hours > 23 or minutes > 59:
         return None
-    return hour * 60 + minute
-
-
-def minutes_to_clock(minutes: int) -> str:
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+    return hours * 60 + minutes
 
 
 def _key(text) -> str:
     return " ".join(str(text or "").split()).casefold()
 
 
-def rules_from_form(branches, hour_codes_per_row, start_times, alarm_times, removed=()) -> tuple[list[dict], str]:
-    """Rules from the rows of the form. Returns (rules, error message).
+def rule_from_form(branch, hour_codes, begin, alarm, others: list[dict]) -> tuple[dict | None, str]:
+    """One rule from the form. Returns (rule, error message).
 
-    `hour_codes_per_row` holds the ticked hour codes for each row. A completely empty
-    row, or a row marked for removal, is skipped. A half-filled row, a time that is not
-    a time, an alarm at or after the start of the shift, and a duplicate rule (same
-    branch and start time with an hour code that another rule already has) are errors.
-    On an error nothing is saved.
+    `others` are the rules that already exist, without the one being edited. The same
+    branch and start time may only appear twice when the hour codes differ; otherwise
+    two rules would claim the same shift.
     """
-    rules: list[dict] = []
-    seen: set[tuple[str, str, int]] = set()
-    deleted = set(map(str, removed))
-    rows = list(zip(branches, hour_codes_per_row, start_times, alarm_times))
-    for number, (branch, codes, begin, alarm) in enumerate(rows):
-        if str(number) in deleted:
+    branch = " ".join(str(branch or "").split())
+    codes = list(dict.fromkeys(code.strip() for code in hour_codes if code.strip()))
+    if not branch:
+        return None, t("alarms.error.branch")
+    if not codes:
+        return None, t("alarms.error.hour_code")
+    begin_minutes, alarm_minutes = clock_to_minutes(begin), clock_to_minutes(alarm)
+    if begin_minutes is None or alarm_minutes is None:
+        return None, t("alarms.error.time")
+    if alarm_minutes >= begin_minutes:
+        return None, t("alarms.error.order")
+    for other in others:
+        if _key(other["branch"]) != _key(branch) or other["begin"] != begin_minutes:
             continue
-        branch = " ".join(str(branch or "").split())
-        codes = list(dict.fromkeys(" ".join(str(c).split()) for c in codes if str(c).strip()))
-        begin, alarm = str(begin or "").strip(), str(alarm or "").strip()
-        if not (branch or codes or begin or alarm):
-            continue
-        if not (branch and codes and begin and alarm):
-            return [], f"Rij {number + 1} is half ingevuld. Vul filiaal, minstens één uurcode, begintijd en wekker in, of laat de hele rij leeg."
-        begin_min, alarm_min = clock_to_minutes(begin), clock_to_minutes(alarm)
-        if begin_min is None or alarm_min is None:
-            return [], f"Rij {number + 1}: vul de tijden in als uu:mm, bijvoorbeeld 09:45."
-        if alarm_min >= begin_min:
-            return [], f"Rij {number + 1}: de wekker moet vóór het begin van de dienst gaan."
-        for code in codes:
-            key = (_key(branch), _key(code), begin_min)
-            if key in seen:
-                return [], f"Rij {number + 1}: uurcode {code} staat al in een andere regel met hetzelfde filiaal en dezelfde begintijd."
-            seen.add(key)
-        rules.append({"branch": branch, "hour_codes": codes, "begin": begin_min, "alarm": alarm_min})
-    return rules, ""
+        double = {_key(c) for c in other["hour_codes"]} & {_key(c) for c in codes}
+        if double:
+            return None, t("alarms.error.double", code=", ".join(sorted(double)))
+    return {"branch": branch, "hour_codes": codes, "begin": begin_minutes, "alarm": alarm_minutes}, ""
 
 
 def alarm_time(shift: dict, codes: dict, rules: list[dict]) -> int | None:
@@ -93,6 +80,19 @@ def alarm_time(shift: dict, codes: dict, rules: list[dict]) -> int | None:
         ):
             return int(rule["alarm"])
     return None
+
+
+def days_off(leave: list[dict]) -> set[date]:
+    """Days that are leave from start to end. Partial leave does not count: you do work then."""
+    out: set[date] = set()
+    for row in leave:
+        if row.get("partial") or row.get("requested"):
+            continue
+        day = row["first_day"]
+        while day <= row["last_day"]:
+            out.add(day)
+            day += timedelta(days=1)
+    return out
 
 
 def with_alarms(shifts: list[dict], codes: dict, rules: list[dict], free_days: set[date] = frozenset()) -> list[dict]:

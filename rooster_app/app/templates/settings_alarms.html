@@ -1,0 +1,52 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("settings.alarms") }}{% endblock %}
+
+{% macro sheet(rule, id, title) %}
+<dialog id="{{ id }}" aria-labelledby="{{ id }}-title"><div class="sheet-body">
+  <h2 id="{{ id }}-title" tabindex="-1" autofocus>{{ title }}</h2>
+  <form method="post" action="{{ url_for('settings.save_alarm') }}">{{ ui.csrf() }}
+    <input type="hidden" name="index" value="{{ rule.index }}">
+    <label class="field"><span>{{ t("alarms.branch") }}</span>
+      <select name="branch" data-reveals required>
+        <option value="">{{ t("alarms.branch_choose") }}</option>
+        {% for branch in branches %}<option value="{{ branch.value }}"{% if branch.value|lower == rule.branch|lower %} selected{% endif %}>{{ branch.text }}</option>{% endfor %}
+        {% if not rule.listed %}<option value="{{ rule.branch }}" selected>{{ rule.branch }}</option>{% endif %}
+        <option value="other">{{ t("alarms.branch_other") }}</option>
+      </select>{{ icon("chevron-down", 20) }}
+    </label>
+    <label class="field" data-field="branch" data-shown-for="other" hidden><span>{{ t("alarms.branch_name") }}</span><input name="branch_other" autocomplete="off"></label>
+    <div class="two">
+      <label class="field"><span>{{ t("alarms.begin") }}</span><input type="time" name="begin" value="{{ rule.begin }}" required></label>
+      <label class="field"><span>{{ t("alarms.time") }}</span><input type="time" name="alarm" value="{{ rule.alarm }}" required></label>
+    </div>
+    <p class="label">{{ t("alarms.hour_codes") }}</p>
+    <div class="chips">
+      {% for code in rule.codes %}<label class="chip"><input type="checkbox" name="hour_code" value="{{ code.code }}"{% if code.code in rule.hour_codes or (rule.index == "" and rule.codes|length == 1) %} checked{% endif %}>{{ icon("check", 17) }}{{ code.code }} {{ code.name }}</label>{% else %}<p class="muted">{{ t("alarms.no_hour_codes") }}</p>{% endfor %}
+    </div>
+    <p class="form-error" role="alert" hidden></p>
+    <div class="buttons">
+      {% if rule.index != "" %}<button class="button danger first" formaction="{{ url_for('settings.delete_alarm') }}" formnovalidate>{{ t("alarms.delete") }}</button>{% endif %}
+      <button type="button" class="button text" data-close>{{ t("button.cancel") }}</button><button class="button">{{ t("button.save") }}</button>
+    </div>
+  </form>
+</div></dialog>
+{% endmacro %}
+
+{% block page %}
+<p class="note">{{ t("alarms.intro") }}</p>
+{% if rules %}
+<div class="card">
+  {% for rule in rules %}
+  <button type="button" class="row" data-sheet="rule-{{ rule.index }}">
+    <span class="edge{% if not rule.own %} other{% endif %}"></span>
+    <span class="grow"><b>{{ t("alarms.rule", branch=rule.branch, begin=rule.begin) }}</b><small>{{ t("alarms.codes." ~ ("one" if rule.hour_codes|length == 1 else "other"), codes=rule.hour_codes|join(", ")) }}</small></span>
+    <span class="time">{{ rule.alarm }}</span>{{ icon("chevron-right", 20) }}
+  </button>
+  {% endfor %}
+</div>
+{% endif %}
+<button type="button" class="button quiet" data-sheet="rule-new">{{ icon("plus", 20) }}{{ t("alarms.add") }}</button>
+{% for rule in rules %}{{ sheet(rule, "rule-" ~ rule.index, t("alarms.edit")) }}{% endfor %}
+{{ sheet(new, "rule-new", t("alarms.new")) }}
+{% endblock %}

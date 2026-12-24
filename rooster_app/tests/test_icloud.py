@@ -9,7 +9,7 @@ import pytest
 
 import storage
 from ics import ics_for_icloud, core_of_ics, shift_uid, uid_for_icloud
-from conftest import INGRESS, csrf_from
+from conftest import INGRESS, page, send, wait_for_task
 from icloud import (
     IcloudClient,
     IcloudError,
@@ -17,8 +17,6 @@ from icloud import (
     _wanted_events,
     mirror_to_icloud,
     report_text,
-    delete_previous_preview,
-    preview_previous_calendar,
 )
 
 EMAIL = "voorbeeld@icloud.com"
@@ -271,7 +269,7 @@ def test_the_password_stays_out_of_the_error_and_the_file_is_protected():
     with pytest.raises(IcloudError) as found:
         client.list_calendars()
     assert found.value.status == 401
-    assert "weigerde" in str(found.value)
+    assert "weigert" in str(found.value)
     assert PASSWORD not in str(found.value)
     assert opener.calls == ["https://caldav.icloud.com/"]
 
@@ -382,7 +380,7 @@ def test_a_redirect_to_another_site_does_not_send_the_password():
     opener = Opener()
     with pytest.raises(IcloudError) as found:
         IcloudClient(EMAIL, PASSWORD, opener=opener).list_calendars()
-    assert "niet bij iCloud" in str(found.value)
+    assert "onbekend adres" in str(found.value)
     assert opener.urls == ["https://caldav.icloud.com/"]
     assert PASSWORD not in str(found.value)
 
@@ -502,132 +500,9 @@ END:VCALENDAR
     href = "https://p01-caldav.icloud.com/123/calendars/gezin/nieuw.ics"
     with pytest.raises(IcloudError) as found:
         client.write(href, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", None, "marker")
-    assert "blijft staan" in str(found.value)
+    assert "niet in iCloud worden gezet" in str(found.value)
     assert opener.calls[0][2] == "*"
     assert opener.calls[0][1] is None
-
-
-def _wait_for_task():
-    """The task runs in its own thread. Without waiting it leaks into the next test."""
-    import time
-
-    import icloud_admin
-
-    for _ in range(200):
-        state = icloud_admin.task_state()
-        if not state or state["status"] != "running":
-            # The lock opens only after the last status change.
-            if icloud_admin._sync_lock.acquire(timeout=5):
-                icloud_admin._sync_lock.release()
-            return state
-        time.sleep(0.02)
-    raise AssertionError("de taak werd niet klaar")
-
-
-@pytest.fixture
-def none_task():
-    import icloud_admin
-
-    icloud_admin._task = None
-    yield
-    _wait_for_task()
-    icloud_admin._task = None
-
-
-def _post(client, path, **fields):
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    return client.post(
-        path, data={"csrf_token": csrf_from(html), **fields}, headers=INGRESS, follow_redirects=True,
-    ).get_data(as_text=True)
-
-
-def test_signing_in_and_setting_up_never_show_the_password(client, monkeypatch, none_task):
-    import icloud_admin
-
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert "account.apple.com" in html
-    assert "iCloud ontkoppelen" not in html
-
-    class FakeClient:
-        def __init__(self, email, password, opener=None, timeout=20):
-            assert (email, password) == (EMAIL, PASSWORD)
-
-        def list_calendars(self):
-            return [{"name": "Gezin", "label": "Gezin", "url": CALENDAR}]
-
-    filled = []
-
-    def fake_mirror(storage_arg, today, client=None, again=False, progress=None):
-        filled.append(storage.read_icloud()["calendar_url"])
-        return {"completed": True, "calendar_name": "Gezin", "error": ""}
-
-    monkeypatch.setattr(icloud_admin, "IcloudClient", FakeClient)
-    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", fake_mirror)
-    monkeypatch.setattr(icloud_admin, "report_text", lambda report: "Klaar")
-
-    html = _post(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
-    assert "Gezin" in html and "stap 1 van 3" in html
-    assert PASSWORD not in html
-    assert storage.read_icloud()["password"] == PASSWORD
-    assert storage.read_icloud()["enabled"] is False
-
-    html = _post(client, "/settings/icloud/step", action="next", calendar="0")
-    assert 'name="reminder_hours" type="number" min="0" max="48" value="2"' in html
-    html = _post(client, "/settings/icloud/step", action="next", reminder_hours="3")
-    assert "3 uur voor de dienst" in html
-    html = _post(client, "/settings/icloud/step", action="next")
-    assert PASSWORD not in html
-    assert _wait_for_task()["status"] == "done"
-    assert filled == [CALENDAR]
-    assert storage.read_icloud()["enabled"] is True
-    assert storage.reminder_hours() == 3
-
-
-def test_a_refused_password_is_not_stored(client, monkeypatch, none_task):
-    import icloud_admin
-
-    class Refuses:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def list_calendars(self):
-            raise IcloudError("Apple weigerde het e-mailadres of het app-wachtwoord.", 401)
-
-    monkeypatch.setattr(icloud_admin, "IcloudClient", Refuses)
-    html = _post(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
-    assert "weigerde" in html
-    assert PASSWORD not in html
-    assert storage.read_icloud()["password"] == ""
-
-
-def test_the_calendar_link_and_scriptable_cleanup_are_gone(client):
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert "Scriptable" not in html
-    assert "Agendalink" not in html
-    for path in ("/settings/token", "/settings/address", "/calendar/secret.ics"):
-        assert client.get(path, headers=INGRESS).status_code == 404
-
-
-def test_a_sync_writes_the_calendar_afterwards(monkeypatch):
-    import main
-
-    monkeypatch.setattr(
-        main,
-        "synchronize",
-        lambda *args, **kwargs: {"weeks": 1, "periods": 0, "warnings": []},
-    )
-    seen = {}
-
-    def fake(storage_arg, today, client=None):
-        seen["today"] = today
-        return {"completed": True, "created": 1, "updated": 0, "deleted": 0, "error": ""}
-
-    monkeypatch.setattr(main, "mirror_to_icloud", fake)
-    outcome, text = main.run_sync()
-    assert outcome == "success"
-    assert seen["today"] == main.now().date()
-    assert "1 nieuw" in text
-    assert "al gelijk" not in text
 
 
 def test_the_reminder_is_two_hours_by_default():
@@ -714,36 +589,6 @@ def test_another_timezone_does_not_write_the_event_again():
     assert fake.written == []
 
 
-def test_the_previous_calendar_shows_at_most_two_hundred():
-    conf = _set_icloud()
-    extra = []
-    for number in range(201):
-        _uid, ics = ics_for_icloud(
-            _shift(unique_key=shift_uid(date(2026, 10, 10), str(number))),
-            None,
-            conf["marker"],
-        )
-        extra.append({
-            "href": f"{OTHERS}s{number:03d}.ics",
-            "etag": f'"{number}"',
-            "ics": ics,
-        })
-    extra.append({
-        "href": OTHERS + "scriptable.ics",
-        "etag": '"s"',
-        "ics": _ics_scriptable(),
-    })
-    fake = FakeCalendar(extra=extra)
-    storage.set_previous_calendar(OTHERS, "Werk")
-    example = preview_previous_calendar(storage, TODAY, client=fake)
-    assert example["total"] == 201
-    assert len(example["events"]) == 200
-    assert fake.deleted == []
-    report = delete_previous_preview(storage, example["token"], client=fake)
-    assert report["deleted"] == 200
-    assert all(not href.endswith("scriptable.ics") for href, _etag, _marker in fake.deleted)
-
-
 def test_a_lost_file_adopts_the_marker_from_the_calendar():
     conf = _set_icloud()
     original = conf["marker"]
@@ -804,7 +649,7 @@ def test_several_markers_do_not_create_a_second_series():
     storage.write_file_0600(storage.ICLOUD_PATH, __import__("json").dumps(raw))
     report = mirror_to_icloud(storage, TODAY, client=fake)
     assert report["completed"] is False
-    assert "tweede reeks" in report["error"]
+    assert "Er is niets toegevoegd" in report["error"]
     assert fake.written == []
 
 
@@ -835,7 +680,7 @@ def test_a_duplicate_event_of_ours_is_removed_and_a_family_event_stays():
                     shift["unique_key"],
                 ),
             )
-    assert storage.remove_duplicate_shifts() == 1
+    storage.init_db()  # every start removes the duplicate
     assert [shift["unique_key"] for shift in storage.all_shifts()] == [new["unique_key"]]
     _uid_old, ics_old = ics_for_icloud(old, None, conf["marker"])
     _uid_new, ics_new = ics_for_icloud(new, None, conf["marker"])
@@ -935,104 +780,6 @@ def test_the_opener_does_not_follow_a_redirect_itself():
     assert b"second" not in body
 
 
-def test_the_previous_calendar_only_loses_our_own_events():
-    conf = _set_icloud()
-    _uid, own = ics_for_icloud(_shift(), None, conf["marker"])
-    fake = FakeCalendar(extra=[
-        {"href": OTHERS + "eigen.ics", "etag": '"e"', "ics": own},
-        {"href": OTHERS + "familie.ics", "etag": '"f"', "ics": _ics_family()},
-        {"href": OTHERS + "scriptable.ics", "etag": '"s"', "ics": _ics_scriptable()},
-    ])
-    storage.set_previous_calendar(OTHERS, "Werk")
-    example = __import__("icloud").preview_previous_calendar(storage, TODAY, client=fake)
-    assert [line["title"] for line in example["events"]] == ["18:00 - Bouwmarkt Voorbeeld"]
-    assert fake.deleted == []
-    report = __import__("icloud").delete_previous_preview(storage, example["token"], client=fake)
-    assert report["deleted"] == 1
-    assert fake.deleted[0][0].endswith("eigen.ics")
-    assert storage.read_previous_calendar() is None
-
-
-def test_switching_fills_the_new_calendar_and_cleans_up_the_old_one(client, monkeypatch, none_task):
-    import icloud_admin
-
-    _set_icloud()
-    calendars = [
-        {"name": "Gezin", "label": "Gezin", "url": CALENDAR},
-        {"name": "Werk", "label": "Werk", "url": OTHERS},
-    ]
-
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def list_calendars(self):
-            return calendars
-
-    wiped = []
-
-    def fake_wipe(storage_arg, url, marker, progress=None):
-        wiped.append(url)
-        return {"found": 4, "deleted": 4, "errors": []}
-
-    monkeypatch.setattr(icloud_admin, "IcloudClient", FakeClient)
-    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", lambda *a, **k: {"completed": True, "error": ""})
-    monkeypatch.setattr(icloud_admin, "delete_own_events", fake_wipe)
-
-    assert "Van agenda wisselen" in _post(client, "/settings/icloud/switch")
-    html = _post(client, "/settings/icloud/step", action="next", calendar="0")
-    assert "Dat is de agenda die je al gebruikt" in html
-    _post(client, "/settings/icloud/step", action="next", calendar="1")
-    _post(client, "/settings/icloud/step", action="next")
-    state = _wait_for_task()
-    assert state["status"] == "done"
-    assert "4 afspraken zijn uit Gezin verwijderd" in state["message"]
-    assert wiped == [CALENDAR]
-    assert storage.read_icloud()["calendar_url"] == OTHERS
-
-
-def test_switching_falls_back_when_the_new_calendar_is_not_filled(client, monkeypatch, none_task):
-    import icloud_admin
-
-    _set_icloud()
-    wiped = []
-    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", lambda *a, **k: {"completed": False, "error": "Kapot."})
-    monkeypatch.setattr(icloud_admin, "delete_own_events", lambda *a, **k: wiped.append(1))
-    icloud_admin._start("switch", "Van agenda wisselen", icloud_admin._switch_job(CALENDAR, "Gezin", OTHERS, "Werk"))
-    state = _wait_for_task()
-    assert state["status"] == "error"
-    assert "Je gebruikt nog Gezin" in state["message"]
-    assert wiped == []
-    assert storage.read_icloud()["calendar_url"] == CALENDAR
-
-
-def test_disconnecting_clears_the_events_and_removes_the_password(client, monkeypatch, none_task):
-    import icloud_admin
-
-    conf = _set_icloud()
-    monkeypatch.setattr(
-        icloud_admin, "delete_own_events",
-        lambda *a, **k: {"found": 2, "deleted": 2, "errors": []},
-    )
-    question = client.get("/settings/icloud/disconnect", headers=INGRESS).get_data(as_text=True)
-    assert "iCloud ontkoppelen?" in question
-    without = client.post("/settings/icloud/disconnect", data={}, headers=INGRESS)
-    assert without.status_code == 400
-    assert storage.read_icloud()["password"] == PASSWORD
-    _post(client, "/settings/icloud/disconnect")
-    state = _wait_for_task()
-    assert state["status"] == "done"
-    assert "ontkoppeld" in state["message"]
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert PASSWORD not in html
-    assert EMAIL not in html
-    saved = storage.read_icloud()
-    assert saved["password"] == ""
-    assert saved["email"] == ""
-    assert saved["enabled"] is False
-    assert saved["marker"] == conf["marker"]
-
-
 def test_a_shift_and_partial_leave_stay_two_events():
     storage.meta_set("leave_to_calendar", "1")
     storage.save_shifts([_shift()])
@@ -1085,28 +832,6 @@ def test_a_cancelled_event_is_put_again():
     assert uid in fake.written[-1][1]
 
 
-def test_refilling_also_overwrites_an_identical_event(client, monkeypatch, none_task):
-    import icloud_admin
-    import main
-
-    _set_icloud(calendar_name="Diensten voorbeeld")
-    seen = {}
-
-    def fake(storage_arg, today, client=None, again=False, progress=None):
-        seen.update(again=again, today=today)
-        return {
-            "completed": True, "calendar_name": "Diensten voorbeeld", "wanted": 2, "found": 2,
-            "created": 0, "updated": 2, "deleted": 0, "error": "",
-        }
-
-    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", fake)
-    _post(client, "/settings/icloud/refill")
-    state = _wait_for_task()
-    assert state["status"] == "done"
-    assert seen == {"again": True, "today": main.now().date()}
-    assert "2 bijgewerkt" in state["message"]
-
-
 def test_a_dead_calendar_url_writes_to_the_calendar_with_the_same_name():
     old = "https://p01-caldav.icloud.com/123/calendars/oud/"
     new = "https://p01-caldav.icloud.com/123/calendars/werken/"
@@ -1143,7 +868,7 @@ def test_a_dead_calendar_url_writes_to_the_calendar_with_the_same_name():
     assert report["created"] == 1
     assert fake.written[0].startswith(new)
     assert storage.read_icloud()["calendar_url"] == new
-    assert "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw" in storage.read_icloud_status()["report"]
+    assert storage.read_icloud_status()["report"] == "1 afspraak, 1 nieuw"
 
 
 JOB = "https://p01-caldav.icloud.com/123/calendars/werken/"
@@ -1296,8 +1021,6 @@ def test_deleted_events_come_back_even_when_they_are_known_locally():
     import json
     import re
 
-    import main
-
     conf = _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
     shifts = [
         _shift(),
@@ -1368,7 +1091,7 @@ def test_deleted_events_come_back_even_when_they_are_known_locally():
     assert sum(1 for method, _u, _d, _l in server.calls if method == "REPORT") == 1
     text = report_text(again)
     assert "al gelijk" not in text
-    assert text == "Agenda Diensten voorbeeld: 2 gewenst, 0 gevonden, 2 nieuw, 0 bijgewerkt, 0 verwijderd"
+    assert text == "2 afspraken, 2 nieuw"
     assert storage.read_icloud()["marker"] == conf["marker"]
     # The hash in the file is not a source. It may stay; it controls nothing.
     with open(storage.ICLOUD_PATH, encoding="utf-8") as file:
@@ -1498,6 +1221,163 @@ def test_deduplicated_shifts_fill_an_empty_calendar():
     assert match is None and none == "*"
     assert "2024" not in url
     text = report_text(report)
-    assert text == "Agenda Diensten voorbeeld: 1 gewenst, 0 gevonden, 1 nieuw, 0 bijgewerkt, 0 verwijderd"
+    assert text == "1 afspraak, 1 nieuw"
     assert text in storage.read_icloud_status()["report"]
 
+
+# --- The settings page -------------------------------------------------------------
+
+LISTED = [
+    {"name": "Gezin", "label": "Gezin", "url": CALENDAR},
+    {"name": "Werk", "label": "Werk", "url": OTHERS},
+]
+
+
+@pytest.fixture
+def apple(monkeypatch):
+    """Apple with two calendars. Writing and clearing only notes what was asked."""
+    import icloud_admin
+
+    asked = {"filled": [], "cleared": [], "report": {"completed": True, "error": ""}, "errors": []}
+
+    class Client:
+        def __init__(self, email, password, opener=None, timeout=20):
+            assert (email, password) == (EMAIL, PASSWORD)
+
+        def list_calendars(self):
+            return LISTED
+
+        def create_calendar(self, name):
+            if not name:
+                raise IcloudError("Geef de nieuwe agenda een naam.")
+            return {"name": name, "url": JOB}
+
+    def fill(storage_arg, today, client=None, again=False, progress=None):
+        asked["filled"].append((storage.read_icloud()["calendar_url"], again))
+        progress(1, 2)
+        return asked["report"]
+
+    def clear(storage_arg, url, marker, progress=None):
+        asked["cleared"].append(url)
+        return {"found": 2, "deleted": 2 - len(asked["errors"]), "errors": asked["errors"]}
+
+    monkeypatch.setattr(icloud_admin, "IcloudClient", Client)
+    monkeypatch.setattr(icloud_admin, "mirror_to_icloud", fill)
+    monkeypatch.setattr(icloud_admin, "delete_own_events", clear)
+    return asked
+
+
+def test_signing_in_and_choosing_a_calendar_never_shows_the_password(client, apple):
+    assert "account.apple.com" in page(client, "/settings/icloud")
+    assert send(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)["ok"]
+    html = page(client, "/settings/icloud")
+    assert "Kies een agenda" in html and "Gezin" in html and PASSWORD not in html
+    assert storage.read_icloud()["password"] == PASSWORD
+    assert storage.read_icloud()["enabled"] is False
+
+    assert send(client, "/settings/icloud/calendar", calendar=CALENDAR)["task"]
+    state = wait_for_task()
+    assert state["status"] == "success" and state["message"] == "Je rooster staat in Gezin"
+    assert apple["filled"] == [(CALENDAR, False)]
+    assert storage.read_icloud()["enabled"] is True
+    assert PASSWORD not in page(client, "/settings/icloud")
+
+
+def test_a_new_calendar_can_be_made(client, apple):
+    send(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
+    assert not send(client, "/settings/icloud/calendar", calendar="new", new_calendar_name="")["ok"]
+    assert send(client, "/settings/icloud/calendar", calendar="new", new_calendar_name="Diensten")["task"]
+    wait_for_task()
+    assert storage.read_icloud()["calendar_url"] == JOB and storage.read_icloud()["calendar_name"] == "Diensten"
+
+
+def test_a_calendar_that_is_not_in_the_list_is_refused(client, apple):
+    send(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
+    assert not send(client, "/settings/icloud/calendar", calendar="https://evil.example/")["ok"]
+    assert apple["filled"] == [] and storage.read_icloud()["enabled"] is False
+
+
+def test_a_refused_password_is_not_stored(client, monkeypatch):
+    import icloud_admin
+
+    class Refuses:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def list_calendars(self):
+            raise IcloudError("Apple weigert dit.", 401)
+
+    monkeypatch.setattr(icloud_admin, "IcloudClient", Refuses)
+    answer = send(client, "/settings/icloud/login", email=EMAIL, password=PASSWORD)
+    assert answer == {"ok": False, "message": "Apple weigert dit."}
+    assert storage.read_icloud()["password"] == ""
+
+
+def test_switching_fills_the_new_calendar_and_clears_the_old_one(client, apple):
+    _set_icloud()
+    storage.set_icloud_calendars(LISTED)
+    # The calendar that is already in use: nothing happens.
+    assert not send(client, "/settings/icloud/calendar", calendar=CALENDAR)["task"]
+    assert apple["filled"] == []
+    send(client, "/settings/icloud/calendar", calendar=OTHERS)
+    state = wait_for_task()
+    assert state["status"] == "success" and "Werk" in state["message"]
+    assert apple["filled"] == [(OTHERS, False)] and apple["cleared"] == [CALENDAR]
+    assert storage.read_icloud()["calendar_url"] == OTHERS
+
+
+def test_switching_falls_back_when_the_new_calendar_is_not_filled(client, apple):
+    _set_icloud()
+    storage.set_icloud_calendars(LISTED)
+    apple["report"] = {"completed": False, "error": "Kapot."}
+    send(client, "/settings/icloud/calendar", calendar=OTHERS)
+    state = wait_for_task()
+    assert state["status"] == "error"
+    assert "blijft in Gezin" in state["message"] and "Kapot." in state["message"]
+    assert apple["cleared"] == []
+    assert storage.read_icloud()["calendar_url"] == CALENDAR
+
+
+def test_disconnecting_clears_the_events_and_removes_the_password(client, apple):
+    conf = _set_icloud()
+    without = client.post("/settings/icloud/disconnect", data={}, headers=INGRESS)
+    assert without.status_code == 400
+    assert storage.read_icloud()["password"] == PASSWORD
+    send(client, "/settings/icloud/disconnect")
+    assert wait_for_task()["status"] == "success"
+    html = page(client, "/settings/icloud")
+    assert PASSWORD not in html and EMAIL not in html
+    kept = storage.read_icloud()
+    assert (kept["password"], kept["email"], kept["enabled"]) == ("", "", False)
+    assert kept["marker"] == conf["marker"] and apple["cleared"] == [CALENDAR]
+
+
+def test_disconnecting_stops_when_events_stay_behind_and_offers_a_way_out(client, apple):
+    _set_icloud()
+    apple["errors"] = ["Een afspraak bleef staan."]
+    send(client, "/settings/icloud/disconnect")
+    state = wait_for_task()
+    assert state["status"] == "error" and "bleef staan" in state["message"]
+    assert storage.read_icloud()["password"] == PASSWORD
+    send(client, "/task/disconnect_keep_events")
+    assert storage.read_icloud()["password"] == ""
+
+
+def test_writing_everything_again(client, apple):
+    _set_icloud()
+    assert send(client, "/settings/events/refill")["task"]
+    assert wait_for_task()["status"] == "success"
+    assert apple["filled"] == [(CALENDAR, True)]
+
+
+def test_another_reminder_is_saved_and_updates_the_events(client, apple):
+    _set_icloud()
+    assert not send(client, "/settings/icloud/reminder", reminder_hours="49")["ok"]
+    assert send(client, "/settings/icloud/reminder", reminder_hours="3")["task"]
+    wait_for_task()
+    assert storage.reminder_hours() == 3 and apple["filled"] == [(CALENDAR, False)]
+
+
+def test_old_addresses_do_not_exist(client):
+    for path in ("/settings/token", "/settings/address", "/calendar/secret.ics"):
+        assert client.get(path, headers=INGRESS).status_code == 404

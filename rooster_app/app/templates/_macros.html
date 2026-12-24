@@ -1,0 +1,54 @@
+{# Pieces that more than one page uses. Import them "with context". #}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{# The heading of a page. `back` gives an arrow to the page above it. #}
+{% macro top(title, subtitle="", back="") %}
+<div class="top">
+  {% if back %}<a class="icon-button back" href="{{ back }}" aria-label="{{ t('button.back') }}">{{ icon("arrow-left", 24) }}</a>{% endif %}
+  <h1>{{ title }}{% if subtitle %} <span{% if subtitle|length > 4 %} class="long"{% endif %}>{{ subtitle }}</span>{% endif %}</h1>
+  {{ caller() if caller }}
+</div>
+{% endmacro %}
+
+{% macro sync_button() %}
+<form method="post" action="{{ url_for('sync') }}">{{ csrf() }}
+  <button class="icon-button soft busy-spin" aria-label="{{ t('button.sync') }}" title="{{ t('button.sync') }}">{{ icon("refresh", 23) }}</button>
+</form>
+{% endmacro %}
+
+{% macro empty(title, text, url="", button="") %}
+<div class="card empty"><h2>{{ title }}</h2><p>{{ text }}</p>{% if url %}<a class="button" href="{{ url }}">{{ button }}</a>{% endif %}</div>
+{% endmacro %}
+
+{% macro select(name, label, options, chosen, autosave=false) %}
+<label class="field"><span>{{ label }}</span>
+  <select name="{{ name }}"{% if autosave %} data-autosave{% endif %}>
+    {% for value, text in options %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>{{ icon("chevron-down", 20) }}
+</label>
+{% endmacro %}
+
+{% macro toggle(name, title, checked, text="", value="on", autosave=false) %}
+<label class="row switch"><span class="grow"><b>{{ title }}</b>{% if text %}<small>{{ text }}</small>{% endif %}</span>
+  <input type="checkbox" role="switch" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}{% if autosave %} data-autosave{% endif %}><i></i>
+</label>
+{% endmacro %}
+
+{# When a calendar was last updated, and what is wrong with it. #}
+{% macro status(latest, report, error) %}
+{% if error %}<small class="bad">{{ error }}</small>{% endif %}
+{% if latest %}<small>{{ t("updated", moment=latest|moment) }}{% if report %}: {{ report }}{% endif %}</small>{% endif %}
+{% endmacro %}
+
+{# A question before something that cannot be undone. #}
+{% macro confirm(id, title, text, action, button) %}
+<dialog id="{{ id }}" aria-labelledby="{{ id }}-title"><div class="sheet-body">
+  <h2 id="{{ id }}-title" tabindex="-1" autofocus>{{ title }}</h2>
+  <p>{{ text }}</p>
+  <form method="post" action="{{ action }}">{{ csrf() }}
+    <p class="form-error" role="alert" hidden></p>
+    <div class="buttons"><button type="button" class="button text" data-close>{{ t("button.cancel") }}</button><button class="button">{{ button }}</button></div>
+  </form>
+</div></dialog>
+{% endmacro %}

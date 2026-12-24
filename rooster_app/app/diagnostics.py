@@ -9,6 +9,7 @@ import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
+from i18n import t
 from manus import ManusError
 from sync import (
     _get_retry,
@@ -97,12 +98,12 @@ def make_export(client, storage, today: date) -> str:
     """Return the text of the file (JSON, indented)."""
     username, password, source = storage.credentials()
     if source == "none":
-        raise ManusError("Vul eerst je MyManus-gebruikersnaam en wachtwoord in.")
+        raise ManusError(t("manus.error.credentials_missing"))
     _ensure_token(client, storage, username, password)
     me = _get_retry(client, "user/me", username, password, storage)
     who = identity_from(me if isinstance(me, dict) else {}, None)
     if not who["node_id"] or not who["employee_id"]:
-        raise ManusError("MyManus gaf geen winkel of medewerker terug.")
+        raise ManusError(t("manus.error.identity"))
     base = f"node/{who['node_id']}/employee/{who['employee_id']}"
     employee = who["employee_id"]
     year = today.year

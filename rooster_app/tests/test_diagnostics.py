@@ -1,11 +1,11 @@
-"""The export button under Advanced: read-only, and without personal data."""
+"""The export page under Settings: read-only, and without personal data."""
 from __future__ import annotations
 
 import json
 from datetime import date
 
 import diagnostics
-import main
+import settings_pages
 import storage
 from conftest import INGRESS, csrf_from
 
@@ -69,19 +69,18 @@ def test_export_only_reads(monkeypatch):
 
 def test_the_button_gives_a_download(client, monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
-    monkeypatch.setattr(main, "ManusClient", Fake)
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert "MyManus-gegevens exporteren" in html.split("<summary>Geavanceerd</summary>")[1]
-    answer = client.post("/settings/diagnostics", data={"csrf_token": csrf_from(html)}, headers=INGRESS)
+    monkeypatch.setattr(settings_pages, "ManusClient", Fake)
+    html = client.get("/settings/export", headers=INGRESS).get_data(as_text=True)
+    answer = client.post("/settings/export", data={"csrf_token": csrf_from(html)}, headers=INGRESS)
     assert answer.status_code == 200
     assert "attachment" in answer.headers["Content-Disposition"]
     assert EMPLOYEE not in answer.get_data(as_text=True)
 
 
 def test_without_credentials_a_message_instead_of_a_download(client, monkeypatch):
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    answer = client.post("/settings/diagnostics", data={"csrf_token": csrf_from(html)}, headers=INGRESS, follow_redirects=True)
-    assert "Vul eerst je MyManus-gebruikersnaam" in answer.get_data(as_text=True)
+    html = client.get("/settings/export", headers=INGRESS).get_data(as_text=True)
+    answer = client.post("/settings/export", data={"csrf_token": csrf_from(html)}, headers=INGRESS, follow_redirects=True)
+    assert "Vul eerst je MyManus-gegevens in" in answer.get_data(as_text=True)
 
 
 def test_leave_weeks_picks_recent_leave_and_the_last_two_of_each_kind():

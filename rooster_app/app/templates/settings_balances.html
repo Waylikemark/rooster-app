@@ -1,0 +1,18 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("settings.balances") }}{% endblock %}
+{% block page %}
+{% if not names %}
+<p class="note">{{ t("balances.none") }}</p>
+{% else %}
+<p class="note">{{ t("balances.intro") }}</p>
+<form method="post">{{ ui.csrf() }}
+  <div class="card pad">
+    {{ ui.select("time_balance", t("balances.main"), options, chosen) }}
+  </div>
+  <h2>{{ t("balances.extra") }}</h2>
+  <div class="card">{% for item in names %}{{ ui.toggle("extra", item.label, item.extra, value=item.name) }}{% endfor %}</div>
+  <div class="buttons"><button class="button">{{ t("button.save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

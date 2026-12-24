@@ -1,0 +1,6 @@
+{# Something that has no page of its own: no access, or a wrong address. #}
+{% extends "_bare.html" %}
+{% import "_macros.html" as ui with context %}
+{% block content %}
+{{ ui.empty(title, text, url_for("schedule") if home else "", t("nav.schedule")) }}
+{% endblock %}

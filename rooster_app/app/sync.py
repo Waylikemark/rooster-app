@@ -20,6 +20,7 @@ from dates import (
     weeks_in_range,
 )
 import manus
+from i18n import t
 from manus import ManusError
 from time_balance import is_time_balance, is_leave
 from leave import weeks_needed
@@ -28,13 +29,18 @@ from leave import weeks_needed
 _NONE_CLOSED_PERIODS = "ERR_NO_AGREED_PERIODS"
 
 
-def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=None) -> dict:
-    """Returns a short report. It contains no personal data."""
+def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=None, progress=None) -> dict:
+    """Returns a short report. It contains no personal data.
+
+    `progress(part, done, total)` hears how far the work is: first the part "weeks", then
+    the part "balances" for everything after the schedule.
+    """
+    progress = progress or (lambda part, done, total: None)
     username, password, source = storage.credentials()
     if not manus.TENANT:
-        raise ManusError("Vul eerst je bedrijfsnaam (tenant) in bij de configuratie van de add-on.")
+        raise ManusError(t("manus.error.tenant"))
     if source == "none":
-        raise ManusError("Vul eerst je MyManus-gebruikersnaam en wachtwoord in.")
+        raise ManusError(t("manus.error.credentials_missing"))
 
     report = {"weeks": 0, "shifts": 0, "leaves": 0, "periods": 0, "warnings": []}
     _ensure_token(client, storage, username, password)
@@ -49,7 +55,7 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
                 report["warnings"].append(str(error))
     who = identity_from(me if isinstance(me, dict) else {}, own)
     if not who["node_id"] or not who["employee_id"]:
-        raise ManusError("MyManus gaf geen winkel of medewerker terug. Sync gestopt.")
+        raise ManusError(t("manus.error.identity"))
     storage.meta_set("node_id", who["node_id"])
     storage.meta_set("employee_id", who["employee_id"])
     if who["store"]:
@@ -66,7 +72,9 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     # between weeks that did come in is different, and that reason we do want to see.
     failed: list[tuple[int, int, ManusError]] = []
     last_success: tuple[int, int] | None = None
-    for year, week in weeks:
+    progress("weeks", 0, len(weeks))
+    for number, (year, week) in enumerate(weeks, 1):
+        progress("weeks", number, len(weeks))
         path = (
             f"node/{who['node_id']}/employee/{who['employee_id']}"
             f"/schedule/{year}/{week}/fromData"
@@ -100,9 +108,10 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             )
             continue
         report["warnings"].append(
-            f"Week {week} van {year} niet opgehaald: {error}"
+            t("sync.missed.week", week=week, year=year, error=error)
         )
 
+    progress("balances", 0, 4)
     try:
         coming = _get_retry(
             client,
@@ -119,8 +128,9 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
         report["shifts"] += len(extra)
     except ManusError as error:
         if error.status != 404:
-            report["warnings"].append("Het komende rooster is niet opgehaald.")
+            report["warnings"].append(t("sync.missed.upcoming"))
 
+    progress("balances", 1, 4)
     years = sorted({first_day.year, last_day.year, today.year})
     leaves = []
     succeeded_years = []
@@ -130,11 +140,11 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
         # one of them came in replaces what was there.
         booked = _fetch_leave_list(
             client, f"{base}/vacation/{year}", username, password, storage,
-            report, f"Verlof van {year} niet opgehaald.",
+            report, t("sync.missed.leave", year=year),
         )
         requested = _fetch_leave_list(
             client, f"{base}/vacationrequest/{year}", username, password, storage,
-            report, f"Verlofaanvragen van {year} zijn niet opgehaald.",
+            report, t("sync.missed.requests", year=year),
         )
         if booked is None and requested is None:
             continue
@@ -146,6 +156,7 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
         storage.replace_leave_of_years(succeeded_years, leaves)
         report["leaves"] = len(leaves)
 
+    progress("balances", 2, 4)
     try:
         status = _get_retry(
             client,
@@ -163,10 +174,11 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             # it were still right.
             storage.clear_leave_balance()
         else:
-            report["warnings"].append("Het verlofsaldo is niet opgehaald.")
+            report["warnings"].append(t("sync.missed.leave_balance"))
 
     _fetch_leave_days(client, storage, base, today, username, password, report, break_)
 
+    progress("balances", 3, 4)
     _fetch_closed_periods(
         client,
         storage,
@@ -212,7 +224,7 @@ def _fetch_closed_periods(client, storage, who, years, username, password, repor
         except ManusError as error:
             if _empty_year_list(error):
                 continue
-            _warn(report, f"De afgesloten periodes van {year} zijn niet opgehaald.")
+            _warn(report, t("sync.missed.periods", year=year))
             continue
         for period in periods_from_list(payload):
             found[period["period_id"]] = period
@@ -255,7 +267,7 @@ def _fetch_closed_periods(client, storage, who, years, username, password, repor
             # Only the code "no periods" is silent. A 404 at this address is not the
             # same as an empty year list and belongs in the report.
             if not _no_closed_periods(error):
-                _warn(report, "Een periodeoverzicht is niet opgehaald.")
+                _warn(report, t("sync.missed.period"))
             continue
         fetched.update(_save_summaries(storage, payload, report, closed_until))
 
@@ -266,7 +278,7 @@ def _fetch_closed_periods(client, storage, who, years, username, password, repor
         payload = _get_retry(client, path, username, password, storage)
     except ManusError as error:
         if not _no_closed_periods(error):
-            _warn(report, "Een periodeoverzicht is niet opgehaald.")
+            _warn(report, t("sync.missed.period"))
         return
     _save_summaries(storage, payload, report, closed_until or _fallback_date(payload))
 
@@ -303,7 +315,7 @@ def _latest_period_id(client, employee, username, password, storage, report, fou
         payload = _get_retry(client, path, username, password, storage)
     except ManusError as error:
         if not _no_closed_periods(error):
-            _warn(report, "De laatst afgesloten periode is niet opgehaald.")
+            _warn(report, t("sync.missed.period"))
         payload = None
     period = period_from(payload)
     if period is not None:
@@ -699,7 +711,7 @@ def _fetch_leave_days(client, storage, base, today, username, password, report, 
         except ManusError as error:
             if error.status == 404:
                 continue
-            _warn(report, "De uren van het opgenomen verlof zijn niet allemaal opgehaald.")
+            _warn(report, t("sync.missed.leave_hours"))
             break
         monday, sunday = iso_week_days(year, week)
         for key in [k for k in days if monday.isoformat() <= k <= sunday.isoformat()]:
