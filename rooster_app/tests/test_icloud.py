@@ -169,6 +169,7 @@ def test_uit_stuurt_niets():
 
 
 def test_spiegel_is_een_keer_genoeg_en_laat_anderen_staan():
+    opslag.meta_set("verlof_naar_agenda", "1")
     inst = _zet_icloud()
     oud = ics_voor_icloud(_dienst(datum=date(2026, 7, 31), uniek="dienst-2026-07-31-540-1080-3@rooster-app"), None, inst["kenmerk"])
     buiten = {
@@ -507,103 +508,104 @@ END:VCALENDAR
     assert opener.aanroepen[0][1] is None
 
 
-def test_instellingen_bewaart_het_wachtwoord_zonder_het_te_tonen(client, monkeypatch):
-    import main
+def _wacht_op_taak():
+    """De taak draait in een eigen thread. Zonder wachten lekt hij naar de volgende test."""
+    import time
 
-    pagina = client.get("/instellingen", headers=INGRESS)
-    html = pagina.get_data(as_text=True)
-    assert "Gedeelde iCloud-agenda" in html
+    import icloud_beheer
+
+    for _ in range(200):
+        stand = icloud_beheer.taak_stand()
+        if not stand or stand["status"] != "bezig":
+            # Het slot gaat pas na de laatste statuswijziging open.
+            if icloud_beheer._sync_lock.acquire(timeout=5):
+                icloud_beheer._sync_lock.release()
+            return stand
+        time.sleep(0.02)
+    raise AssertionError("de taak werd niet klaar")
+
+
+@pytest.fixture
+def geen_taak():
+    import icloud_beheer
+
+    icloud_beheer._taak = None
+    yield
+    _wacht_op_taak()
+    icloud_beheer._taak = None
+
+
+def _post(client, pad, **velden):
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    return client.post(
+        pad, data={"csrf_token": csrf_uit(html), **velden}, headers=INGRESS, follow_redirects=True,
+    ).get_data(as_text=True)
+
+
+def test_inloggen_en_instellen_tonen_het_wachtwoord_nooit(client, monkeypatch, geen_taak):
+    import icloud_beheer
+
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
     assert "account.apple.com" in html
-    assert "Oude Scriptable-afspraken" not in html
-    assert 'name="opruimen"' not in html
     assert "iCloud ontkoppelen" not in html
-    assert 'name="alarm_uren" type="number" min="0" max="48" value="2"' in html
-    assert "Deze afspraken verwijderen" not in html
-    token = csrf_uit(html)
-    antwoord = client.post(
-        "/instellingen/icloud",
-        data={
-            "csrf_token": token,
-            "email": EMAIL,
-            "wachtwoord": WACHTWOORD,
-            "aan": "ja",
-        },
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    tekst = antwoord.get_data(as_text=True)
-    assert "opgeslagen" in tekst
-    assert WACHTWOORD not in tekst
-    assert EMAIL in tekst
-    assert opslag.lees_icloud()["wachtwoord"] == WACHTWOORD
-    assert opslag.lees_icloud()["aan"] is True
 
     class NepClient:
         def __init__(self, email, wachtwoord, opener=None, timeout=20):
-            assert wachtwoord == WACHTWOORD
-            assert email == EMAIL
+            assert (email, wachtwoord) == (EMAIL, WACHTWOORD)
 
         def agenda_lijst(self):
-            return [{
-                "naam": "Gezin",
-                "label": "Gezin",
-                "url": AGENDA,
-            }]
+            return [{"naam": "Gezin", "label": "Gezin", "url": AGENDA}]
 
-    monkeypatch.setattr(main, "IcloudClient", NepClient)
-    token = csrf_uit(tekst)
-    gevonden = client.post(
-        "/instellingen/icloud/agendas",
-        data={"csrf_token": token},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    lijst = gevonden.get_data(as_text=True)
-    assert "Gezin" in lijst
-    assert WACHTWOORD not in lijst
-    token = csrf_uit(lijst)
-    gekozen = client.post(
-        "/instellingen/icloud/kiezen",
-        data={"csrf_token": token, "agenda": "0"},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    assert "Agenda gekozen: Gezin" in gekozen.get_data(as_text=True)
-    assert opslag.lees_icloud()["agenda_url"] == AGENDA
+    gevuld = []
 
-    def weiger(self, *args, **kwargs):
-        raise IcloudFout("Apple weigerde het e-mailadres of het app-wachtwoord.", 401)
+    def nep_spiegel(opslag_arg, vandaag, client=None, opnieuw=False, voortgang=None):
+        gevuld.append(opslag.lees_icloud()["agenda_url"])
+        return {"gedaan": True, "agenda_naam": "Gezin", "fout": ""}
 
-    monkeypatch.setattr(NepClient, "agenda_lijst", weiger)
-    token = csrf_uit(gekozen.get_data(as_text=True))
-    fout = client.post(
-        "/instellingen/icloud/agendas",
-        data={"csrf_token": token},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    fouttekst = fout.get_data(as_text=True)
-    assert "weigerde" in fouttekst
-    assert WACHTWOORD not in fouttekst
+    monkeypatch.setattr(icloud_beheer, "IcloudClient", NepClient)
+    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", nep_spiegel)
+    monkeypatch.setattr(icloud_beheer, "tekst_van_verslag", lambda verslag: "Klaar")
+
+    html = _post(client, "/instellingen/icloud/inloggen", email=EMAIL, wachtwoord=WACHTWOORD)
+    assert "Gezin" in html and "stap 1 van 3" in html
+    assert WACHTWOORD not in html
+    assert opslag.lees_icloud()["wachtwoord"] == WACHTWOORD
+    assert opslag.lees_icloud()["aan"] is False
+
+    html = _post(client, "/instellingen/icloud/stap", actie="volgende", agenda="0")
+    assert 'name="alarm_uren" type="number" min="0" max="48" value="2"' in html
+    html = _post(client, "/instellingen/icloud/stap", actie="volgende", alarm_uren="3")
+    assert "3 uur voor de dienst" in html
+    html = _post(client, "/instellingen/icloud/stap", actie="volgende")
+    assert WACHTWOORD not in html
+    assert _wacht_op_taak()["status"] == "klaar"
+    assert gevuld == [AGENDA]
+    assert opslag.lees_icloud()["aan"] is True
+    assert opslag.alarm_uren() == 3
+
+
+def test_een_geweigerd_wachtwoord_wordt_niet_bewaard(client, monkeypatch, geen_taak):
+    import icloud_beheer
+
+    class Weigert:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def agenda_lijst(self):
+            raise IcloudFout("Apple weigerde het e-mailadres of het app-wachtwoord.", 401)
+
+    monkeypatch.setattr(icloud_beheer, "IcloudClient", Weigert)
+    html = _post(client, "/instellingen/icloud/inloggen", email=EMAIL, wachtwoord=WACHTWOORD)
+    assert "weigerde" in html
+    assert WACHTWOORD not in html
+    assert opslag.lees_icloud()["wachtwoord"] == ""
 
 
 def test_agendalink_en_scriptable_opruimen_zijn_weg(client):
     html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
-    assert "Oude Scriptable-afspraken" not in html
+    assert "Scriptable" not in html
     assert "Agendalink" not in html
-    assert "Nieuwe link maken" not in html
-    assert 'name="opruimen"' not in html
-    assert 'name="extern_adres"' not in html
-    assert 'name="alarm_uren"' in html
-    assert "Gedeelde iCloud-agenda" in html
-    assert "Agenda opnieuw vullen" not in html
-    for pad in (
-        "/instellingen/icloud/voorbeeld",
-        "/instellingen/icloud/opruimen",
-        "/instellingen/token",
-        "/instellingen/adres",
-        "/agenda/geheim.ics",
-    ):
+    for pad in ("/instellingen/token", "/instellingen/adres", "/agenda/geheim.ics"):
         assert client.get(pad, headers=INGRESS).status_code == 404
 
 
@@ -952,47 +954,79 @@ def test_vorige_agenda_verwijdert_alleen_eigen_afspraken():
     assert opslag.lees_vorige_agenda() is None
 
 
-def test_wisselen_biedt_de_vorige_agenda_aan(client):
+def test_wisselen_vult_de_nieuwe_agenda_en_ruimt_de_oude_op(client, monkeypatch, geen_taak):
+    import icloud_beheer
+
     _zet_icloud()
-    opslag.zet_icloud_agendas([
+    agendas = [
         {"naam": "Gezin", "label": "Gezin", "url": AGENDA},
         {"naam": "Werk", "label": "Werk", "url": ANDERE},
-    ])
-    pagina = client.get("/instellingen", headers=INGRESS)
-    token = csrf_uit(pagina.get_data(as_text=True))
-    gekozen = client.post(
-        "/instellingen/icloud/kiezen",
-        data={"csrf_token": token, "agenda": "1"},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    tekst = gekozen.get_data(as_text=True)
-    assert "Agenda gekozen: Werk" in tekst
-    assert "vorige agenda" in tekst
-    assert "Voorbeeld van de vorige agenda" in tekst
-    assert opslag.lees_vorige_agenda()["url"] == AGENDA
+    ]
+
+    class NepClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def agenda_lijst(self):
+            return agendas
+
+    gewist = []
+
+    def nep_wissen(opslag_arg, url, kenmerk, voortgang=None):
+        gewist.append(url)
+        return {"gevonden": 4, "verwijderd": 4, "fouten": []}
+
+    monkeypatch.setattr(icloud_beheer, "IcloudClient", NepClient)
+    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", lambda *a, **k: {"gedaan": True, "fout": ""})
+    monkeypatch.setattr(icloud_beheer, "verwijder_eigen_afspraken", nep_wissen)
+
+    assert "Van agenda wisselen" in _post(client, "/instellingen/icloud/wisselen")
+    html = _post(client, "/instellingen/icloud/stap", actie="volgende", agenda="0")
+    assert "Dat is de agenda die je al gebruikt" in html
+    _post(client, "/instellingen/icloud/stap", actie="volgende", agenda="1")
+    _post(client, "/instellingen/icloud/stap", actie="volgende")
+    stand = _wacht_op_taak()
+    assert stand["status"] == "klaar"
+    assert "4 afspraken zijn uit Gezin verwijderd" in stand["bericht"]
+    assert gewist == [AGENDA]
     assert opslag.lees_icloud()["agenda_url"] == ANDERE
 
 
-def test_ontkoppelen_haalt_het_wachtwoord_weg(client):
+def test_wisselen_valt_terug_als_de_nieuwe_agenda_niet_vult(client, monkeypatch, geen_taak):
+    import icloud_beheer
+
+    _zet_icloud()
+    gewist = []
+    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", lambda *a, **k: {"gedaan": False, "fout": "Kapot."})
+    monkeypatch.setattr(icloud_beheer, "verwijder_eigen_afspraken", lambda *a, **k: gewist.append(1))
+    icloud_beheer._start("wisselen", "Van agenda wisselen", icloud_beheer._werk_wisselen(AGENDA, "Gezin", ANDERE, "Werk"))
+    stand = _wacht_op_taak()
+    assert stand["status"] == "fout"
+    assert "Je gebruikt nog Gezin" in stand["bericht"]
+    assert gewist == []
+    assert opslag.lees_icloud()["agenda_url"] == AGENDA
+
+
+def test_ontkoppelen_wist_de_afspraken_en_haalt_het_wachtwoord_weg(client, monkeypatch, geen_taak):
+    import icloud_beheer
+
     inst = _zet_icloud()
-    pagina = client.get("/instellingen", headers=INGRESS)
-    html = pagina.get_data(as_text=True)
-    assert "iCloud ontkoppelen" in html
-    token = csrf_uit(html)
+    monkeypatch.setattr(
+        icloud_beheer, "verwijder_eigen_afspraken",
+        lambda *a, **k: {"gevonden": 2, "verwijderd": 2, "fouten": []},
+    )
+    vraag = client.get("/instellingen/icloud/ontkoppelen", headers=INGRESS).get_data(as_text=True)
+    assert "iCloud ontkoppelen?" in vraag
     zonder = client.post("/instellingen/icloud/ontkoppelen", data={}, headers=INGRESS)
     assert zonder.status_code == 400
     assert opslag.lees_icloud()["wachtwoord"] == WACHTWOORD
-    weg = client.post(
-        "/instellingen/icloud/ontkoppelen",
-        data={"csrf_token": token},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    tekst = weg.get_data(as_text=True)
-    assert "ontkoppeld" in tekst
-    assert WACHTWOORD not in tekst
-    assert EMAIL not in tekst
+    _post(client, "/instellingen/icloud/ontkoppelen")
+    stand = _wacht_op_taak()
+    assert stand["status"] == "klaar"
+    assert "ontkoppeld" in stand["bericht"]
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    assert WACHTWOORD not in html
+    assert EMAIL not in html
     bewaard = opslag.lees_icloud()
     assert bewaard["wachtwoord"] == ""
     assert bewaard["email"] == ""
@@ -1001,6 +1035,7 @@ def test_ontkoppelen_haalt_het_wachtwoord_weg(client):
 
 
 def test_dienst_en_deeldagverlof_blijven_twee_afspraken():
+    opslag.meta_set("verlof_naar_agenda", "1")
     opslag.bewaar_diensten([_dienst()])
     opslag.vervang_verlof_van_jaren([2026], [{
         "van": date(2026, 10, 10),
@@ -1049,42 +1084,26 @@ def test_geannuleerde_afspraak_wordt_opnieuw_gezet():
     assert uid in nep.geschreven[-1][1]
 
 
-def test_opnieuw_vullen_overschrijft_ook_een_gelijke_afspraak(client, monkeypatch):
+def test_opnieuw_vullen_overschrijft_ook_een_gelijke_afspraak(client, monkeypatch, geen_taak):
+    import icloud_beheer
     import main
 
     _zet_icloud(agenda_naam="Diensten voorbeeld")
     gezien = {}
 
-    def nep(opslag_arg, vandaag, client=None, opnieuw=False):
-        gezien["opnieuw"] = opnieuw
-        gezien["vandaag"] = vandaag
+    def nep(opslag_arg, vandaag, client=None, opnieuw=False, voortgang=None):
+        gezien.update(opnieuw=opnieuw, vandaag=vandaag)
         return {
-            "gedaan": True,
-            "agenda_naam": "Diensten voorbeeld",
-            "gewenst": 2,
-            "gevonden": 2,
-            "aangemaakt": 0,
-            "bijgewerkt": 2,
-            "verwijderd": 0,
-            "fout": "",
+            "gedaan": True, "agenda_naam": "Diensten voorbeeld", "gewenst": 2, "gevonden": 2,
+            "aangemaakt": 0, "bijgewerkt": 2, "verwijderd": 0, "fout": "",
         }
 
-    monkeypatch.setattr(main, "spiegel_naar_icloud", nep)
-    pagina = client.get("/instellingen", headers=INGRESS)
-    html = pagina.get_data(as_text=True)
-    assert "Agenda opnieuw vullen" in html
-    assert "al gelijk" not in html
-    antwoord = client.post(
-        "/instellingen/icloud/opnieuw",
-        data={"csrf_token": csrf_uit(html)},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    tekst = antwoord.get_data(as_text=True)
-    assert gezien["opnieuw"] is True
-    assert gezien["vandaag"] == main.nu().date()
-    assert "al gelijk" not in tekst
-    assert "Diensten voorbeeld: 2 gewenst, 2 gevonden, 0 nieuw, 2 bijgewerkt, 0 verwijderd." in tekst
+    monkeypatch.setattr(icloud_beheer, "spiegel_naar_icloud", nep)
+    _post(client, "/instellingen/icloud/opnieuw-vullen")
+    stand = _wacht_op_taak()
+    assert stand["status"] == "klaar"
+    assert gezien == {"opnieuw": True, "vandaag": main.nu().date()}
+    assert "2 bijgewerkt" in stand["bericht"]
 
 
 def test_dode_agenda_url_schrijft_naar_de_agenda_met_dezelfde_naam():
