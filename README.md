@@ -2,7 +2,9 @@
 
 Home Assistant add-on repository met **Rooster**: je MyManus-rooster, uren,
 verlofsaldo en plus/min in de zijbalk, en je diensten in een
-gedeelde iCloud-agenda en in een agenda van Home Assistant.
+gedeelde iCloud-agenda en in een agenda van Home Assistant. In de map
+[`iphone`](./iphone) staat een opdracht voor de app Opdrachten die op je iPhone
+elke avond de wekker voor de volgende dag zet.
 
 MyManus is de medewerkers-app van MANUS Workforce Management. Deze add-on leest
 alleen. Er wordt niets teruggeschreven naar het rooster.

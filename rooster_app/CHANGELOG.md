@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.4
+
+- **De opdracht voor de wekkers is nu onderdeel van de repository.** In de map `iphone` staat `Rooster_wekkers.shortcut`, voor de app Opdrachten op je iPhone. De opdracht zet elke avond om 20:00 de wekker voor de volgende dag, volgens de `Wekker:`-regel in de agenda. Bestaat er al een wekker met die tijd, dan zet hij die aan in plaats van een nieuwe te maken. Bij `Wekker: onbekend` vraagt hij welke tijd je wilt.
+- DOCS.md beschrijft nu hoe je de opdracht importeert of zelf bouwt, met de namen uit iOS 27.3. Het oude stappenplan met een aparte opdracht "Wekker handmatig" is weg: de vraag zit in dezelfde opdracht.
+- In de vraag van de opdracht staat nog een punt achter het vraagteken ("staan?."). Dat wordt in een latere versie met een nieuwe export hersteld.
+- De app zelf is niet veranderd. Alleen de documentatie en het bestand zijn nieuw.
+
 ## 1.18.3
 
 - **Wekkerregels: de tijdvelden openen de tijdkiezer van je telefoon.** Het cijferklavier had geen dubbele punt. Begintijd en wekker zijn nu tijdvelden, die op iOS en Android de eigen tijdkiezer openen. De server leest een tijd ook zonder dubbele punt: `0945` wordt `09:45`.

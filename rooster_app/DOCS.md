@@ -2,7 +2,9 @@
 
 MyManus-rooster in de zijbalk van Home Assistant: gewerkte dagen, uren tegenover
 je contract, een geschat bruto en netto, en je diensten in een gedeelde
-iCloud-agenda en in een agenda van Home Assistant.
+iCloud-agenda en in een agenda van Home Assistant. Met een meegeleverde
+opdracht voor de app Opdrachten zet je iPhone daar elke avond de wekker voor de
+volgende dag uit.
 
 De add-on leest alleen. Inloggen bij MyManus is de enige keer dat er iets
 naar de server gaat; diensten wijzigen, verlof aanvragen of uren bevestigen
@@ -307,7 +309,7 @@ overneemt en er geen tweede reeks ontstaat.
 
 ## Wekkers op je iPhone
 
-De app zet geen wekker. Dat kan niet vanuit een add-on: alleen je iPhone mag een wekker zetten. De app doet het voorbereidende werk. Jij legt regels vast, de app zet het resultaat in de notitie van elke dienst in je iCloud-agenda, en een opdracht in de app Opdrachten (Shortcuts) zet er elke avond de wekker van.
+De app zet geen wekker. Dat kan niet vanuit een add-on: alleen je iPhone mag een wekker zetten. De app doet het voorbereidende werk. Jij legt regels vast, de app zet het resultaat in de notitie van elke dienst in je iCloud-agenda, en de opdracht **Rooster wekkers** in de app Opdrachten (Shortcuts) zet er elke avond de wekker van. Je importeert die opdracht uit deze repository.
 
 ### Regels
 Onder **Instellingen → Wekkers** staat een regel uit vier velden: filiaal, uurcodes, begintijd van de dienst en de wekkertijd. De uurcodes kies je uit een lijst: open **Uurcodes** en vink er een of meer aan. Een dienst krijgt een wekker als het filiaal, een van de aangevinkte uurcodes en de begintijd kloppen. Het filiaal kies je uit een lijst met de filialen uit je rooster (naam en code). Staat het er niet bij, typ dan de naam (`Sittard`) of de code (`3176`) in het veld eronder.
@@ -321,22 +323,40 @@ In de notitie van de afspraak komt dan een regel:
 Alleen de eerste dienst van een dag krijgt zo'n regel, en een dag met verlof de hele dag geen. Zonder regels verandert er niets in je agenda. Na het opslaan zet je de regel met **Nu synchroniseren** meteen in de agenda.
 
 ### De opdracht op je iPhone
-Dit bouw je zelf in de app Opdrachten. De namen van de acties kunnen op jouw iOS-versie iets anders heten.
+De opdracht **Rooster wekkers** doet het werk op je telefoon. Hij draait elke avond, kijkt in je agenda naar de diensten van de komende dag en zet de wekker. Je kunt hem importeren of zelf bouwen. Alle namen hieronder zijn die van de app Opdrachten in het Nederlands op iOS 27.3. Op een andere iOS-versie of taal kunnen ze iets anders heten.
 
-1. Maak een opdracht met de naam **Wekker morgen**.
-2. **Zoek agenda-onderdelen**: de agenda is je rooster-agenda in iCloud en de startdatum is morgen.
-3. **Herhaal met elk item** uit dat resultaat. In de herhaling:
-   - **Zoek tekst met patroon** in de notities van het item, met het patroon `Wekker: (\d\d:\d\d)`.
-   - **Als** er een resultaat is: **Datums uit invoer ophalen** op dat resultaat, en daarna **Maak wekker** met die tijd en de naam *Rooster*.
-   - **Anders**, als de notitie `Wekker: onbekend` bevat: **Toon melding** met de tekst "Geen wekker voor morgen" plus de begintijd en de notitie. Daarin staan filiaal en uurcode.
-4. Maak onder **Automatisering** een persoonlijke automatisering: **Tijd van de dag**, elke dag om bijvoorbeeld 20:00, die deze opdracht uitvoert. Kies **Direct uitvoeren** en zet de melding bij het uitvoeren uit.
-5. Maak een tweede opdracht **Wekker handmatig** met **Vraag om invoer** (type tijd) en daarna **Maak wekker**. Gebruik die als je een melding "Geen wekker voor morgen" krijgt. Zet er desgewenst een knop voor op je beginscherm.
+**Importeren.** Het bestand staat in deze repository: [`iphone/Rooster_wekkers.shortcut`](../iphone/Rooster_wekkers.shortcut). Download het op je iPhone en open het in Opdrachten. Daarna:
+1. De opdracht zoekt in de agenda **Werk**. Heet jouw agenda in de app Agenda anders, open dan de opdracht en kies bij de eerste actie, **Zoek Agenda-activiteiten**, je eigen agenda.
+2. Kijk onder **Automatisering** of er een automatisering is die elke dag om 20:00 **Rooster wekkers** uitvoert. Ontbreekt die, maak hem dan: **Tijd van de dag**, **Direct uitvoeren**, en zet de melding bij het uitvoeren uit.
+3. Opdrachten vraagt de eerste keer toestemming voor je agenda en je wekkers.
 
-Opdrachten vraagt de eerste keer toestemming om je agenda te lezen.
+**Zelf bouwen.** Maak een opdracht met de naam **Rooster wekkers** met deze acties, in deze volgorde:
+
+1. **Zoek Agenda-activiteiten** waarbij *Begindatum ligt in de volgende 1 dag* en *Agenda is* je rooster-agenda. Sorteer op **Begindatum**, **Oudste eerst**, zonder limiet.
+2. **Herhaal met elk onderdeel in** het resultaat. Alles hieronder staat binnen de herhaling.
+3. **Haal Notities op uit Herhaal onderdeel.**
+4. **Identieke tekst** met het patroon `(?<=Wekker: )\d\d:\d\d` in de notities. Dat is de wekkertijd, bijvoorbeeld `08:10`.
+5. **Als** dat resultaat **heeft een willekeurige waarde**:
+   1. **Identieke tekst** `\d\d(?=:)` op de tijd (het uur) en daarna `(?<=:)\d\d` (de minuten).
+   2. **Zoek Wekkers** waarbij *Uur is* het uur en *Minuten is* de minuten, met "alle van de volgende kenmerken waar zijn".
+   3. **Als** dat resultaat een waarde heeft: **Zet Wekkers Aan**. Zorg dat er **Aan** staat en niet "Omschakelen".
+   4. **Anders**: **Voeg wekker toe** met de gevonden tijd.
+6. **Anders**, als de notitie `Wekker: onbekend` bevat (dus **Als** de notities **bevatten** `Wekker: onbekend`):
+   1. **Identieke tekst** `(?<=Locatie: ).*` en `(?<=Uurcode: ).*` in de notities.
+   2. **Vraag om invoer**, type **Tijd**, met als tekst: `Hoe laat moet de wekker staan? Begin ` + de **Begindatum** van het onderdeel in de notatie `HH:mm` + `. ` + de locatie + ` • uurcode ` + de uurcode. Annuleer je het venster, dan komt er geen wekker.
+   3. Haal daaruit weer het uur en de minuten (`\d\d(?=:)` en `(?<=:)\d\d`), en daarna net als hierboven: **Zoek Wekkers** op uur en minuten, **Als** gevonden **Zet Wekkers Aan**, **Anders** **Voeg wekker toe** met de gekozen tijd.
+7. Sluit alle **Als**-blokken en de herhaling af. Dat doet Opdrachten vanzelf.
+
+Maak daarna een automatisering: **Tijd van de dag**, elke dag om bijvoorbeeld 20:00, die **Rooster wekkers** uitvoert. Kies **Direct uitvoeren**.
 
 ### Goed om te weten
+- De opdracht maakt niet elke avond een nieuwe wekker. Hij zoekt eerst of er al een wekker is met dat uur en die minuten. Zo ja, dan zet hij die weer aan. Zo nee, dan maakt hij hem. Er staat dus één wekker per tijdstip dat je ooit nodig had, in plaats van een lijst die elke dag langer wordt.
+- Een wekker zonder herhaling blijft na het afgaan uitgeschakeld in de lijst staan. De volgende keer dat die tijd nodig is, zet de opdracht hem weer aan.
+- De opdracht herkent een bestaande wekker aan de tijd en aan het feit dat hij een naam heeft. Een eigen wekker op dezelfde tijd mét naam wordt dus ook aangezet. Een eigen wekker zonder naam wordt niet herkend: dan maakt de opdracht een extra wekker.
+- Alleen de eerste dienst van een dag heeft een `Wekker:`-regel. Een dag met verlof, of een tweede afspraak op dezelfde dag, krijgt dus nooit een wekker en nooit een vraag.
+- Staat er `Wekker: onbekend`, dan krijg je een vraag in plaats van een wekker. Daarin staan de begintijd, de locatie en de uurcode. Je kiest de tijd. Annuleren betekent geen wekker.
 - De wekker staat op de tijd van de dag. Draait de opdracht om 20:00, dan gaat hij de volgende ochtend.
-- Een wekker die Opdrachten maakt blijft na het afgaan uitgeschakeld in de lijst staan. Op recente iOS-versies kan een opdracht wekkers met een bepaalde naam ook weer verwijderen. Dat vraagt eenmalig om toestemming in de instellingen van Opdrachten.
+- De opdracht kijkt naar de komende dag vanaf het moment dat hij draait. Een dienst die morgen pas na 20:00 begint, valt buiten dat bereik.
 - De agenda is pas bijgewerkt als de add-on heeft gesynchroniseerd. Staat het interval op 4 uur, dan is de agenda om 20:00 meestal vers genoeg. Staat het laatste rooster niet in je agenda, dan weet de opdracht het ook niet.
 - Een dienst die later in het rooster wordt verplaatst, krijgt bij de volgende synchronisatie een nieuwe wekkerregel. De wekker van die dag staat dan alleen goed als de opdracht daarna nog draait.
 
