@@ -155,7 +155,7 @@ class IcloudClient:
         if status == 405 or status == 501:
             raise IcloudError(
                 "Apple laat het aanmaken van een agenda hier niet toe. "
-                "Maak de agenda in de Agenda-app en fetch de lijst opnieuw op.",
+                "Maak de agenda in de Agenda-app en haal de lijst opnieuw op.",
                 status,
             )
         self._require_ok(status, (201, 200))
