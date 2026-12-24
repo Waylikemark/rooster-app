@@ -9,37 +9,41 @@
   --own: #d3eefa; --own-ink: #004c66; --own-edge: #009ac7;
   --other: #d5efdc; --other-ink: #0a4a24; --other-edge: #2e9e57;
   --leave: #ffe9c9; --leave-ink: #7a3c00; --leave-edge: #e58a00;
-  --bad: #c62828; --good: #2e7d32; --raised: #fff;
+  --bad: #c62828; --good: #2e7d32;
   --shadow: 0 8px 28px rgba(0, 0, 0, .18);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px);
+  --raised-share: 0%;
 }
 :root[data-theme="dark"] {
-  color-scheme: dark;
+  color-scheme: dark; --raised-share: 24%;
   --bg: #111; --card: #1c1c1c; --text: #e1e1e1; --muted: #9b9b9b; --line: rgba(225, 225, 225, .12);
   --own: #0b3a4b; --own-ink: #c5ecfd; --own-edge: #18bcf2;
   --other: #143d24; --other-ink: #c4efd1; --other-edge: #4cc177;
   --leave: #43290a; --leave-ink: #ffd9a3; --leave-edge: #ffa600;
-  --bad: #ff8a80; --good: #7bd68d; --raised: #3a3a3a;
+  --bad: #ff8a80; --good: #7bd68d;
   --shadow: 0 10px 32px rgba(0, 0, 0, .6);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    color-scheme: dark;
+    color-scheme: dark; --raised-share: 24%;
     --bg: #111; --card: #1c1c1c; --text: #e1e1e1; --muted: #9b9b9b; --line: rgba(225, 225, 225, .12);
     --own: #0b3a4b; --own-ink: #c5ecfd; --own-edge: #18bcf2;
     --other: #143d24; --other-ink: #c4efd1; --other-edge: #4cc177;
     --leave: #43290a; --leave-ink: #ffd9a3; --leave-edge: #ffa600;
-    --bad: #ff8a80; --good: #7bd68d; --raised: #3a3a3a;
+    --bad: #ff8a80; --good: #7bd68d;
     --shadow: 0 10px 32px rgba(0, 0, 0, .6);
   }
 }
 /* Mixed from the colors above, so that they fit every theme: the primary color as text
-   and as a soft surface, the surface of fields, and that of today. */
+   and as a soft surface, the surface of fields, that of today, and the chosen side of a
+   switch. That last one is always lighter than the surface around it. */
 :root, :root[data-theme] {
   --primary-ink: color-mix(in srgb, var(--primary) 68%, var(--text));
   --primary-soft: color-mix(in srgb, var(--primary) 16%, transparent);
   --fill: color-mix(in srgb, var(--text) 7%, var(--card));
   --quiet: color-mix(in srgb, var(--text) 13%, var(--card));
+  --raised: color-mix(in srgb, var(--text) var(--raised-share), var(--card));
 }
 
 * { box-sizing: border-box; }
@@ -64,8 +68,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* --- Frame: tabs and page --------------------------------------------------- */
 
 .tabs {
-  position: fixed; inset: auto 0 0; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr);
-  background: var(--card); border-top: 1px solid var(--line); padding: 0 6px var(--safe-bottom);
+  z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-top: 1px solid var(--line);
+  padding: 0 calc(6px + var(--safe-right)) var(--safe-bottom) calc(6px + var(--safe-left));
   view-transition-name: tabs;
 }
 .tabs a {
@@ -73,8 +77,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   color: var(--muted); font-size: 12px; font-weight: 500;
 }
 .tabs a[aria-current] { color: var(--primary-ink); }
-main { padding: 14px 16px calc(80px + var(--safe-bottom)); max-width: 560px; margin: 0 auto; }
-main.bare { padding-top: 48px; max-width: 420px; }
+.page { padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
+main { padding: 14px 16px 20px; max-width: 560px; margin: 0 auto; }
+main.bare { padding-top: calc(48px + var(--safe-top)); max-width: 420px; }
 
 .top { display: flex; align-items: center; gap: 4px; min-height: 42px; margin-bottom: 12px; }
 .top h1 { flex: 1; min-width: 0; margin: 0; font-size: 26px; font-weight: 500; line-height: 1.15; letter-spacing: -.02em; }
@@ -333,7 +338,9 @@ dialog {
   overscroll-behavior: contain;
 }
 html:has(dialog[open]) { overflow: hidden; }
-dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); opacity: var(--shown, 1); }
+/* Let go of while dragging: back to its place, or down and closed. */
+dialog.settling { transition: transform .2s ease-out; }
 .sheet-body { padding: 10px 20px calc(24px + var(--safe-bottom)); }
 .sheet-body::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 14px; }
 .sheet-body h2 { font-size: 22px; font-weight: 500; letter-spacing: -.01em; margin: 0 0 14px; }
@@ -374,13 +381,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 
 @media (min-width: 870px) {
   .tabs {
-    position: sticky; inset: 0 0 auto; display: flex; gap: 6px; height: 56px; padding: 0 24px;
+    position: sticky; inset: 0 0 auto; display: flex; gap: 6px; height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) calc(24px + var(--safe-right)) 0 calc(24px + var(--safe-left));
     border-top: 0; border-bottom: 1px solid var(--line);
   }
   .tabs a { flex-direction: row; gap: 8px; height: 56px; padding: 0 16px; font-size: 14px; border-bottom: 2px solid transparent; }
   .tabs a[aria-current] { border-color: var(--primary); }
   html { scrollbar-gutter: stable; }
-  main { padding: 22px 28px 48px; max-width: 700px; }
+  .page { padding-top: 0; }
+  main { padding: 22px 28px calc(48px + var(--safe-bottom)); max-width: 700px; }
   main.wide { max-width: 1240px; }
   .phone-only { display: none; }
   .columns { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 0 24px; align-items: start; }
@@ -398,10 +407,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
   dialog { margin: auto; border-radius: 24px; max-width: 460px; }
   .sheet-body { padding: 24px; }
   .sheet-body::before { display: none; }
-  .toast { inset: auto 0 24px; }
+  .toast { inset: auto 0 calc(24px + var(--safe-bottom)); }
   button.day:hover, .track-row:hover, a.row:hover, button.row:hover, summary.row:hover { background-color: var(--primary-soft); }
 }
-@media (max-width: 869px) {
+/* The page scrolls above the tabs, not behind them. Home Assistant fades the frame in,
+   and on an iPhone everything behind the tabs would then show through them. */
+@media (max-width: 869.98px) {
+  .framed { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  .framed .page { flex: 1; min-height: 0; overflow-y: auto; }
+  .framed .tabs { order: 1; flex: none; }
   .desktop-only, .aside-gap { display: none; }
 }
 /* The times fit next to each other once the days are wide enough. */

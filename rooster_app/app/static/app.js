@@ -201,6 +201,61 @@
     }, 200);
   });
 
+  // --- Dragging a sheet down ----------------------------------------------------------------
+
+  function open(sheet) {
+    if (!sheet.dataset.draggable) { sheet.dataset.draggable = "1"; draggable(sheet); }
+    sheet.showModal();
+  }
+
+  // Every move that does not scroll the sheet is kept here. Otherwise the app of Home
+  // Assistant sees it as pulling down the page, and refreshes.
+  function draggable(sheet) {
+    var start = null;
+    var wide = window.matchMedia("(min-width: 870px)"); // in the middle: nothing to drag
+
+    function place(distance) {
+      sheet.style.transform = distance ? "translateY(" + distance + "px)" : "";
+      sheet.style.setProperty("--shown", Math.max(0, 1 - distance / sheet.offsetHeight));
+    }
+
+    function settle(closing) {
+      start = null;
+      sheet.classList.add("settling");
+      place(closing ? sheet.offsetHeight : 0);
+      window.setTimeout(function () {
+        if (closing) sheet.close();
+        sheet.classList.remove("settling");
+        place(0);
+      }, 200);
+    }
+
+    sheet.addEventListener("touchstart", function (event) {
+      if (sheet.classList.contains("settling")) return;
+      if (event.touches.length > 1) { if (start && start.moved) settle(false); start = null; return; }
+      start = { y: event.touches[0].clientY, at: event.timeStamp, moved: 0, scrolling: sheet.scrollTop > 0 };
+    }, { passive: true });
+
+    sheet.addEventListener("touchmove", function (event) {
+      if (start && start.scrolling) return;
+      if (start && !start.moved && event.touches[0].clientY < start.y && sheet.scrollHeight > sheet.clientHeight) {
+        start.scrolling = true;
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      if (!start || wide.matches) return;
+      start.moved = Math.max(0, event.touches[0].clientY - start.y);
+      place(start.moved);
+    }, { passive: false });
+
+    sheet.addEventListener("touchend", function (event) {
+      if (!start || !start.moved) { start = null; return; }
+      var speed = start.moved / Math.max(1, event.timeStamp - start.at); // pixels per millisecond
+      settle(start.moved > sheet.offsetHeight / 3 || (start.moved > 30 && speed > 0.5));
+    });
+    sheet.addEventListener("touchcancel", function () { if (start && start.moved) settle(false); start = null; });
+  }
+
   // --- Sheets, chart and other taps ---------------------------------------------------------
 
   function tip(point) {
@@ -218,7 +273,7 @@
 
   document.addEventListener("click", function (event) {
     var opener = event.target.closest("[data-sheet]");
-    if (opener) { document.getElementById(opener.dataset.sheet).showModal(); return; }
+    if (opener) { open(document.getElementById(opener.dataset.sheet)); return; }
     if (event.target.closest("[data-close]")) { event.target.closest("dialog").close(); return; }
     // Beside the sheet: the dialog itself is only the edge, its content is in .sheet-body.
     if (event.target.nodeName === "DIALOG") { event.target.close(); return; }
@@ -245,6 +300,16 @@
     });
     if (nearest) tip(nearest.point);
   });
+
+  // --- Scroll position ------------------------------------------------------------------------
+
+  // On a phone .page scrolls instead of the document, and a browser only remembers the
+  // position of the document.
+  var pane = document.querySelector(".page");
+  var spot = "scroll:" + window.location.href;
+  var visit = window.performance.getEntriesByType("navigation")[0];
+  if (visit && visit.type !== "navigate") pane.scrollTop = Number(read(spot)) || 0;
+  window.addEventListener("pagehide", function () { write(spot, pane.scrollTop); });
 
   // --- Coming back ---------------------------------------------------------------------------
 

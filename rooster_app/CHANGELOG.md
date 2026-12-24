@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.3
+
+- **Maand en Week.** Bij thema's met lichtere kaarten was de gekozen knop donkerder dan de balk eromheen. De gekozen knop is nu altijd de lichtste.
+
+## 2.0.2
+
+- **Een dienst sluit je door hem naar beneden te vegen.** Eerst ververste dat de pagina.
+
+## 2.0.1
+
+- **De tabbladen onderaan lopen door tot de rand van het scherm.** Er zat een lege strook onder. In een oudere Home Assistant blijft een smalle strook over.
+- **Bij het verversen schijnen je diensten niet meer door de tabbladen heen.**
+
 ## 2.0.0
 
 De app heeft een nieuw uiterlijk. Je instellingen, wekkerregels en agenda's blijven zoals ze zijn.

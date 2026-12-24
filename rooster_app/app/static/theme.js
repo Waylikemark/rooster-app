@@ -35,7 +35,7 @@
       else root.style.removeProperty(name);
     });
     root.dataset.theme = dark(style.getPropertyValue("--primary-background-color").trim()) ? "dark" : "light";
-    room(style);
+    room();
   }
 
   function dark(background) {
@@ -48,13 +48,27 @@
     return (number >> 16) * 0.299 + ((number >> 8) & 255) * 0.587 + (number & 255) * 0.114 < 128;
   }
 
-  // Recent versions of Home Assistant keep the frame clear of the home indicator of a
-  // phone, older ones do not. Only keep free what is still missing.
-  function room(style) {
-    var needed = parseFloat(style.getPropertyValue("--safe-area-inset-bottom")) || 0;
-    var frame = window.frameElement && window.frameElement.getBoundingClientRect();
-    var free = frame ? outer.innerHeight - frame.bottom : 0;
-    root.style.setProperty("--safe-bottom", Math.max(0, needed - Math.max(0, free)) + "px");
+  // The edges of a phone: notch and home indicator. Home Assistant keeps the frame clear
+  // of them with padding inside the frame, older versions do not. Only keep free what is
+  // still missing.
+  function room() {
+    var frame = window.frameElement;
+    var box = frame.getBoundingClientRect();
+    var style = outer.getComputedStyle(frame);
+    var gaps = { top: box.top, right: outer.innerWidth - box.right, bottom: outer.innerHeight - box.bottom, left: box.left };
+    Object.keys(gaps).forEach(function (side) {
+      // A docked sidebar already takes the edge on its side; the second name knows that.
+      var needed = parseFloat(style.getPropertyValue("--safe-area-content-inset-" + side) ||
+        style.getPropertyValue("--safe-area-inset-" + side)) || 0;
+      var free = Math.max(0, gaps[side]) + (parseFloat(style.getPropertyValue("padding-" + side)) || 0);
+      root.style.setProperty("--safe-" + side, Math.max(0, needed - free) + "px");
+    });
+  }
+
+  // Ask Home Assistant for the whole screen, so that the tabs reach the bottom edge. The
+  // frame then grows, and the resize calls look() again. Older versions ignore this.
+  function fill() {
+    outer.postMessage({ type: "home-assistant/subscribe-properties", handleSafeArea: true }, window.location.origin);
   }
 
   function language() {
@@ -88,5 +102,6 @@
     window.addEventListener("pagehide", function () { observer.disconnect(); });
     window.addEventListener("pageshow", function (event) { if (event.persisted) window.location.reload(); });
     window.addEventListener("resize", look);
+    fill();
   } catch (error) { /* without the look of Home Assistant the app still works */ }
 })();
