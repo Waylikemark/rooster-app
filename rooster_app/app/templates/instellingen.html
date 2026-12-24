@@ -70,8 +70,8 @@ details.iset > .binnen { padding-top: 4px; }
           <label class="vink"><input type="checkbox" name="uurcode_{{ rij }}" value="{{ k.code }}" {% if k.aan %}checked{% endif %}><span>{{ k.code }} {{ k.naam }}</span></label>
           {% else %}<p class="zacht">Er zijn nog geen uurcodes opgehaald. Vernieuw eerst je rooster.</p>{% endfor %}
         </details>
-        <label class="veld">Begintijd van de dienst<input name="begin" value="{{ r.begin }}" inputmode="numeric" placeholder="09:45"></label>
-        <label class="veld">Wekker<input name="wekker" value="{{ r.wekker }}" inputmode="numeric" placeholder="08:10"></label>
+        <label class="veld">Begintijd van de dienst<input type="time" name="begin" value="{{ r.begin }}" step="60"></label>
+        <label class="veld">Wekker<input type="time" name="wekker" value="{{ r.wekker }}" step="60"></label>
         {% if not r.nieuw %}<label class="vink"><input type="checkbox" name="weg" value="{{ loop.index0 }}"><span>Deze regel verwijderen</span></label>{% endif %}
         {% endfor %}
         <button type="submit">Opslaan</button>
