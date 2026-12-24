@@ -1,7 +1,7 @@
 """Wekkerregels: welke wekkertijd hoort bij welke dienst.
 
-Een regel zegt: een dienst op dit filiaal, met deze uurcode en deze begintijd,
-krijgt een wekker op deze tijd. Past een dienst bij geen enkele regel, dan
+Een regel zegt: een dienst op dit filiaal, met een van deze uurcodes en deze
+begintijd, krijgt een wekker op deze tijd. Past een dienst bij geen enkele regel, dan
 staat er "onbekend" en kiest de gebruiker zelf. De app zet alleen een regel
 in de notitie van de afspraak ("Wekker: 08:10"). Het zetten van de wekker zelf
 doet de iPhone, met een opdracht in de app Opdrachten.
@@ -37,36 +37,41 @@ def _sleutel(tekst) -> str:
     return " ".join(str(tekst or "").split()).casefold()
 
 
-def regels_uit_formulier(filialen, uurcodes, begintijden, wekkertijden, weg=()) -> tuple[list[dict], str]:
+def regels_uit_formulier(filialen, uurcodes_per_rij, begintijden, wekkertijden, weg=()) -> tuple[list[dict], str]:
     """Regels uit de rijen van het formulier. Geeft (regels, foutmelding).
 
-    Een volledig lege rij of een rij met het vinkje "verwijderen" valt weg.
-    Een half ingevulde rij, een tijd die geen tijd is, een wekker op of na het
-    begin van de dienst en een dubbele regel zijn fouten. Bij een fout wordt
-    er niets opgeslagen.
+    `uurcodes_per_rij` is per rij een lijst met de aangevinkte uurcodes. Een
+    volledig lege rij of een rij met het vinkje "verwijderen" valt weg. Een
+    half ingevulde rij, een tijd die geen tijd is, een wekker op of na het
+    begin van de dienst en een dubbele regel (zelfde filiaal en begintijd met
+    een uurcode die al in een andere regel staat) zijn fouten. Bij een fout
+    wordt er niets opgeslagen.
     """
     regels: list[dict] = []
     gezien: set[tuple[str, str, int]] = set()
-    rijen = list(zip(filialen, uurcodes, begintijden, wekkertijden))
-    for nummer, (filiaal, uurcode, begin, wekker) in enumerate(rijen):
-        if str(nummer) in set(map(str, weg)):
+    verwijderd = set(map(str, weg))
+    rijen = list(zip(filialen, uurcodes_per_rij, begintijden, wekkertijden))
+    for nummer, (filiaal, codes, begin, wekker) in enumerate(rijen):
+        if str(nummer) in verwijderd:
             continue
-        filiaal, uurcode = " ".join(str(filiaal or "").split()), " ".join(str(uurcode or "").split())
+        filiaal = " ".join(str(filiaal or "").split())
+        codes = list(dict.fromkeys(" ".join(str(c).split()) for c in codes if str(c).strip()))
         begin, wekker = str(begin or "").strip(), str(wekker or "").strip()
-        if not (filiaal or uurcode or begin or wekker):
+        if not (filiaal or codes or begin or wekker):
             continue
-        if not (filiaal and uurcode and begin and wekker):
-            return [], f"Rij {nummer + 1} is half ingevuld. Vul filiaal, uurcode, begintijd en wekker in, of laat de hele rij leeg."
+        if not (filiaal and codes and begin and wekker):
+            return [], f"Rij {nummer + 1} is half ingevuld. Vul filiaal, minstens één uurcode, begintijd en wekker in, of laat de hele rij leeg."
         begin_min, wekker_min = klok_naar_minuten(begin), klok_naar_minuten(wekker)
         if begin_min is None or wekker_min is None:
             return [], f"Rij {nummer + 1}: vul de tijden in als uu:mm, bijvoorbeeld 09:45."
         if wekker_min >= begin_min:
             return [], f"Rij {nummer + 1}: de wekker moet vóór het begin van de dienst gaan."
-        sleutel = (_sleutel(filiaal), _sleutel(uurcode), begin_min)
-        if sleutel in gezien:
-            return [], f"Rij {nummer + 1} staat er al: zelfde filiaal, uurcode en begintijd."
-        gezien.add(sleutel)
-        regels.append({"filiaal": filiaal, "uurcode": uurcode, "begin": begin_min, "wekker": wekker_min})
+        for code in codes:
+            sleutel = (_sleutel(filiaal), _sleutel(code), begin_min)
+            if sleutel in gezien:
+                return [], f"Rij {nummer + 1}: uurcode {code} staat al in een andere regel met hetzelfde filiaal en dezelfde begintijd."
+            gezien.add(sleutel)
+        regels.append({"filiaal": filiaal, "uurcodes": codes, "begin": begin_min, "wekker": wekker_min})
     return regels, ""
 
 
@@ -82,7 +87,7 @@ def wekkertijd(dienst: dict, codes: dict, regels: list[dict]) -> int | None:
     for regel in regels:
         if (
             _sleutel(regel.get("filiaal")) in filialen
-            and _sleutel(regel.get("uurcode")) == code
+            and code in {_sleutel(c) for c in regel.get("uurcodes", [])}
             and int(regel.get("begin", -1)) == int(dienst.get("start_minuten", -2))
         ):
             return int(regel["wekker"])

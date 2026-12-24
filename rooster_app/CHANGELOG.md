@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.18.1
+
+- **Wekkerregels: uurcodes kies je uit een lijst.** Een typfout in de uurcode kan zo niet meer. Een regel kan meerdere uurcodes tegelijk hebben: de wekker gaat dan bij elk van die codes, op dat filiaal en die begintijd.
+- Het filiaal krijgt suggesties uit de filialen in je rooster.
+- Regels uit 1.18.0 (met één uurcode) worden vanzelf overgenomen.
+
 ## 1.18.0
 
 - **Wekkerregels.** Onder Instellingen staat nu een groep Wekkers. Een regel koppelt een filiaal, een uurcode en een begintijd aan een wekkertijd, bijvoorbeeld Sittard, 99, 09:45 → 08:10. De app zet in de notitie van de dienst in je iCloud-agenda `Wekker: 08:10`, of `Wekker: onbekend` als geen regel past. Alleen de eerste dienst van de dag krijgt die regel, een dag met verlof de hele dag geen. Zonder regels verandert er niets.

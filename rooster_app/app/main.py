@@ -41,7 +41,7 @@ import plusmin as plusmin_module
 import wekker as wekker_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.18.0"
+VERSIE = "1.18.1"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
@@ -516,10 +516,7 @@ def _instellingen_context():
         "sync_standaard": _sync_is_standaard(),
         "inlogformulier": ZELFSTANDIG or bron == "app",
         "saldi_keuze": _saldi_keuze(),
-        "wekkerregels": [
-            dict(r, begin_klok=wekker_module.minuten_naar_klok(r["begin"]), wekker_klok=wekker_module.minuten_naar_klok(r["wekker"]))
-            for r in opslag.lees_wekkerregels()
-        ],
+        "wekker": _wekker_context(),
         "uurcodes": opslag.lees_uurcodes(),
         "uurcode_markeren": opslag.uurcode_markeren(),
         "titel_sjabloon": opslag.icloud_titel() or "",
@@ -587,8 +584,9 @@ def gegevens_opslaan():
 
 @app.route("/instellingen/wekkers", methods=["POST"])
 def wekkers_opslaan():
+    filialen = request.form.getlist("filiaal")
     regels, fout = wekker_module.regels_uit_formulier(
-        request.form.getlist("filiaal"), request.form.getlist("uurcode"),
+        filialen, [request.form.getlist(f"uurcode_{n}") for n in range(len(filialen))],
         request.form.getlist("begin"), request.form.getlist("wekker"),
         request.form.getlist("weg"),
     )
@@ -598,6 +596,26 @@ def wekkers_opslaan():
     opslag.schrijf_wekkerregels(regels)
     flash("Wekkerregels opgeslagen. Tik op Nu synchroniseren om ze meteen in je agenda te zetten.", "gelukt")
     return redirect(url_for("instellingen"))
+
+
+def _wekker_context() -> dict:
+    """De regels en per regel de uurcodes om uit te kiezen."""
+    codes = [c for c in opslag.lees_uurcodes() if c["tonen"]]
+    bekend = {c["code"] for c in codes}
+    rijen = []
+    for regel in opslag.lees_wekkerregels() + [None]:
+        gekozen = set(regel["uurcodes"]) if regel else set()
+        keuzes = [{"code": c["code"], "naam": c["naam"], "aan": c["code"] in gekozen} for c in codes]
+        # Een code die niet meer bij de zichtbare diensten hoort blijft staan, zodat hij niet stil verdwijnt.
+        keuzes += [{"code": code, "naam": "niet meer zichtbaar", "aan": True} for code in sorted(gekozen - bekend)]
+        rijen.append({
+            "filiaal": regel["filiaal"] if regel else "",
+            "begin": wekker_module.minuten_naar_klok(regel["begin"]) if regel else "",
+            "wekker": wekker_module.minuten_naar_klok(regel["wekker"]) if regel else "",
+            "keuzes": keuzes,
+            "nieuw": regel is None,
+        })
+    return {"rijen": rijen, "filialen": opslag.filialen_in_rooster()}
 
 
 @app.route("/instellingen/rooster", methods=["POST"])
