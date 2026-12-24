@@ -88,7 +88,7 @@ def _check_everything():
     assert storage.read_leave_days() == {"days": {"2026-10-12": 456}, "done": ["2026-42"]}
     assert storage.read_leave_balance()["current"]["end"] == {"minutes": 60, "days": 0.1}
     assert storage.hour_code_choices() == {2: True}
-    assert storage.credentials() == ("piet", "geheim", "app")
+    assert storage.read_secret() == {"username": "piet", "password": "geheim"}
     icloud = storage.read_icloud()
     assert (icloud["password"], icloud["enabled"], icloud["marker"]) == ("app-pw", True, "abcd")
 

@@ -19,11 +19,6 @@ DB_PATH = os.path.join(DATA_DIR, "rooster.db")
 SECRET_PATH = os.path.join(DATA_DIR, "geheim.json")
 ICLOUD_PATH = os.path.join(DATA_DIR, "icloud.json")
 
-# The add-on options keep their Dutch keys: Home Assistant drops options it does not
-# find in config.yaml, so renaming them would empty everyone's login.
-OPTION_USERNAME = "gebruikersnaam"
-OPTION_PASSWORD = "wachtwoord"
-
 os.makedirs(DATA_DIR, exist_ok=True)
 
 
@@ -606,18 +601,6 @@ def save_leave_days(days: dict, done: list[str]) -> None:
     meta_set("leave_days", json.dumps({"days": days, "done": sorted(set(done))}, ensure_ascii=False))
 
 
-def read_options() -> dict:
-    path = os.path.join(DATA_DIR, "options.json")
-    if not os.path.exists(path):
-        return {}
-    try:
-        with open(path, encoding="utf-8") as file:
-            data = json.load(file)
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def read_secret() -> dict:
     if not os.path.exists(SECRET_PATH):
         return {}
@@ -649,36 +632,33 @@ def write_file_0600(path: str, text: str) -> None:
         raise
 
 
-def write_secret(username: str, password: str | None) -> None:
-    """Password None keeps the existing one. An empty password removes it.
+def write_secret(username: str, password: str | None, company: str) -> None:
+    """The login for MyManus. Password None keeps the existing one.
 
-    The file is in /data and not in the repository. The add-on options win when they are
-    filled in; this is the route without a restart. A Home Assistant backup includes
+    The file is in /data and not in the repository. A Home Assistant backup includes
     /data, so also this file.
     """
-    existing = read_secret()
     if password is None:
-        password = existing.get("password") or ""
-    content = {"username": username, "password": password}
+        password = read_secret().get("password") or ""
+    content = {"company": company, "username": username, "password": password}
     write_file_0600(SECRET_PATH, json.dumps(content))
 
 
-def credentials() -> tuple[str, str, str]:
-    """(username, password, source), where source is addon, app or none.
+def company() -> str:
+    """The company name in the address of MyManus."""
+    return str(read_secret().get("company") or "").strip()
 
-    When the add-on options are filled in, those apply. Otherwise whatever was saved on
-    the settings page. A half-filled pair does not count: signing in with only a
-    username makes no sense.
+
+def credentials() -> tuple[str, str, str]:
+    """(username, password, source), where source is app or none.
+
+    Incomplete does not count. A file from before 2.1.0 has no company name: that was in
+    the add-on options, and Home Assistant removed it from there.
     """
-    options = read_options()
-    name = str(options.get(OPTION_USERNAME) or "").strip()
-    password = str(options.get(OPTION_PASSWORD) or "")
-    if name and password:
-        return name, password, "addon"
     secret = read_secret()
     name = str(secret.get("username") or "").strip()
     password = str(secret.get("password") or "")
-    if name and password:
+    if name and password and company():
         return name, password, "app"
     return "", "", "none"
 
@@ -1010,10 +990,8 @@ def ha_default_name() -> str:
     """"Werk" plus the company name from the MyManus address, for example "Werk
     Voorbeeld".
     """
-    company = str(read_options().get("tenant", "") or "").strip().strip("/")
-    if not company:
-        return "Werk"
-    return f"Werk {company[:1].upper()}{company[1:]}"
+    name = company()
+    return f"Werk {name[:1].upper()}{name[1:]}" if name else "Werk"
 
 
 def read_ha() -> dict:

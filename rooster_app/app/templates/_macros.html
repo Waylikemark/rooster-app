@@ -35,6 +35,19 @@
 </label>
 {% endmacro %}
 
+{# The login for MyManus: on the first screen as long as there is none, and under Settings. #}
+{% macro account_form(account) %}
+<form method="post" action="{{ url_for('settings.account') }}" class="card pad">{{ csrf() }}
+  <label class="field"><span>{{ t("account.company") }}</span><input name="company" value="{{ account.company or '' }}" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+  <p class="field-note">{{ t("account.company_note") }}</p>
+  <label class="field"><span>{{ t("account.username") }}</span><input name="username" value="{{ account.username or '' }}" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+  <label class="field"><span>{{ t("account.password") }}</span><input name="password" type="password" autocomplete="current-password"{% if not account.password %} required{% endif %}></label>
+  {% if account.password %}<p class="field-note">{{ t("account.password_keep") }}</p>{% endif %}
+  <div class="buttons"><button class="button">{{ t("account.login") }}</button></div>
+</form>
+<p class="note">{{ t("account.stored") }}</p>
+{% endmacro %}
+
 {# When a calendar was last updated, and what is wrong with it. #}
 {% macro status(latest, report, error) %}
 {% if error %}<small class="bad">{{ error }}</small>{% endif %}

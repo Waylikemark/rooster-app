@@ -24,12 +24,10 @@
 {{ listing(calendars) }}
 <h2>{{ t("settings.schedule") }}</h2>
 {{ listing(schedule) }}
-{% if own_login or standalone %}
 <h2>{{ t("settings.access") }}</h2>
 <div class="card">
-  {% if own_login %}<a class="row" href="{{ url_for('settings.account') }}">{{ icon("account") }}<span class="grow"><b>{{ t("settings.account") }}</b><small>{{ username or t("settings.not_set") }}</small></span>{{ icon("chevron-right", 20) }}</a>{% endif %}
+  <a class="row" href="{{ url_for('settings.account') }}">{{ icon("account") }}<span class="grow"><b>{{ t("settings.account") }}</b><small>{{ username or t("settings.not_set") }}</small></span>{{ icon("chevron-right", 20) }}</a>
   {% if standalone %}<form method="post" action="{{ url_for('logout') }}" data-plain>{{ ui.csrf() }}<button class="row">{{ icon("logout") }}<span class="grow"><b>{{ t("settings.logout") }}</b></span></button></form>{% endif %}
 </div>
-{% endif %}
 <p class="version">{{ t("settings.version", version=version) }}</p>
 {% endblock %}

@@ -80,7 +80,7 @@ def test_the_button_gives_a_download(client, monkeypatch):
 def test_without_credentials_a_message_instead_of_a_download(client, monkeypatch):
     html = client.get("/settings/export", headers=INGRESS).get_data(as_text=True)
     answer = client.post("/settings/export", data={"csrf_token": csrf_from(html)}, headers=INGRESS, follow_redirects=True)
-    assert "Vul eerst je MyManus-gegevens in" in answer.get_data(as_text=True)
+    assert "Log eerst in bij MyManus" in answer.get_data(as_text=True)
 
 
 def test_leave_weeks_picks_recent_leave_and_the_last_two_of_each_kind():

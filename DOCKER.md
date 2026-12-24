@@ -61,15 +61,12 @@ docker compose up -d
 rm -r /tmp/rooster-verhuizing
 ```
 
-In `data` horen daarna in elk geval `rooster.db` en `options.json` te staan.
+In `data` horen daarna in elk geval `rooster.db` en `geheim.json` te staan.
 Geeft `tar -xzf` de melding `not in gzip format`, dan is de back-up
 versleuteld; maak hem opnieuw in de terminal zoals in stap 2a.
 
-`options.json` komt mee uit Home Assistant. Daarin staan de opties van de
-add-on (inlog voor MyManus, `verlof_opbouw_uren`,
-`verlof_vanaf`). Op de Pi pas je die aan in dat bestand en start je daarna
-opnieuw met `docker compose restart`. Wil je de MyManus-inlog liever in de
-app beheren, haal gebruikersnaam en wachtwoord dan uit `options.json`.
+In `geheim.json` staat je inlog voor MyManus. Die wijzig je in de app, bij
+**Instellingen → MyManus-gegevens**.
 
 ## 3. Bijwerken
 

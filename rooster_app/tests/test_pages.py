@@ -193,7 +193,7 @@ def test_every_day_that_can_be_tapped_has_a_sheet(client, monkeypatch):
 
 
 def test_without_a_login_the_page_says_what_to_do(client):
-    assert "configuratie van de add-on" in page(client, "/")
+    assert "Log in met je gegevens van MyManus" in page(client, "/")
 
 
 def test_the_calendar_refuses_an_invalid_view_or_date(client):
@@ -286,22 +286,16 @@ def test_the_secret_file_is_0600_from_the_start():
 
     old = os.umask(0)
     try:
-        storage.write_secret("example", "niet-echt")
+        storage.write_secret("example", "niet-echt", "voorbeeld")
         mode = os.stat(storage.SECRET_PATH).st_mode & 0o777
     finally:
         os.umask(old)
     assert mode == 0o600
 
 
-def test_without_a_company_name_the_sync_asks_for_it_first(monkeypatch):
-    import manus
-    import sync
-    from manus import ManusError
-
-    monkeypatch.setattr(manus, "TENANT", "")
-    monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
-    with pytest.raises(ManusError, match="bedrijfsnaam"):
-        sync.synchronize(object(), storage, date(2026, 12, 20))
+def test_the_addon_options_hold_no_login():
+    config = (ROOT / "rooster_app" / "config.yaml").read_text(encoding="utf-8")
+    assert not any(word in config for word in ("tenant", "gebruikersnaam", "wachtwoord", "password?"))
 
 
 # --- Settings and tasks -----------------------------------------------------------------
@@ -309,7 +303,7 @@ def test_without_a_company_name_the_sync_asks_for_it_first(monkeypatch):
 def test_every_page_opens_in_both_languages(client, monkeypatch):
     _at(monkeypatch, 2026, 12, 24, 10, 42)
     paths = ["/", "/?view=week", "/balance", "/leave", "/settings"] + [
-        f"/settings/{name}" for name in ("icloud", "ha", "events", "alarms", "fetch", "hour_codes", "balances", "export")]
+        f"/settings/{name}" for name in ("icloud", "ha", "events", "alarms", "fetch", "hour_codes", "balances", "export", "account")]
     for language, word in (("nl", "Instellingen"), ("en", "Settings")):
         client.set_cookie("rooster_lang", language)
         for path in paths:
@@ -321,10 +315,10 @@ def test_a_sync_without_credentials_stops_with_a_message_and_stays_on_the_page(c
     assert send(client, "/sync")["task"]
     assert wait_for_task()["status"] == "error"
     shown = client.get("/task", headers=INGRESS).get_json()
-    assert shown["message"] == "Vul eerst je MyManus-gegevens in."
+    assert shown["message"] == "Log eerst in bij MyManus."
     assert shown["actions"] == [{"name": "again", "label": "Opnieuw"}]
     # It stays until the user closes it, also on another page.
-    assert "Vul eerst je MyManus-gegevens in." in page(client, "/leave")
+    assert "Log eerst in bij MyManus." in page(client, "/leave")
     send(client, "/task/dismiss")
     assert client.get("/task", headers=INGRESS).get_json() == {"status": "none"}
 
@@ -366,6 +360,11 @@ def test_the_page_scrolls_beside_the_tabs_and_not_behind_them(client):
     assert '<body class="framed"' in html and tabs < html.index("</nav>") < pane < main_
     css = client.get("/static/app.css", headers=INGRESS).get_data(as_text=True)
     assert "position: fixed" not in css.split(".tabs {")[1].split("}")[0]
+
+
+def test_the_edges_are_measured_again_after_the_answer_of_home_assistant(client):
+    script = client.get("/static/theme.js", headers=INGRESS).get_data(as_text=True)
+    assert script.index('"home-assistant/properties"') < script.rindex("fill();")
 
 
 def test_the_chosen_view_follows_the_card_of_the_theme(client):

@@ -2,11 +2,5 @@
 {% import "_macros.html" as ui with context %}
 {% block heading %}{{ t("settings.account") }}{% endblock %}
 {% block page %}
-<form method="post" class="card pad">{{ ui.csrf() }}
-  <label class="field"><span>{{ t("account.username") }}</span><input name="username" value="{{ username }}" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
-  <label class="field"><span>{{ t("account.password") }}</span><input name="password" type="password" autocomplete="current-password"{% if not has_password %} required{% endif %}></label>
-  {% if has_password %}<p class="field-note">{{ t("account.password_keep") }}</p>{% endif %}
-  <div class="buttons"><button class="button">{{ t("button.save") }}</button></div>
-</form>
-<p class="note">{{ t("account.stored") }}</p>
+{{ ui.account_form(account) }}
 {% endblock %}

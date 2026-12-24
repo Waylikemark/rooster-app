@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0
+
+- **Inloggen bij MyManus doe je nu in de app.** De eerste keer vraagt de app om je bedrijfsnaam, gebruikersnaam en wachtwoord. Je ziet meteen of ze kloppen; herstarten hoeft niet meer. Wijzigen kan bij Instellingen → MyManus-gegevens.
+- **Na deze update log je één keer opnieuw in.** De velden zijn uit de configuratie van de add-on verdwenen, en Home Assistant gooit de inhoud daarvan weg. Je rooster, instellingen en agenda's blijven staan.
+
+## 2.0.4
+
+- De tabbladen onderaan stonden soms te laag, tegen de streep onderin je iPhone aan.
+
 ## 2.0.3
 
 - **Maand en Week.** Bij thema's met lichtere kaarten was de gekozen knop donkerder dan de balk eromheen. De gekozen knop is nu altijd de lichtste.

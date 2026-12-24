@@ -1,6 +1,6 @@
 ---
 name: Rooster
-version: "2.0.3"
+version: "2.1.0"
 slug: rooster_app
 description: >-
   Rooster, uren, verlofsaldo en plus/min uit MyManus, met
@@ -21,13 +21,5 @@ panel_icon: mdi:calendar-clock
 panel_title: Rooster
 options:
   log_level: info
-  tenant: ""
-  gebruikersnaam: ""
-  wachtwoord: ""
-# These option names stay Dutch: Home Assistant drops options that are not in
-# the schema, so renaming them would empty the login of everyone who updates.
 schema:
   log_level: list(trace|debug|info|notice|warning|error|fatal)
-  tenant: str?
-  gebruikersnaam: str?
-  wachtwoord: password?

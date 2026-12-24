@@ -336,8 +336,11 @@ def build_context(args, moment: datetime) -> dict:
     context.update(
         current=current,
         sheets=[sheets[date_] for date_ in sorted(sheets)],
-        # Nothing to draw yet: say what to do instead of an empty calendar.
+        # The first time there is nothing to draw: ask for the login instead of showing an
+        # empty calendar. A schedule from earlier stays visible.
         waiting_for_login=source == "none" and not schedule.by_day,
+        login_missing=source == "none",
+        account=storage.read_secret(),
         outside="" if last >= fetched_from and first <= fetched_to else range_text(today),
         last_error=storage.meta_get("last_error") or "",
         last_success=storage.meta_get("last_success"),

@@ -9,5 +9,4 @@
   <p class="label">{{ t("fetch.range", range=range_text) }}</p>
   <div class="buttons">{% if not is_default %}<button class="button text first" name="reset" value="1">{{ t("fetch.reset") }}</button>{% endif %}<button class="button">{{ t("button.save") }}</button></div>
 </form>
-{% if note %}<p class="note">{{ note }}</p>{% endif %}
 {% endblock %}

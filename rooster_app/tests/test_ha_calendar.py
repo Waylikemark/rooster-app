@@ -134,8 +134,7 @@ def _calendar(name="Werk", job_titles=7, events=None):
 
 
 def test_a_new_calendar_is_called_werk_plus_the_company_name():
-    import pathlib
-    pathlib.Path(storage.DATA_DIR, "options.json").write_text(json.dumps({"tenant": "odido"}))
+    storage.write_secret("example", "niet-echt", "odido")
     assert storage.ha_default_name() == "Werk Odido"
     ha = FakeHa()
     storage.save_shifts([_shift()])

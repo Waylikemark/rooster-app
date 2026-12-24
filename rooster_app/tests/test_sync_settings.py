@@ -44,7 +44,7 @@ def test_the_sync_fetches_exactly_the_configured_window():
     from sync import synchronize
     from test_sync import Fake
 
-    storage.write_secret("TM1", "wachtwoord1")
+    storage.write_secret("TM1", "wachtwoord1", "voorbeeld")
     day = date(2026, 10, 12)
     default = Fake()
     synchronize(default, storage, day, break_=0)
@@ -85,7 +85,7 @@ def synced(monkeypatch):
 
 
 def test_saving_changes_interval_and_window_and_reset_puts_them_back(client, october, synced):
-    storage.write_secret("TM1", "wachtwoord1")
+    storage.write_secret("TM1", "wachtwoord1", "voorbeeld")
     assert send(client, "/settings/fetch", hours="8", months="6", weeks="12")["task"]
     wait_for_task()
     assert storage.sync_hours() == 8 and storage.window() == (6, 12) and len(synced) == 1
@@ -107,7 +107,7 @@ def test_invalid_values_are_refused(client):
 
 
 def test_a_month_outside_the_window_gets_a_notice_and_inside_not(client, october):
-    storage.write_secret("TM1", "wachtwoord1")
+    storage.write_secret("TM1", "wachtwoord1", "voorbeeld")
     notice = "wordt niet bijgewerkt"
     assert notice not in page(client, "/?month=2026-10")
     far_away = page(client, "/?month=2025-01")
@@ -120,35 +120,97 @@ def test_a_month_outside_the_window_gets_a_notice_and_inside_not(client, october
 def test_shifts_outside_a_smaller_window_are_kept(client, october):
     from test_ha_calendar import _shift
 
-    storage.write_secret("TM1", "wachtwoord1")
+    storage.write_secret("TM1", "wachtwoord1", "voorbeeld")
     storage.save_shifts([_shift(date(2026, 6, 3))])
     storage.set_sync(4, 0, 1)
     assert len(storage.all_shifts()) == 1
     assert "day-2026-06-03" in page(client, "/?month=2026-06")
 
 
-def test_the_login_form_is_only_for_standalone_or_source_app(client):
-    account = "/settings/account"
-    assert account not in page(client, "/settings")
-    assert client.get(account, headers=INGRESS).status_code == 302
-    storage.write_secret("tm1", "geheim123")
-    assert account in page(client, "/settings")
-    html = page(client, account)
+ACCOUNT = "/settings/account"
+LOGIN = {"company": "voorbeeld", "username": "tm1", "password": "geheim123"}
+
+
+@pytest.fixture
+def manus_login(monkeypatch):
+    """MyManus that only knows the password geheim123. Returns the addresses it was asked at."""
+    import manus
+
+    asked = []
+
+    def opener(method, url, headers, body, timeout):
+        asked.append((method, url))
+        if b"password=geheim123" in body:
+            return 200, b'{"access_token": "abc"}'
+        return 400, b'{"error": "invalid_grant"}'
+
+    monkeypatch.setattr(manus, "default_opener", opener)
+    return asked
+
+
+def test_the_first_screen_asks_for_the_login_and_then_shows_the_schedule(client, synced, manus_login):
+    assert f'action="{ACCOUNT}"' in page(client, "/")
+    assert send(client, ACCOUNT, **LOGIN)["task"]
+    assert wait_for_task()["status"] == "success" and len(synced) == 1
+    assert manus_login == [("POST", "https://server.manus.plus/voorbeeld/app/token")]
+    assert storage.credentials() == ("tm1", "geheim123", "app") and storage.company() == "voorbeeld"
+    assert f'action="{ACCOUNT}"' not in page(client, "/")
+
+
+def test_an_older_schedule_stays_visible_without_a_login(client):
+    # What an update from before 2.1.0 looks like: no company name in the file.
+    pathlib.Path(storage.SECRET_PATH).write_text(json.dumps({"username": "tm1", "password": "geheim123"}))
+    storage.replace_week(date(2026, 10, 12), date(2026, 10, 18), [])
+    from test_pages import _shift
+
+    storage.save_shifts([_shift(date(2026, 10, 12))])
+    html = page(client, "/?month=2026-10")
+    assert "day-2026-10-12" in html and f'href="{ACCOUNT}"' in html and "niet ingelogd bij MyManus" in html
+    assert storage.credentials()[2] == "none"
+    html = page(client, ACCOUNT)
     assert 'value="tm1"' in html and "geheim123" not in html
-    pathlib.Path(storage.DATA_DIR, "options.json").write_text(json.dumps({"gebruikersnaam": "TM9", "wachtwoord": "x"}))
-    html = page(client, "/settings")
-    assert account not in html and "TM9" not in html
-    assert "configuratie van de add-on" in page(client, "/settings/fetch")
-    assert not send(client, account, username="tm2", password="y")["ok"]
 
 
-def test_a_new_login_is_tried_right_away_and_an_empty_password_keeps_the_old_one(client, synced):
-    assert not send(client, "/settings/account", username="tm1")["ok"]
-    assert send(client, "/settings/account", username="tm1", password="geheim123")["task"]
+def test_a_refused_login_is_not_saved(client, synced, manus_login):
+    send(client, ACCOUNT, **LOGIN)
     wait_for_task()
-    send(client, "/settings/account", username="tm2", password="")
+    answer = send(client, ACCOUNT, **{**LOGIN, "password": "fout"})
+    assert not answer["ok"] and "weigert" in answer["message"]
+    assert storage.credentials() == ("tm1", "geheim123", "app") and len(synced) == 1
+
+
+@pytest.mark.parametrize("field", ["company", "username", "password"])
+def test_every_field_of_the_login_is_needed(client, manus_login, field):
+    assert not send(client, ACCOUNT, **{**LOGIN, field: ""})["ok"]
+    assert manus_login == [] and storage.credentials()[2] == "none"
+
+
+def test_an_outage_of_mymanus_is_not_called_a_wrong_password(client, monkeypatch):
+    import manus
+
+    monkeypatch.setattr(manus, "default_opener", lambda *args: (503, b"<html>"))
+    assert send(client, ACCOUNT, **LOGIN)["message"] == "MyManus gaf een fout (503)."
+
+
+def test_an_empty_password_keeps_the_old_one_and_a_new_login_drops_the_token(client, synced, manus_login):
+    send(client, ACCOUNT, **LOGIN)
     wait_for_task()
-    assert storage.credentials() == ("tm2", "geheim123", "app") and len(synced) == 2
+    storage.meta_set("access_token", "old")
+    assert send(client, ACCOUNT, company="ander", username="tm2", password="")["task"]
+    wait_for_task()
+    assert storage.credentials() == ("tm2", "geheim123", "app") and storage.company() == "ander"
+    assert not storage.meta_get("access_token") and len(synced) == 2
+
+
+@pytest.mark.parametrize("text,name", [
+    ("voorbeeld", "voorbeeld"), (" Voorbeeld ", "Voorbeeld"), ("ess.manus.plus/voorbeeld", "voorbeeld"),
+    ("https://ess.manus.plus/voorbeeld/login?x=1", "voorbeeld"), ("https://ess.manus.plus/", ""),
+    ("../ander", ""), ("a b", ""), ("https://example.com/voorbeeld", ""), ("", ""),
+])
+def test_the_company_name_may_be_a_whole_address(text, name):
+    from manus import company_from
+
+    assert company_from(text) == name
 
 
 # --- The sync as a task ---------------------------------------------------------------------
@@ -211,7 +273,7 @@ def test_a_change_during_a_task_waits_for_its_turn_and_runs_once():
 
 def test_the_regular_sync_waits_for_the_interval(october):
     assert not sync_job._due()  # no login
-    storage.write_secret("TM1", "wachtwoord1")
+    storage.write_secret("TM1", "wachtwoord1", "voorbeeld")
     assert sync_job._due()
     storage.meta_set("last_attempt", "2026-10-12T07:00:00+02:00")
     assert not sync_job._due()
