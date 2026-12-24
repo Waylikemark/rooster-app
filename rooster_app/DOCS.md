@@ -178,7 +178,8 @@ of meer uurcodes en de tijd van de wekker. Bijvoorbeeld: Sittard, begin 09:45,
 uurcode 99, wekker 08:10. In de notitie van de afspraak komt dan:
 
 - `Wekker: 08:10` als er een regel past;
-- `Wekker: onbekend` als er geen regel past. Je iPhone vraagt dan hoe laat.
+- `Wekker: onbekend` als er geen regel past. Je iPhone vraagt dan hoe laat, of
+  stuurt een melding als hij vergrendeld is.
 
 Alleen de eerste dienst van een dag krijgt een wekker, en een dag met verlof
 geen. Zonder regels verandert er niets in je agenda. Na het opslaan werkt de app
@@ -190,7 +191,8 @@ De opdracht **Rooster wekkers** doet het werk op je telefoon. Hij draait elke av
 **Importeren.** Het bestand staat in deze repository: [`iphone/Rooster_wekkers.shortcut`](../iphone/Rooster_wekkers.shortcut). Download het op je iPhone en open het in Opdrachten. Daarna:
 1. De opdracht zoekt in de agenda **Werk**. Heet jouw agenda in de app Agenda anders, open dan de opdracht en kies bij de eerste actie, **Zoek Agenda-activiteiten**, je eigen agenda.
 2. Kijk onder **Automatisering** of er een automatisering is die elke dag om 20:00 **Rooster wekkers** uitvoert. Ontbreekt die, maak hem dan: **Tijd van de dag**, **Direct uitvoeren**, en zet de melding bij het uitvoeren uit.
-3. Opdrachten vraagt de eerste keer toestemming voor je agenda en je wekkers.
+3. Open de opdracht, tik op ⓘ en dan op **Privacy**, en sta toe dat hij draait als je iPhone vergrendeld is. Anders zet hij dan geen wekkers.
+4. Opdrachten vraagt de eerste keer toestemming voor je agenda en je wekkers. Laat de opdracht daarom één keer zelf lopen.
 
 **Zelf bouwen.** Maak een opdracht met de naam **Rooster wekkers** met deze acties, in deze volgorde:
 
@@ -205,11 +207,13 @@ De opdracht **Rooster wekkers** doet het werk op je telefoon. Hij draait elke av
    4. **Anders**: **Voeg wekker toe** met de gevonden tijd.
 6. **Anders**, als de notitie `Wekker: onbekend` bevat (dus **Als** de notities **bevatten** `Wekker: onbekend`):
    1. **Identieke tekst** `(?<=Locatie: ).*` en `(?<=Uurcode: ).*` in de notities.
-   2. **Vraag om invoer**, type **Tijd**, met als tekst: `Hoe laat moet de wekker staan? Begin ` + de **Begindatum** van het onderdeel in de notatie `HH:mm` + `. ` + de locatie + ` • uurcode ` + de uurcode. Annuleer je het venster, dan komt er geen wekker.
-   3. Haal daaruit weer het uur en de minuten (`\d\d(?=:)` en `(?<=:)\d\d`), en daarna net als hierboven: **Zoek Wekkers** op uur en minuten, **Als** gevonden **Zet Wekkers Aan**, **Anders** **Voeg wekker toe** met de gekozen tijd.
+   2. **Als** de variabele **Apparaatdetails**, met de keuze **Is vergrendeld**, **niet waar** is. De volgende twee stappen staan daarbinnen.
+   3. **Vraag om invoer**, type **Tijd**, met als tekst: `Hoe laat moet de wekker staan? Begin ` + de **Begindatum** van het onderdeel in de notatie `HH:mm` + `. ` + de locatie + ` • uurcode ` + de uurcode. Annuleer je het venster, dan komt er geen wekker.
+   4. Haal daaruit weer het uur en de minuten (`\d\d(?=:)` en `(?<=:)\d\d`), en daarna net als hierboven: **Zoek Wekkers** op uur en minuten, **Als** gevonden **Zet Wekkers Aan**, **Anders** **Voeg wekker toe** met de gekozen tijd.
+   5. **Anders** (je iPhone is vergrendeld): **Toon melding** met de locatie, de begintijd en de uurcode.
 7. Sluit alle **Als**-blokken en de herhaling af. Dat doet Opdrachten vanzelf.
 
-Maak daarna een automatisering: **Tijd van de dag**, elke dag om bijvoorbeeld 20:00, die **Rooster wekkers** uitvoert. Kies **Direct uitvoeren**.
+Maak daarna een automatisering: **Tijd van de dag**, elke dag om bijvoorbeeld 20:00, die **Rooster wekkers** uitvoert. Kies **Direct uitvoeren**. Sta bij ⓘ → **Privacy** toe dat de opdracht draait als je iPhone vergrendeld is.
 
 ### Goed om te weten
 - De opdracht maakt niet elke avond een nieuwe wekker. Hij zoekt eerst of er al een wekker is met dat uur en die minuten. Zo ja, dan zet hij die weer aan. Zo nee, dan maakt hij hem. Er staat dus één wekker per tijdstip dat je ooit nodig had, in plaats van een lijst die elke dag langer wordt.
@@ -217,6 +221,7 @@ Maak daarna een automatisering: **Tijd van de dag**, elke dag om bijvoorbeeld 20
 - De opdracht herkent een bestaande wekker aan de tijd en aan het feit dat hij een naam heeft. Een eigen wekker op dezelfde tijd mét naam wordt dus ook aangezet. Een eigen wekker zonder naam wordt niet herkend: dan maakt de opdracht een extra wekker.
 - Alleen de eerste dienst van een dag heeft een `Wekker:`-regel. Een dag met verlof, of een tweede afspraak op dezelfde dag, krijgt dus nooit een wekker en nooit een vraag.
 - Staat er `Wekker: onbekend`, dan krijg je een vraag in plaats van een wekker. Daarin staan de begintijd, de locatie en de uurcode. Je kiest de tijd. Annuleren betekent geen wekker.
+- Is je iPhone op dat moment vergrendeld, dan kan hij de vraag niet laten zien. Je krijgt dan een melding, en er staat **nog geen wekker**. Zet hem zelf in Klok, of ontgrendel je iPhone en voer **Rooster wekkers** nog een keer uit: dan krijg je de vraag alsnog.
 - De wekker staat op de tijd van de dag. Draait de opdracht om 20:00, dan gaat hij de volgende ochtend.
 - De opdracht kijkt naar de komende dag vanaf het moment dat hij draait. Een dienst die morgen pas na 20:00 begint, valt buiten dat bereik.
 - De agenda verandert pas als de add-on je rooster heeft opgehaald. Gebeurt dat elke 4 uur, dan is de agenda om 20:00 meestal vers genoeg. Staat het laatste rooster niet in je agenda, dan weet de opdracht het ook niet.

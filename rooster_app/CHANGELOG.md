@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1
+
+- **De opdracht voor je iPhone werkt nu ook als hij vergrendeld is.** Past er geen wekkerregel bij je dienst, dan gebeurde er op een vergrendelde iPhone niets. Nu krijg je een melding dat je zelf een wekker moet zetten. Importeer de opdracht opnieuw om dit te krijgen; zie DOCS.md.
+
 ## 2.1.0
 
 - **Inloggen bij MyManus doe je nu in de app.** De eerste keer vraagt de app om je bedrijfsnaam, gebruikersnaam en wachtwoord. Je ziet meteen of ze kloppen; herstarten hoeft niet meer. Wijzigen kan bij Instellingen → MyManus-gegevens.
