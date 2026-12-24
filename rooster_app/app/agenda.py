@@ -189,6 +189,9 @@ def omschrijving_dienst(dienst: dict, uurcodes: dict | None = None) -> str:
     uurcode_tekst = " ".join(deel for deel in ((uurcode_code or "").strip(), (uurcode_naam or "").strip()) if deel)
     if uurcode_tekst:
         regels.append(f"Uurcode: {uurcode_tekst}")
+    # De wekkertekst komt uit wekker.met_wekkers. Zonder wekkerregels ontbreekt hij.
+    if dienst.get("wekker"):
+        regels.append(f"Wekker: {dienst['wekker']}")
     return "\n".join(regels + ["", MARKERING])
 
 

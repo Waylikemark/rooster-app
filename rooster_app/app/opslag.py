@@ -756,6 +756,28 @@ def wis_synchronisatie() -> None:
         meta_set(sleutel, None)
 
 
+def lees_wekkerregels() -> list[dict]:
+    """De wekkerregels (filiaal, uurcode, begintijd, wekker). Leeg als je er geen hebt gezet."""
+    try:
+        lijst = json.loads(meta_get("wekkerregels") or "[]")
+    except ValueError:
+        return []
+    uit = []
+    for regel in lijst if isinstance(lijst, list) else []:
+        try:
+            uit.append({
+                "filiaal": str(regel["filiaal"]), "uurcode": str(regel["uurcode"]),
+                "begin": int(regel["begin"]), "wekker": int(regel["wekker"]),
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    return uit
+
+
+def schrijf_wekkerregels(regels: list[dict]) -> None:
+    meta_set("wekkerregels", json.dumps(regels, ensure_ascii=False) if regels else None)
+
+
 def alarm_uren() -> int:
     """Uren voor de dienst dat de herinnering afgaat. Standaard twee."""
     ruw = meta_get("alarm_uren")

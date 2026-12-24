@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from agenda import ics_voor_icloud, kern_van_ics, zelfde_afspraak
+from wekker import met_wekkers
 
 log = logging.getLogger("rooster")
 
@@ -909,6 +910,19 @@ def _kenmerk_kiezen(opslag, inst: dict, afspraken: list[dict]) -> str:
     )
 
 
+def _dagen_met_verlof(verlof: list[dict]) -> set[date]:
+    """Dagen met verlof de hele dag. Deeldagverlof telt niet: dan werk je wel."""
+    uit: set[date] = set()
+    for rij in verlof:
+        if rij.get("gedeeltelijk") or rij.get("aangevraagd"):
+            continue
+        dag = rij["van"]
+        while dag <= rij["tot"]:
+            uit.add(dag)
+            dag += timedelta(days=1)
+    return uit
+
+
 def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: date) -> dict:
     """Ontdubbelde diensten en verlof in het venster.
 
@@ -921,7 +935,11 @@ def _gewenste_afspraken(opslag, kenmerk: str, agenda_url: str, van: date, tot: d
     uit = {}
     sjabloon = opslag.icloud_titel()
     codes = {c["id"]: (c["code"], c["naam"]) for c in opslag.lees_uurcodes()}
-    for dienst in opslag.zichtbare_diensten(opslag.diensten_tussen(van, tot)):
+    diensten = opslag.zichtbare_diensten(opslag.diensten_tussen(van, tot))
+    regels = opslag.lees_wekkerregels()
+    if regels:
+        diensten = met_wekkers(diensten, codes, regels, _dagen_met_verlof(opslag.alle_verlof()))
+    for dienst in diensten:
         uid, ics = ics_voor_icloud(
             dienst, None, kenmerk, alarm_uren=opslag.alarm_uren(),
             titel_sjabloon=sjabloon, uurcodes=codes,

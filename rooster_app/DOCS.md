@@ -305,6 +305,41 @@ afspraken te wissen. Het kenmerk waarmee de app zijn eigen afspraken herkent,
 blijft dan staan, zodat een volgende koppeling aan dezelfde agenda ze
 overneemt en er geen tweede reeks ontstaat.
 
+## Wekkers op je iPhone
+
+De app zet geen wekker. Dat kan niet vanuit een add-on: alleen je iPhone mag een wekker zetten. De app doet het voorbereidende werk. Jij legt regels vast, de app zet het resultaat in de notitie van elke dienst in je iCloud-agenda, en een opdracht in de app Opdrachten (Shortcuts) zet er elke avond de wekker van.
+
+### Regels
+Onder **Instellingen → Wekkers** staat een regel uit vier velden: filiaal, uurcode, begintijd van de dienst en de wekkertijd. Een dienst krijgt alleen een wekker als alle drie de eerste velden kloppen. Het filiaal mag de naam zijn (`Sittard`) of de code (`3176`). De uurcode is de korte code, bijvoorbeeld `99`, niet de naam.
+
+Voorbeeld: filiaal `Sittard`, uurcode `99`, begintijd `09:45`, wekker `08:10`.
+
+In de notitie van de afspraak komt dan een regel:
+- `Wekker: 08:10` als er een regel past.
+- `Wekker: onbekend` als geen regel past. Dat is het teken dat jij moet kiezen.
+
+Alleen de eerste dienst van een dag krijgt zo'n regel, en een dag met verlof de hele dag geen. Zonder regels verandert er niets in je agenda. Na het opslaan zet je de regel met **Nu synchroniseren** meteen in de agenda.
+
+### De opdracht op je iPhone
+Dit bouw je zelf in de app Opdrachten. De namen van de acties kunnen op jouw iOS-versie iets anders heten.
+
+1. Maak een opdracht met de naam **Wekker morgen**.
+2. **Zoek agenda-onderdelen**: de agenda is je rooster-agenda in iCloud en de startdatum is morgen.
+3. **Herhaal met elk item** uit dat resultaat. In de herhaling:
+   - **Zoek tekst met patroon** in de notities van het item, met het patroon `Wekker: (\d\d:\d\d)`.
+   - **Als** er een resultaat is: **Datums uit invoer ophalen** op dat resultaat, en daarna **Maak wekker** met die tijd en de naam *Rooster*.
+   - **Anders**, als de notitie `Wekker: onbekend` bevat: **Toon melding** met de tekst "Geen wekker voor morgen" plus de begintijd en de notitie. Daarin staan filiaal en uurcode.
+4. Maak onder **Automatisering** een persoonlijke automatisering: **Tijd van de dag**, elke dag om bijvoorbeeld 20:00, die deze opdracht uitvoert. Kies **Direct uitvoeren** en zet de melding bij het uitvoeren uit.
+5. Maak een tweede opdracht **Wekker handmatig** met **Vraag om invoer** (type tijd) en daarna **Maak wekker**. Gebruik die als je een melding "Geen wekker voor morgen" krijgt. Zet er desgewenst een knop voor op je beginscherm.
+
+Opdrachten vraagt de eerste keer toestemming om je agenda te lezen.
+
+### Goed om te weten
+- De wekker staat op de tijd van de dag. Draait de opdracht om 20:00, dan gaat hij de volgende ochtend.
+- Een wekker die Opdrachten maakt blijft na het afgaan uitgeschakeld in de lijst staan. Op recente iOS-versies kan een opdracht wekkers met een bepaalde naam ook weer verwijderen. Dat vraagt eenmalig om toestemming in de instellingen van Opdrachten.
+- De agenda is pas bijgewerkt als de add-on heeft gesynchroniseerd. Staat het interval op 4 uur, dan is de agenda om 20:00 meestal vers genoeg. Staat het laatste rooster niet in je agenda, dan weet de opdracht het ook niet.
+- Een dienst die later in het rooster wordt verplaatst, krijgt bij de volgende synchronisatie een nieuwe wekkerregel. De wekker van die dag staat dan alleen goed als de opdracht daarna nog draait.
+
 ## Eerste gebruik
 
 1. Start de add-on en open hem via de zijbalk.

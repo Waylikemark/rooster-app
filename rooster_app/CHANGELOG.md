@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.18.0
+
+- **Wekkerregels.** Onder Instellingen staat nu een groep Wekkers. Een regel koppelt een filiaal, een uurcode en een begintijd aan een wekkertijd, bijvoorbeeld Sittard, 99, 09:45 → 08:10. De app zet in de notitie van de dienst in je iCloud-agenda `Wekker: 08:10`, of `Wekker: onbekend` als geen regel past. Alleen de eerste dienst van de dag krijgt die regel, een dag met verlof de hele dag geen. Zonder regels verandert er niets.
+- De wekker zelf zet je iPhone, met een opdracht in de app Opdrachten. DOCS.md beschrijft de stappen.
+- Nieuwe module `wekker.py` en nieuwe tests in `test_wekker.py`.
+
 ## 1.17.1
 
 - **Opruiming na 1.17.0.** De oude bestanden `periode.py` en `templates/periode.html` (het weggehaalde tabblad Periode) zijn weg, evenals het ongebruikte euro-filter en een paar ongebruikte imports.
