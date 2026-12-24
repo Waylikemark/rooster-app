@@ -11,9 +11,9 @@ WORKDIR /opt/app
 
 COPY app/requirements.txt /opt/app/requirements.txt
 
-# tzdata hoort erbij omdat de containerklok anders op UTC blijft staan en
-# "vandaag" tussen middernacht en 02:00 de vorige dag is. ca-certificates
-# is nodig voor de verbinding met MyManus.
+# tzdata is needed because the container clock stays on UTC otherwise, and
+# "today" is the previous day between midnight and 02:00. ca-certificates is
+# needed for the connection with MyManus.
 RUN \
     apk add --no-cache \
         ca-certificates \
@@ -29,7 +29,7 @@ ARG BUILD_ARCH
 ARG BUILD_VERSION
 LABEL \
     io.hass.name="Rooster" \
-    io.hass.description="MyManus-rooster en geschat salaris" \
+    io.hass.description="MyManus schedule in the sidebar" \
     io.hass.type="addon" \
     io.hass.arch="${BUILD_ARCH}" \
     io.hass.version="${BUILD_VERSION}"

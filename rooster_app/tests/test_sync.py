@@ -1,7 +1,7 @@
-"""Sync tegen een nagebootste API. Er gaat niets het netwerk op.
+"""Sync against a simulated API. Nothing goes over the network.
 
-De vormen volgen de MyManus-antwoorden, met verzonnen id's, een verzonnen
-winkel en ronde uren. Niets hiervan is een echte persoon of loonstrook.
+The shapes follow the MyManus answers, with made-up ids, a made-up store and round
+hours. None of this is a real person or payslip.
 """
 import logging
 from datetime import date, datetime, timedelta, timezone
@@ -13,9 +13,9 @@ from dates import date_to_excel, excel_to_date
 from manus import ReadOnlyError, ManusClient, ManusError, _once, _manus_url, follow_redirects
 from sync import (
     _shift_from_entry,
-    _none_closed_periods,
+    _no_closed_periods,
     _empty_year_list,
-    shifts_from_coming,
+    shifts_from_upcoming,
     shifts_from_schedule,
     identity_from,
     synchronize,
@@ -135,11 +135,7 @@ def _period(period_id, name, first_day, last_day) -> dict:
 
 
 def _summary(period_id, name, first_day, last_day, realized, compensation=0, time_balance=0) -> dict:
-    """Zelfde vorm als periodsummary en lastagreedperiod-summary.
-
-    De ruwe lijsten balances en weeks horen niet in de database. Een
-    begin- en eindsaldo wel, als losse minuten, zodra die velden er zijn.
-    """
+    """Same shape as periodsummary and lastagreedperiod-summary."""
     return {
         "selectedPeriod": {
             "id": period_id,
@@ -159,7 +155,7 @@ def _summary(period_id, name, first_day, last_day, realized, compensation=0, tim
 
 
 class FakePeriods(Fake):
-    """Jaarlijsten en per-periode-samenvattingen, nog steeds zonder netwerk."""
+    """Year lists and summaries per period, still without a network."""
 
     def __init__(
         self,
@@ -213,8 +209,8 @@ class FakePeriods(Fake):
         return super()._answer(path)
 
 
-def test_komend_zonder_code_laat_een_bekende_code_staan():
-    """Upcoming heeft lang niet altijd een code. Die van het weekrooster blijft."""
+def test_upcoming_without_a_code_keeps_a_known_code():
+    """Upcoming often has no code. The one from the week schedule stays."""
     original = _shift_from_entry(
         date(2026, 10, 13),
         {"startTime": 13 * 60, "endTime": 21 * 60, "breakTime": 30, "totalTime": 450},
@@ -239,7 +235,7 @@ def test_komend_zonder_code_laat_een_bekende_code_staan():
     assert saved["store"] == STORE
 
 
-def test_sync_slaat_dienst_periode_en_verlof_op(monkeypatch):
+def test_the_sync_stores_shift_period_and_leave(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = Fake()
     report = synchronize(fake, storage, date(2026, 10, 10), break_=0, weeks=[(2026, 41)])
@@ -275,14 +271,14 @@ def test_sync_slaat_dienst_periode_en_verlof_op(monkeypatch):
 
     balance = storage.read_leave_balance()
     assert balance["now_minutes"] == 1800
-    # De vereenvoudigde nep heeft geen lastagreedperiod. Een 404 daar is
-    # geen leeg jaar; de samenvatting daarna komt wel binnen.
+    # The simplified fake has no lastagreedperiod. A 404 there is not an empty year; the
+    # summary after it does come in.
     assert report["warnings"] == ["De laatst afgesloten periode is niet opgehaald."]
-    # Niet lastagreedperiod-summary: dat pad bestaat wel en is de terugval.
+    # Not lastagreedperiod-summary: that path does exist and is the fallback.
     assert not any("/agreedperiod-summary" in path for _method, path in fake.calls)
 
 
-def test_sync_doet_alleen_get_naast_het_inloggen(monkeypatch):
+def test_the_sync_only_uses_get_besides_signing_in(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = Fake()
     synchronize(fake, storage, date(2026, 10, 10), break_=0, weeks=[(2026, 41)])
@@ -322,7 +318,7 @@ def _row_count() -> int:
         return conn.execute("SELECT COUNT(*) FROM shifts").fetchone()[0]
 
 
-def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
+def test_the_old_and_new_key_count_once_after_the_migration():
     day = date(2026, 10, 10)
     later = date(2026, 10, 11)
     common = dict(
@@ -335,10 +331,10 @@ def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
         department="Verkoop",
         department_id=3,
     )
-    # Sleutel van vóór 1.3.0: datum, tijden en afdeling.
+    # Key from before 1.3.0: date, times and department.
     _put_row({**common, "unique_key": "dienst-2026-10-10-540-1020-3@rooster-app"})
     _put_row({**common, "unique_key": "dienst-2026-10-10-id-42@rooster-app"})
-    # Een andere dienst, alleen onder de oude sleutel, hoort te blijven.
+    # Another shift, only under the old key, should stay.
     _put_row({
         "date": later,
         "start_minutes": 10 * 60,
@@ -351,7 +347,7 @@ def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
         "unique_key": "dienst-2026-10-11-600-840-3@rooster-app",
     })
     assert _row_count() == 3
-    # Het leespad telt de kloktijd al één keer, ook vóór de opruiming.
+    # The read path already counts the clock time once, even before the cleanup.
     assert len(storage.all_shifts()) == 2
     assert sum(d["total_minutes"] for d in storage.all_shifts()) == 450 + 240
 
@@ -365,7 +361,7 @@ def test_oude_sleutel_en_nieuwe_sleutel_tellen_na_migratie_een_keer():
     assert sum(d["total_minutes"] for d in over) == 450 + 240
 
 
-def test_een_oude_week_blijft_staan_als_hij_niet_opnieuw_wordt_opgehaald(monkeypatch):
+def test_an_old_week_stays_when_it_is_not_fetched_again(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     storage.save_shifts([{
         "date": date(2026, 6, 2),
@@ -385,7 +381,7 @@ def test_een_oude_week_blijft_staan_als_hij_niet_opnieuw_wordt_opgehaald(monkeyp
     assert date(2026, 10, 10) in dates
 
 
-def test_401_logt_een_keer_opnieuw_in(monkeypatch):
+def test_a_401_signs_in_again_once(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = Fake()
     fake.first_401 = True
@@ -394,7 +390,7 @@ def test_401_logt_een_keer_opnieuw_in(monkeypatch):
     assert storage.all_shifts()
 
 
-def test_bewaard_token_wordt_hergebruikt(monkeypatch):
+def test_a_stored_token_is_reused(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     storage.meta_set("access_token", "al-geldig")
     storage.meta_set(
@@ -407,7 +403,7 @@ def test_bewaard_token_wordt_hergebruikt(monkeypatch):
     assert fake.token == "al-geldig"
 
 
-def test_medewerker_komt_uit_user_own_als_me_die_niet_geeft():
+def test_the_employee_comes_from_user_own_when_me_lacks_it():
     who = identity_from(
         {"nodeId": NODE, "nodeName": STORE},
         {"employeeId": EMPLOYEE},
@@ -417,14 +413,14 @@ def test_medewerker_komt_uit_user_own_als_me_die_niet_geeft():
     assert who["store"] == STORE
 
 
-def test_rooster_datum_10_oktober_blijft_10_oktober():
+def test_schedule_date_10_october_stays_10_october():
     payload = Fake()._answer("node/x/employee/y/schedule/2026/41/fromData")
     shifts = shifts_from_schedule(payload, STORE)
     assert shifts[0]["date"] == date(2026, 10, 10)
     assert shifts[0]["breaks"] == [(12 * 60, 12 * 60 + 45)]
 
 
-def test_client_schrijft_niets_behalve_het_inloggen():
+def test_the_client_writes_nothing_except_the_login():
     called = []
 
     def opener(method, url, headers, body, timeout):
@@ -435,9 +431,9 @@ def test_client_schrijft_niets_behalve_het_inloggen():
 
     client = ManusClient(opener=opener)
     with pytest.raises(ReadOnlyError):
-        client._req("PUT", "https://server.manus.plus/intergamma/api/node/1", {}, None)
+        client._request("PUT", "https://server.manus.plus/intergamma/api/node/1", {}, None)
     with pytest.raises(ReadOnlyError):
-        client._req("POST", "https://server.manus.plus/intergamma/api/user/me", {}, b"{}")
+        client._request("POST", "https://server.manus.plus/intergamma/api/user/me", {}, b"{}")
     assert called == []
 
     client.login("example", "geen-echt-wachtwoord")
@@ -448,7 +444,7 @@ def test_client_schrijft_niets_behalve_het_inloggen():
     assert called[-1][1].endswith("/api/user/me")
 
 
-def test_zonder_totaltime_gaat_de_pauze_van_elke_dienst_af():
+def test_without_totaltime_the_break_is_taken_off_each_shift():
     day = _shift_from_entry(
         date(2026, 10, 6),
         {"startTime": 9 * 60, "endTime": 17 * 60, "breakTime": 30},
@@ -459,7 +455,7 @@ def test_zonder_totaltime_gaat_de_pauze_van_elke_dienst_af():
     assert day["total_minutes"] == 8 * 60 - 30
 
 
-def test_nachtdienst_trekt_de_pauze_een_keer_af():
+def test_a_night_shift_takes_off_the_break_once():
     night = _shift_from_entry(
         date(2026, 10, 9),
         {"startTime": 22 * 60, "endTime": 6 * 60, "breakTime": 30},
@@ -467,7 +463,7 @@ def test_nachtdienst_trekt_de_pauze_een_keer_af():
         "",
         1,
     )
-    # 22:00 tot 06:00 is 8 uur. De pauze gaat er één keer af, niet per stuk.
+    # 22:00 to 06:00 is 8 hours. The break is taken off once, not per piece.
     assert night["total_minutes"] == 8 * 60 - 30
 
 
@@ -479,11 +475,11 @@ def _sync(fake):
     return synchronize(fake, storage, date(2026, 10, 10), break_=0, weeks=[(2026, 41)])
 
 
-def test_oudere_afgesloten_maand_wordt_een_keer_opgehaald(monkeypatch, client):
-    """Augustus komt uit de jaarlijst, niet uit het rooster.
+def test_an_older_closed_month_is_fetched_once(monkeypatch, client):
+    """August comes from the year list, not from the schedule.
 
-    2025 heeft geen afgesloten periodes. Dat is leeg, geen waarschuwing.
-    De tweede sync slaat augustus over en haalt alleen de nieuwste opnieuw.
+    2025 has no closed periods. That is empty, not a warning. The second sync skips
+    August and only fetches the newest one again.
     """
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     storage.save_shifts([{
@@ -526,7 +522,7 @@ def test_oudere_afgesloten_maand_wordt_een_keer_opgehaald(monkeypatch, client):
     assert per_id[8001]["first_day"] == date(2026, 8, 1)
     assert per_id[8001]["last_day"] == date(2026, 8, 31)
     assert per_id[8001]["realized_minutes"] == 80 * 60
-    # Het verzonnen hours-veld zonder begin/eind is geen saldo van ons.
+    # The made-up hours field without a begin or end is not a balance of ours.
     assert per_id[8001]["manus_begin_minutes"] is None
     assert per_id[8001]["manus_end_minutes"] is None
 
@@ -538,10 +534,10 @@ def test_oudere_afgesloten_maand_wordt_een_keer_opgehaald(monkeypatch, client):
     assert not _paths(fake, "lastagreedperiod-summary")
 
 
-def test_nieuwste_periode_volgt_de_einddatum(monkeypatch):
-    """Zonder lastagreedperiod wint de laatste einddatum, niet de plek in de lijst."""
+def test_the_newest_period_follows_the_end_date(monkeypatch):
+    """Without lastagreedperiod the latest end date wins, not the place in the list."""
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
-    # Hoogste id op de oudere maand, en die staat vooraan. Allebei een val.
+    # The highest id is on the older month, and that one comes first. Both are a trap.
     august = _period(9001, "augustus 2026", date(2026, 8, 1), date(2026, 8, 31))
     september = _period(8001, "september 2026", date(2026, 9, 1), date(2026, 9, 30))
     fake = FakePeriods(
@@ -560,7 +556,7 @@ def test_nieuwste_periode_volgt_de_einddatum(monkeypatch):
     assert _paths(fake, "periodsummary/") == [f"additionalinfo/periodsummary/{EMPLOYEE}/8001"]
 
 
-def test_jaar_zonder_periodes_via_404_geeft_geen_waarschuwing(monkeypatch):
+def test_a_year_without_periods_through_404_gives_no_warning(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     september = _period(9001, "september 2026", date(2026, 9, 1), date(2026, 9, 30))
     fake = FakePeriods(
@@ -578,7 +574,7 @@ def test_jaar_zonder_periodes_via_404_geeft_geen_waarschuwing(monkeypatch):
     assert len(storage.all_summaries()) == 1
 
 
-def test_ontbrekend_overzicht_valt_terug_op_de_laatste_samenvatting(monkeypatch):
+def test_a_missing_overview_falls_back_to_the_last_summary(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     september = _period(9001, "september 2026", date(2026, 9, 1), date(2026, 9, 30))
     fake = FakePeriods(
@@ -593,7 +589,7 @@ def test_ontbrekend_overzicht_valt_terug_op_de_laatste_samenvatting(monkeypatch)
     assert _paths(fake, "lastagreedperiod-summary")
 
 
-def test_storing_bij_de_periodelijst_geeft_een_waarschuwing(monkeypatch):
+def test_a_failure_of_the_period_list_gives_a_warning(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = FakePeriods(list_error=ManusError("storing", 500, {"detail": {"message": "ERR_KAPOT"}}))
     report = _sync(fake)
@@ -603,22 +599,22 @@ def test_storing_bij_de_periodelijst_geeft_een_waarschuwing(monkeypatch):
     assert storage.all_summaries()[0]["name"] == "september 2026"
 
 
-def test_geen_afgesloten_periodes_is_geen_storing():
-    assert not _none_closed_periods(ManusError("removed", 404))
+def test_no_closed_periods_is_not_a_failure():
+    assert not _no_closed_periods(ManusError("removed", 404))
     assert _empty_year_list(ManusError("removed", 404))
-    assert _none_closed_periods(
+    assert _no_closed_periods(
         ManusError("empty", 400, {"detail": {"message": "ERR_NO_AGREED_PERIODS"}})
     )
     assert _empty_year_list(
         ManusError("empty", 400, {"detail": {"message": "ERR_NO_AGREED_PERIODS"}})
     )
-    assert not _none_closed_periods(ManusError("storing", 500))
+    assert not _no_closed_periods(ManusError("storing", 500))
     assert not _empty_year_list(ManusError("storing", 500, {"detail": {"message": "ERR_KAPOT"}}))
-    assert not _none_closed_periods(ManusError("session", 401))
+    assert not _no_closed_periods(ManusError("session", 401))
     assert not _empty_year_list(ManusError("session", 401))
 
 
-def test_foutantwoord_bewaart_de_code_buiten_de_melding():
+def test_an_error_answer_keeps_the_code_outside_the_message():
     def opener(method, url, headers, body, timeout):
         return 400, b'{"detail":{"message":"ERR_NO_AGREED_PERIODS"}}'
 
@@ -629,10 +625,10 @@ def test_foutantwoord_bewaart_de_code_buiten_de_melding():
     assert found.value.status == 400
     assert found.value.content["detail"]["message"] == "ERR_NO_AGREED_PERIODS"
     assert "ERR_NO_AGREED_PERIODS" not in str(found.value)
-    assert _none_closed_periods(found.value)
+    assert _no_closed_periods(found.value)
 
 
-def test_inlogfout_noemt_het_wachtwoord_niet():
+def test_a_login_error_does_not_mention_the_password():
     def opener(method, url, headers, body, timeout):
         return 400, b'{"error":"invalid_grant"}'
 
@@ -642,7 +638,7 @@ def test_inlogfout_noemt_het_wachtwoord_niet():
     assert "wachtwoord-dat-niet-in-de-fout-mag" not in str(found.value)
 
 
-def test_code_geen_periodes_blijft_stil_een_andere_404_niet(monkeypatch, caplog):
+def test_the_code_no_periods_is_silent_but_another_404_is_not(monkeypatch, caplog):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     september = _period(9001, "september 2026", date(2026, 9, 1), date(2026, 9, 30))
     fake = FakePeriods(
@@ -661,7 +657,7 @@ def test_code_geen_periodes_blijft_stil_een_andere_404_niet(monkeypatch, caplog)
 
 
 class FakeSameShift(Fake):
-    """Weekrooster en upcoming beschrijven dezelfde dienst met een ander id."""
+    """Week schedule and upcoming describe the same shift with another id."""
 
     def _answer(self, path):
         if "/schedule/" in path and path.endswith("/fromData"):
@@ -709,7 +705,7 @@ class FakeSameShift(Fake):
         return super()._answer(path)
 
 
-def test_week_en_komend_tellen_dezelfde_dienst_een_keer(monkeypatch):
+def test_week_and_upcoming_count_the_same_shift_once(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     synchronize(FakeSameShift(), storage, date(2026, 10, 10), break_=0, weeks=[(2026, 41)])
     shifts = storage.all_shifts()
@@ -723,7 +719,7 @@ def test_week_en_komend_tellen_dezelfde_dienst_een_keer(monkeypatch):
     assert minutes == 450 + 240
 
 
-def test_uid_blijft_gelijk_als_de_tijd_schuift():
+def test_the_uid_stays_the_same_when_the_time_moves():
     day = date_to_excel(date(2026, 10, 10))
 
     def schedule(times):
@@ -763,7 +759,7 @@ def test_uid_blijft_gelijk_als_de_tijd_schuift():
             }],
         }
 
-    # De latere dienst staat eerst. De volgorde is die van de API, niet van de klok.
+    # The later shift comes first. The order is the one of the API, not of the clock.
     early = (18 * 60, 21 * 60, 9 * 60, 12 * 60, 13 * 60, 16 * 60)
     later = (19 * 60, 22 * 60, 10 * 60, 13 * 60, 14 * 60, 17 * 60)
     one = shifts_from_schedule(schedule(early), STORE)
@@ -774,7 +770,7 @@ def test_uid_blijft_gelijk_als_de_tijd_schuift():
     assert one[2]["unique_key"].endswith("nr-2@rooster-app")
     assert one[0]["start_minutes"] != two[0]["start_minutes"]
 
-    coming = shifts_from_coming({
+    coming = shifts_from_upcoming({
         str(day): [{
             "scheduleEntryId": "42",
             "startTime": 10 * 60,
@@ -787,7 +783,7 @@ def test_uid_blijft_gelijk_als_de_tijd_schuift():
     assert coming[0]["unique_key"] == one[0]["unique_key"]
 
 
-def test_redirect_stuurt_het_token_niet_naar_een_andere_host():
+def test_a_redirect_does_not_send_the_token_to_another_host():
     calls = []
 
     def send(method, url, headers, body):
@@ -815,7 +811,7 @@ def test_redirect_stuurt_het_token_niet_naar_een_andere_host():
     )]
 
 
-def test_redirect_naar_dezelfde_host_zet_het_token_opnieuw():
+def test_a_redirect_to_the_same_host_sets_the_token_again():
     calls = []
 
     def send(method, url, headers, body):
@@ -839,7 +835,7 @@ def test_redirect_naar_dezelfde_host_zet_het_token_opnieuw():
     assert calls[0][2] is not calls[1][2]
 
 
-def test_redirect_van_een_post_laat_de_body_niet_meegaan():
+def test_a_redirect_of_a_post_does_not_send_the_body():
     calls = []
 
     def send(method, url, headers, body):
@@ -862,7 +858,7 @@ def test_redirect_van_een_post_laat_de_body_niet_meegaan():
     assert calls[1][3] is None
 
 
-def test_manus_opener_volgt_een_redirect_niet_zelf():
+def test_the_manus_opener_does_not_follow_a_redirect_itself():
     from http.server import BaseHTTPRequestHandler, HTTPServer
     import threading
 
@@ -910,7 +906,7 @@ def _free_from_18():
     }
 
 
-def test_deeldagverlof_bewaart_de_kloktijd_en_het_id():
+def test_partial_leave_keeps_the_clock_time_and_the_id():
     from ics import leave_title
 
     leave = leave_from_list([_free_from_18()])[0]
@@ -925,7 +921,7 @@ def test_deeldagverlof_bewaart_de_kloktijd_en_het_id():
     assert leave_title(leave) == "Vrij vanaf 18:00"
 
 
-def test_verlof_tot_een_kloktijd_en_een_reeks_met_twee_tijden():
+def test_leave_until_a_clock_time_and_a_range_with_two_times():
     from ics import leave_title
 
     until_twelve = leave_from_list([{
@@ -953,7 +949,7 @@ def test_verlof_tot_een_kloktijd_en_een_reeks_met_twee_tijden():
     assert leave_title(series) == "Vrij 09:00-17:00"
 
 
-def test_hele_dag_blijft_een_hele_dag_zonder_kloktijd():
+def test_a_whole_day_stays_a_whole_day_without_a_clock_time():
     leave = leave_from_list([{
         "fromDate": _iso(date(2026, 11, 4)),
         "toDate": _iso(date(2026, 11, 5)),
@@ -968,11 +964,11 @@ def test_hele_dag_blijft_een_hele_dag_zonder_kloktijd():
     assert leave["unique_key"].startswith("verlof-2026-11-04-")
 
 
-def test_verlofuren_uit_mymanus_blijven_minuten_en_ontbreken_mag():
-    """totalTime en hours zijn minuten, net als op een dienst.
+def test_leave_hours_from_mymanus_stay_minutes_and_may_be_absent():
+    """totalTime and hours are minutes, just like on a shift.
 
-    Zonder zo'n veld blijft het leeg: het saldo schat dan de uren, in plaats
-    van een 6 per ongeluk als zes minuten te lezen.
+    Without such a field it stays empty, instead of accidentally reading a 6 as six
+    minutes.
     """
     with_time = leave_from_list([{
         "id": 3,
@@ -988,7 +984,7 @@ def test_verlofuren_uit_mymanus_blijven_minuten_en_ontbreken_mag():
         "hours": {"hours": 300},
     }])[0]
     assert nested["duration_minutes"] == 300
-    # Een negatief totaal is geen uren. Het volgende veld mag dan wel.
+    # A negative total is not a number of hours. The next field may be used then.
     fallback = leave_from_list([{
         "fromDate": _iso(date(2026, 10, 7)),
         "toDate": _iso(date(2026, 10, 7)),
@@ -1005,7 +1001,7 @@ def test_verlofuren_uit_mymanus_blijven_minuten_en_ontbreken_mag():
     assert storage.all_leave()[0]["duration_minutes"] == 360
 
 
-def test_aanvraag_open_krijgt_een_voorvoegsel_en_afgewezen_vervalt():
+def test_an_open_request_gets_a_prefix_and_a_rejected_one_is_dropped():
     from ics import leave_title
 
     open_ = leave_from_list([{
@@ -1025,7 +1021,7 @@ def test_aanvraag_open_krijgt_een_voorvoegsel_en_afgewezen_vervalt():
     }]) == []
 
 
-def test_verlofboek_en_aanvraag_worden_ontdubbeld_op_id():
+def test_the_leave_book_and_requests_are_deduplicated_by_id():
     booked = [{
         "id": 7,
         "fromDate": _iso(date(2026, 11, 4)),
@@ -1043,13 +1039,13 @@ def test_verlofboek_en_aanvraag_worden_ontdubbeld_op_id():
     assert out[0]["requested"] is False
 
 
-def test_sync_haalt_aanvragen_en_laat_het_rooster_tarief_liggen(monkeypatch):
+def test_the_sync_fetches_requests_and_ignores_the_rate_in_the_schedule(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     class WithRate(Fake):
         def _answer(self, path):
             if "/schedule/" in path and path.endswith("/fromData"):
                 schedule = super()._answer(path)
-                # Een tarief in het rooster is geen loon. Het mag nergens belanden.
+                # A rate in the schedule is not a wage. It must not end up anywhere.
                 schedule["contracts"] = [{
                     "id": 3,
                     "hourRate": 12.24,
@@ -1085,7 +1081,7 @@ def test_sync_haalt_aanvragen_en_laat_het_rooster_tarief_liggen(monkeypatch):
 
 
 class _WeekError(FakePeriods):
-    """Weekrooster met een gekozen fout, en verder een stille periodelijst."""
+    """Week schedule with a chosen error, and otherwise a silent period list."""
 
     def __init__(self, errors):
         september = _period(9001, "september 2026", date(2026, 9, 1), date(2026, 9, 30))
@@ -1122,11 +1118,11 @@ def _shift_on(day):
     }
 
 
-def test_week_voorbij_het_gepubliceerde_rooster_blijft_stil(monkeypatch):
-    """Week 46 komt nog in het venster, maar MyManus heeft hem niet.
+def test_a_week_beyond_the_published_schedule_is_silent(monkeypatch):
+    """Week 46 is still in the window, but MyManus does not have it.
 
-    Een fout die geen 404 is, hoort dan niet in de balk. De dagen die er
-    al stonden, worden niet leeggemaakt.
+    An error other than a 404 must not show up in the message then. The days that were
+    already there are not emptied.
     """
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     day = date(2026, 11, 10)
@@ -1142,7 +1138,7 @@ def test_week_voorbij_het_gepubliceerde_rooster_blijft_stil(monkeypatch):
     assert any(shift["date"] == day for shift in storage.all_shifts())
 
 
-def test_weekfout_tussen_gepubliceerde_weken_noemt_de_reden(monkeypatch):
+def test_a_week_error_between_published_weeks_mentions_the_reason(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = _WeekError({
         (2026, 45): ManusError("MyManus antwoordde met een fout (500).", 500),
@@ -1161,8 +1157,8 @@ def test_weekfout_tussen_gepubliceerde_weken_noemt_de_reden(monkeypatch):
     assert "ERR_" not in report["warnings"][0]
 
 
-def test_enige_week_die_mislukt_blijft_een_waarschuwing(monkeypatch):
-    """Zonder één gelukte week is het geen 'nog niet gepubliceerd'."""
+def test_the_only_week_failing_stays_a_warning(monkeypatch):
+    """Without a single successful week it is not 'not published yet'."""
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = _WeekError({
         (2026, 46): ManusError("MyManus is niet bereikbaar. Probeer het later opnieuw."),
@@ -1175,7 +1171,7 @@ def test_enige_week_die_mislukt_blijft_een_waarschuwing(monkeypatch):
     assert "niet bereikbaar" in report["warnings"][0]
 
 
-def test_404_op_een_week_blijft_leeg_zonder_melding(monkeypatch):
+def test_a_404_on_a_week_stays_empty_without_a_message(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     fake = _WeekError({(2026, 46): ManusError("MyManus kent dit adres niet.", 404)})
     report = synchronize(
@@ -1185,8 +1181,8 @@ def test_404_op_een_week_blijft_leeg_zonder_melding(monkeypatch):
     assert report["warnings"] == []
 
 
-def test_sync_haalt_de_week_van_voorbij_verlof_een_keer_op(monkeypatch):
-    """Uren per verlofdag komen uit het rooster en worden niet steeds opnieuw opgehaald."""
+def test_the_sync_fetches_the_week_of_past_leave_once(monkeypatch):
+    """Hours per day of leave come from the schedule and are not fetched over and over."""
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
 
     class WithLeave(Fake):
@@ -1209,7 +1205,7 @@ def test_sync_haalt_de_week_van_voorbij_verlof_een_keer_op(monkeypatch):
     assert len([p for _m, p in fake.calls if "/schedule/2026/45/" in p]) == 1
 
 
-def test_lopende_en_volgende_periode_worden_elke_sync_ververst_en_zijn_geen_definitief_overzicht(monkeypatch, client):
+def test_the_running_and_next_period_are_refreshed_every_sync_and_are_not_final(monkeypatch, client):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     august = _period(8001, "Periode 08-2026", date(2026, 8, 1), date(2026, 8, 31))
     september = _period(9001, "Periode 09-2026", date(2026, 9, 1), date(2026, 9, 30))
@@ -1229,7 +1225,7 @@ def test_lopende_en_volgende_periode_worden_elke_sync_ververst_en_zijn_geen_defi
     )
     _sync(fake)
     fetched = [p.rsplit("/", 1)[-1] for p in _paths(fake, "periodsummary/")]
-    assert sorted(fetched) == ["10001", "11001", "8001", "9001"]   # december is de derde open periode: nog niet
+    assert sorted(fetched) == ["10001", "11001", "8001", "9001"]   # December is the third open period: not yet
     flags = {s["period_id"]: s["closed"] for s in storage.all_summaries()}
     assert flags == {8001: True, 9001: True, 10001: False, 11001: False}
     assert [s["period_id"] for s in storage.closed_summaries()] == [8001, 9001]
@@ -1237,10 +1233,10 @@ def test_lopende_en_volgende_periode_worden_elke_sync_ververst_en_zijn_geen_defi
     fake.calls.clear()
     _sync(fake)
     second = sorted(p.rsplit("/", 1)[-1] for p in _paths(fake, "periodsummary/"))
-    assert second == ["10001", "11001", "9001"]     # augustus is dicht en blijft met rust
+    assert second == ["10001", "11001", "9001"]     # August is closed and left alone
 
 
-def test_periode_van_voor_de_vlag_wordt_een_keer_opnieuw_opgehaald(monkeypatch, client):
+def test_a_period_from_before_the_flag_is_fetched_again_once(monkeypatch, client):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     august = _period(8001, "Periode 08-2026", date(2026, 8, 1), date(2026, 8, 31))
     september = _period(9001, "Periode 09-2026", date(2026, 9, 1), date(2026, 9, 30))

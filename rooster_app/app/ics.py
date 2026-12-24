@@ -1,8 +1,8 @@
-"""ICS voor de gedeelde iCloud-agenda.
+"""ICS for the shared iCloud calendar.
 
-De UID hangt af van de datum en het id uit MyManus, of van de volgorde op
-die dag. Een verschoven tijd is dezelfde afspraak. Anders vult de agenda
-zich met een verwijderde en een nieuwe dienst.
+The UID depends on the date and the id from MyManus, or on the order within that day. A
+shift whose time moved is the same event. Otherwise the calendar fills up with a deleted
+and a new shift.
 """
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from datetime import date, datetime, timedelta, timezone
 from event_title import make_title
 from dates import minutes_to_clock
 
-# Dezelfde slotregel als de afspraken die er al stonden. Eigen afspraken
-# herkennen we aan de UID en aan X-ROOSTER-APP, niet aan deze tekst.
+# The same closing line as the events that were already there. We recognise our own
+# events by the UID and X-ROOSTER-APP, not by this text.
 MARKING = "[AUTO-ADDED]"
 
 
@@ -26,10 +26,10 @@ def _escape(text: str) -> str:
 
 
 def _fold(line: str) -> str:
-    """Regels langer dan 75 tekens vouwen, zoals RFC 5545 vraagt."""
+    """Fold lines longer than 75 characters, as RFC 5545 asks."""
     pieces = []
     while len(line.encode("utf-8")) > 75:
-        # Op tekens knippen is hier genoeg: de velden zijn kort en ASCII-zwaar.
+        # Cutting on characters is enough here: the fields are short and mostly ASCII.
         cut = line[:70]
         pieces.append(cut)
         line = " " + line[70:]
@@ -38,11 +38,14 @@ def _fold(line: str) -> str:
 
 
 def shift_uid(date_: date, source_id: str | None = None, order: int = 1) -> str:
-    """Zelfde dienst blijft dezelfde UID als alleen de tijd schuift.
+    """The same shift keeps the same UID when only its time moves.
 
-    Het id uit MyManus hoort bij de regel, niet bij het tijdstip. Zonder id
-    is de volgorde op die dag de tweede keus: de eerste dienst van de dag
-    blijft de eerste, ook als hij een uur opschuift.
+    The id from MyManus belongs to the line, not to the time. Without an id the order
+    within that day is the second choice: the first shift of the day stays the first,
+    even when it moves by an hour.
+
+    The Dutch words in the UID are part of events that already exist and must not
+    change.
     """
     if source_id:
         part = f"id-{source_id}"
@@ -51,17 +54,17 @@ def shift_uid(date_: date, source_id: str | None = None, order: int = 1) -> str:
     return f"dienst-{date_.isoformat()}-{part}@rooster-app"
 
 
-# 23:59 is het einde van de dag als MyManus geen toTime meestuurt.
+# 23:59 is the end of the day when MyManus sends no toTime.
 END_OF_DAY = 23 * 60 + 59
 _GENERIC_LEAVE = "Verlof (handmatige invoer)"
 
 
 def leave_uid(first_day: date, last_day: date, code: str, source_id: str | None = None) -> str:
-    """Zelfde verlof blijft dezelfde UID als alleen de tijd of de tekst schuift.
+    """The same leave keeps the same UID when only the time or the text changes.
 
-    Het id uit MyManus hoort bij de aanvraag. Zonder id blijft de oude
-    sleutel van begin, eind en code, zodat een heel-dag-verlof zonder id
-    nog steeds dezelfde afspraak is.
+    The id from MyManus belongs to the request. Without an id the old key of start, end
+    and code remains, so that a whole day of leave without an id is still the same
+    event.
     """
     if source_id:
         return f"verlof-id-{source_id}@rooster-app"
@@ -69,7 +72,7 @@ def leave_uid(first_day: date, last_day: date, code: str, source_id: str | None 
 
 
 def leave_title(leave: dict) -> str:
-    """Vrij, of vrij vanaf/tot/van-tot als het maar een deel van de dag is."""
+    """Off, or off from/until/between when it is only part of the day."""
     if leave.get("partial"):
         start = leave.get("from_minutes")
         end = leave.get("to_minutes")
@@ -91,10 +94,10 @@ def leave_title(leave: dict) -> str:
 
 
 def leave_description(leave: dict) -> str:
-    """Eigen tekst, dan de memo, dan de soort. Onderaan de markering.
+    """The user's own text, then the memo, then the kind. The marking comes last.
 
-    'Verlof (handmatige invoer)' is de standaardzin van MyManus, geen tekst
-    die de gebruiker zelf heeft geschreven.
+    'Verlof (handmatige invoer)' is the default sentence of MyManus, not text that the
+    user wrote.
     """
     lines = []
     own = (leave.get("description") or "").strip()
@@ -112,31 +115,30 @@ def leave_description(leave: dict) -> str:
 
 
 def uid_for_icloud(base_uid: str, marker: str) -> str:
-    """UID voor de gedeelde agenda, herkenbaar als van deze installatie.
+    """UID for the shared calendar, recognisable as coming from this installation.
 
-    Het kale dienst-id is in een gezinsagenda niet genoeg: alleen een UID
-    met dit voorvoegsel én het kenmerk van deze add-on mag worden gewijzigd
-    of verwijderd.
+    The bare shift id is not enough in a family calendar: only a UID with this prefix
+    and the marker of this add-on may be changed or deleted.
     """
     core = (base_uid or "afspraak").split("@", 1)[0]
     return f"rooster-app-{core}@{marker}"
 
 
 def shift_title(end: int, store: str) -> str:
-    """Eindtijd en winkelnaam, zoals de afspraken die er al stonden.
+    """End time and store name, like the events that were already there.
 
-    De begintijd staat niet in de titel. Wie de agenda openslaat ziet
-    wanneer de dienst afloopt, niet wanneer hij begint.
+    The start time is not in the title. Whoever opens the calendar sees when the shift
+    ends, not when it starts.
     """
     name = store.strip() if store else "Dienst"
     return f"{minutes_to_clock(end)} - {name}"
 
 
 def extract_department_code(value) -> str:
-    """Code uit MyManus, met een voorloopnul als het één cijfer is.
+    """Code from MyManus, with a leading zero when it is one digit.
 
-    De notitie schrijft `03 - Voorbeeld`. Een losse 3 uit het rooster wordt
-    zo dezelfde tekst. Een code die al twee tekens heeft blijft staan.
+    The note says `03 - Voorbeeld`. A bare 3 from the schedule becomes the same text. A
+    code that already has two characters stays as it is.
     """
     if value is None:
         return ""
@@ -147,17 +149,20 @@ def extract_department_code(value) -> str:
 
 
 def _duration(minutes: int) -> str:
-    """Netto of pauze als `6u15m`. Uren zonder voorloopnul, minuten met."""
+    """Net time or break as `6u15m`. Hours without a leading zero, minutes with one."""
     total = max(0, int(minutes))
     hours, rest = divmod(total, 60)
     return f"{hours}u{rest:02d}m"
 
 
 def shift_description(shift: dict, hour_codes: dict | None = None) -> str:
-    """De notitie, in dezelfde volgorde als de afspraken die er al stonden.
+    """The note, in the same order as the events that were already there.
 
-    Geen locatieveld en geen URL: die horen niet in die afspraken.
-    De laatste regel is de markering, ook bij onze eigen afspraken.
+    No location field and no URL: those do not belong in these events. The last line is
+    the marking, also for our own events.
+
+    The labels `Locatie:`, `Uurcode:` and `Wekker:` are read by the iPhone shortcut and
+    must stay the same, whatever language the app is shown in.
     """
     store = (shift.get("store") or "").strip()
     store_code = (shift.get("store_code") or "").strip()
@@ -189,14 +194,14 @@ def shift_description(shift: dict, hour_codes: dict | None = None) -> str:
     hour_code_text = " ".join(part for part in ((hour_code_number or "").strip(), (hour_code_name or "").strip()) if part)
     if hour_code_text:
         lines.append(f"Uurcode: {hour_code_text}")
-    # De wekkertekst komt uit wekker.met_wekkers. Zonder wekkerregels ontbreekt hij.
+    # The alarm text comes from alarm.with_alarms. Without alarm rules it is absent.
     if shift.get("alarm"):
         lines.append(f"Wekker: {shift['alarm']}")
     return "\n".join(lines + ["", MARKING])
 
 
 def _reminder(hours: int) -> list[str]:
-    """Eén herinnering voor de dienst begint. 0 uur betekent geen alarm."""
+    """One reminder before the shift starts. 0 hours means no reminder."""
     if hours <= 0:
         return []
     return [
@@ -209,8 +214,8 @@ def _reminder(hours: int) -> list[str]:
 
 
 def _timezone() -> str:
-    # Een vaste VTIMEZONE, zodat de iPhone de tijden als Amsterdam leest en
-    # niet als zwevende kloktijden die bij een reis verschuiven.
+    # A fixed VTIMEZONE, so that the iPhone reads the times as Amsterdam and not as
+    # floating times that move when travelling.
     return "\r\n".join([
         "BEGIN:VTIMEZONE",
         "TZID:Europe/Amsterdam",
@@ -237,7 +242,7 @@ def _stamp(day: date, minutes: int) -> str:
 
 
 def _end_of(date_: date, start: int, end: int) -> tuple[date, int]:
-    """DTEND hoort op een kloktijd. 24:00 (1440) is 00:00 de volgende dag."""
+    """DTEND needs a clock time. 24:00 (1440) is 00:00 on the next day."""
     if end >= 24 * 60:
         days, rest = divmod(int(end), 24 * 60)
         return date_ + timedelta(days=days), rest
@@ -264,11 +269,11 @@ def ics_for_icloud(
     title_template: str | None = None,
     hour_codes: dict | None = None,
 ) -> tuple[str, str]:
-    """Eén VEVENT in een VCALENDAR, met de titel en de notitie voor de agenda.
+    """One VEVENT in a VCALENDAR, with the title and the note for the calendar.
 
-    De VTIMEZONE zit erbij omdat een losse PUT anders zwevende kloktijden
-    wordt. Het kenmerk staat in de UID én in X-ROOSTER-APP: allebei moeten
-    kloppen voor we een bestaande afspraak aanraken.
+    The VTIMEZONE is included because a single PUT would otherwise contain floating
+    times. The marker is in the UID and in X-ROOSTER-APP: both must match before we
+    touch an existing event.
     """
     if shift is not None:
         base = shift.get("unique_key") or shift_uid(
@@ -307,8 +312,8 @@ def ics_for_icloud(
         uid = uid_for_icloud(base, marker)
         title = leave_title(leave)
         text = leave_description(leave)
-        # Een deeltijdverlof heeft een kloktijd. Een hele dag blijft een
-        # datum zonder tijd, en krijgt geen herinnering: het is geen dienst.
+        # Partial leave has a clock time. A whole day stays a date without a time, and
+        # gets no reminder: it is not a shift.
         if leave.get("partial"):
             start = int(leave.get("from_minutes") or 0)
             end = int(leave["to_minutes"]) if leave.get("to_minutes") is not None else END_OF_DAY
@@ -376,12 +381,11 @@ def _ics_unescape(text: str) -> str:
 
 
 def core_of_ics(ics: str) -> dict:
-    """Velden van de VEVENT. De VTIMEZONE telt niet mee.
+    """Fields of the VEVENT. The VTIMEZONE does not count.
 
-    Die staat vóór de afspraak en heeft zelf een DTSTART en een RRULE.
-    Wie de eerste de beste regel pakt, ziet 1970 en een reeks, en het
-    venster of het voorbeeld klopt niet meer. Apple mag de tijdzone
-    herschrijven zonder dat wij de afspraak opnieuw zetten.
+    It comes before the event and has a DTSTART and an RRULE of its own. Taking the
+    first line that matches would give 1970 and a series, and the window or the preview
+    would be wrong. Apple may rewrite the timezone without us writing the event again.
     """
     fields: dict[str, str] = {}
     reminder = ""
@@ -399,7 +403,7 @@ def core_of_ics(ics: str) -> dict:
             continue
         name, value = line.split(":", 1)
         key = name.split(";", 1)[0].upper()
-        # De herinnering zit in de afspraak. Zijn tekst is geen notitie.
+        # The reminder is inside the event. Its text is not a note.
         if stack[-1] == "VALARM":
             if key == "TRIGGER" and not reminder:
                 reminder = value
@@ -422,10 +426,10 @@ def core_of_ics(ics: str) -> dict:
 
 
 def same_event(wanted: dict, existing: dict) -> bool:
-    """Alleen de afspraak zelf. Een andere VTIMEZONE is geen wijziging.
+    """Only the event itself. Another VTIMEZONE is not a change.
 
-    STATUS:CANCELLED is een verwijdering die de agenda-app verbergt. Dezelfde
-    titel en tijd betekenen dan niet dat de afspraak er nog staat.
+    STATUS:CANCELLED is a deletion that the Calendar app hides. The same title and time
+    do not mean the event is still there.
     """
     if (existing.get("status") or "").upper() == "CANCELLED":
         return False

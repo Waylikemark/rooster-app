@@ -1,20 +1,21 @@
-"""Het plus/min-saldo op het scherm: wat MyManus zegt, zonder eigen berekening.
+"""The plus/minus balance on the screen: what MyManus says, without calculations of our
+own.
 
-MyManus geeft per periode het begin- en eindsaldo en de plus/min van die
-periode. Het eindsaldo van de ene periode is het beginsaldo van de volgende,
-en het saldo loopt door over de jaren. Een werkgever die het jaar op nul laat
-beginnen, laat dat in het saldo zelf zien; daar is geen instelling voor nodig.
+For each period MyManus gives the opening and closing balance and the plus/minus of that
+period. The closing balance of one period is the opening balance of the next, and the
+balance carries on over the years. An employer that starts the year at zero shows that
+in the balance itself; no setting is needed for it.
 
-Gaat het saldo meer omlaag dan de plus/min van de periode verklaart, dan is
-dat een opname of uitbetaling. MyManus geeft alleen het verschil, en dat laten
-we zien. Een lopende periode is een verwachting uit het rooster.
+When the balance drops by more than the plus/minus of the period explains, hours were
+taken or paid out. MyManus only gives the difference, and that is what we show. A
+running period is a forecast from the schedule.
 """
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
 
-# De namen die MyManus gebruikt, voor het scherm. Onbekende namen blijven staan zoals ze zijn.
+# The names MyManus uses, for the screen. Unknown names stay as they are.
 LABELS = {
     "report_period.balance_plus_minus": "Plus/min",
     "compensation": "Compensatie",
@@ -40,9 +41,10 @@ def label(name: str) -> str:
 
 
 def choose_time_balance(names: list[str], chosen: str = "") -> str | None:
-    """Het saldo dat het plus/min-saldo is: je eigen keuze, anders herkend aan de naam.
+    """The balance that is the plus/minus balance: the user's choice, otherwise
+    recognised by name.
 
-    Eén saldo zonder herkenbare naam telt ook, behalve een verlofsaldo.
+    A single balance without a recognisable name counts too, except a leave balance.
     """
     if chosen and chosen in names:
         return chosen
@@ -55,7 +57,7 @@ def choose_time_balance(names: list[str], chosen: str = "") -> str | None:
 
 
 def balance_names(summaries: list[dict]) -> list[str]:
-    """Alle saldi die MyManus geeft, behalve verlof (dat heeft een eigen tabblad)."""
+    """All balances that MyManus gives, except leave (that has its own page)."""
     seen: list[str] = []
     for s in summaries:
         for balance in s.get("balances") or []:
@@ -73,7 +75,7 @@ def _balance_of(s: dict, name: str | None) -> tuple[float | None, float | None]:
     for balance in s.get("balances") or []:
         if balance.get("name") == name:
             return balance.get("begin_minutes"), balance.get("end_minutes")
-    # Een rij van vóór 1.15.0 heeft alleen het plus/min-saldo, in losse kolommen.
+    # A row from before 1.15.0 only has the plus/minus balance, in separate columns.
     if not s.get("balances"):
         return s.get("manus_begin_minutes"), s.get("manus_end_minutes")
     return None, None
@@ -94,7 +96,8 @@ def _period(s: dict, name: str | None, today: date) -> dict:
         "name": s.get("name") or "",
         "first_day": s.get("first_day"),
         "last_day": s.get("last_day"),
-        # Zonder vlag (van vóór 1.15.0) telt een periode die nog niet is afgelopen als verwachting.
+        # Without a flag (from before 1.15.0) a period that has not ended yet counts as
+        # a forecast.
         "closed": s["closed"] if s.get("closed") is not None else not (s.get("last_day") and s["last_day"] > today),
         "begin": _hours(begin),
         "end": _hours(end),
@@ -114,10 +117,10 @@ def view(
     chosen: str = "",
     extra: list[str] | None = None,
 ) -> dict | None:
-    """None als MyManus geen plus/min-saldo geeft: dan toont het scherm een uitleg."""
+    """None when MyManus gives no plus/minus balance: the screen then explains why."""
     name = choose_time_balance(balance_names(summaries), chosen)
     if name is None and any(s.get("manus_end_minutes") is not None for s in summaries):
-        name = ""  # alleen de losse kolommen van een oudere versie
+        name = ""  # only the separate columns of an older version
     if name is None:
         return None
     periods = [

@@ -4,9 +4,9 @@
 # ==============================================================================
 declare log_level
 
-# Buiten Home Assistant (een smoke test, of lokaal) is er geen Supervisor.
-# De app leest /data/options.json zelf; dit script hoeft het wachtwoord
-# niet op de commandoregel te zetten.
+# Outside Home Assistant (a smoke test, or locally) there is no Supervisor.
+# The app reads /data/options.json itself, so this script does not have to put
+# the password on the command line.
 if [ -n "${SUPERVISOR_TOKEN:-}" ]; then
     log_level="$(bashio::config 'log_level' 'info')"
 else
@@ -17,12 +17,12 @@ export LOG_LEVEL="${log_level}"
 export DATA_DIR="/data"
 export PORT="8099"
 
-# Zonder TZ telt de container in UTC. Dan is het na middernacht in Nederland
-# voor de app nog de vorige dag, en klopt "eerstvolgende dienst" niet.
+# Without TZ the container counts in UTC. After midnight in the Netherlands it
+# is still the previous day for the app then, and the next shift is wrong.
 if [ -z "${TZ:-}" ]; then
     export TZ="Europe/Amsterdam"
 fi
 
-bashio::log.info "Rooster wordt gestart op poort ${PORT}..."
+bashio::log.info "Starting Rooster on port ${PORT}..."
 
 exec python3 /opt/app/main.py

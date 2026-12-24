@@ -1,8 +1,8 @@
-"""Instellingen voor alle agenda's, en de Home Assistant-agenda beheren.
+"""Settings that apply to every calendar, and managing the Home Assistant calendar.
 
-De titel van een afspraak en de verlofkeuze gelden voor iCloud én voor
-Home Assistant. Het werk dat lang kan duren draait in dezelfde
-achtergrondtaak als bij iCloud, met dezelfde voortgangsbalk en hetzelfde slot.
+The event title and the leave choice apply to both iCloud and Home Assistant. Work that
+can take long runs in the same background task as iCloud, with the same progress bar and
+the same lock.
 """
 from __future__ import annotations
 
@@ -54,16 +54,16 @@ def _running() -> bool:
     return icloud_admin._running()
 
 
-# --- Werk op de achtergrond -----------------------------------------------------
+# --- Background work -------------------------------------------------------------
 
 def _update(again: bool = False):
-    """Zet alle agenda's die aan staan gelijk aan het rooster."""
+    """Make every enabled calendar match the schedule."""
     def job() -> str:
         delen: list[str] = []
         errors: list[str] = []
         now = icloud_admin._now
         if icloud_admin.connection_state() == "active":
-            icloud_admin._put(phase="iCloud-agenda bijwerken", done=0, total=0)
+            icloud_admin._set_task(phase="iCloud-agenda bijwerken", done=0, total=0)
             report = mirror_to_icloud(storage, now().date(), again=again, progress=icloud_admin._progress)
             if report.get("completed"):
                 delen.append(icloud_text(report) + ".")
@@ -72,7 +72,7 @@ def _update(again: bool = False):
             else:
                 errors.append(report.get("error") or "De agenda bij Apple is niet bijgewerkt.")
         if available() and storage.read_ha()["enabled"]:
-            icloud_admin._put(phase="Home Assistant-agenda bijwerken", done=0, total=0)
+            icloud_admin._set_task(phase="Home Assistant-agenda bijwerken", done=0, total=0)
             report = mirror_to_ha(storage, now().date(), again=again, progress=icloud_admin._progress)
             if report.get("completed"):
                 delen.append(ha_text(report) + ".")
@@ -90,7 +90,7 @@ def _disable_ha_job(entity: str):
     def job() -> str:
         deleted = 0
         if entity:
-            icloud_admin._put(phase="Afspraken uit de agenda verwijderen")
+            icloud_admin._set_task(phase="Afspraken uit de agenda verwijderen")
             try:
                 result = delete_own_events(storage, entity, progress=icloud_admin._progress)
             except HaError as error:
@@ -103,12 +103,12 @@ def _disable_ha_job(entity: str):
                     f"Uitzetten is afgebroken: {deleted} van {result['found']} afspraken zijn gewist, de rest niet. "
                     f"{result['errors'][0]}", ["again", "disable_ha_keep_events", "dismiss"])
         storage.write_ha({"enabled": False})
-        storage.put_ha_status()
+        storage.set_ha_status()
         return f"De Home Assistant-agenda staat uit. {deleted} afspraken zijn gewist. De agenda zelf blijft in Home Assistant staan."
     return job
 
 
-# --- Gedeelde instellingen ------------------------------------------------------
+# --- Shared settings -------------------------------------------------------------
 
 def _after_change(notice: str):
     if not context()["calendars_active"]:
@@ -124,7 +124,7 @@ def _after_change(notice: str):
 @bp.route("/settings/calendars/save", methods=["POST"])
 def save():
     if request.form.get("reset"):
-        storage.put_icloud_title(None)
+        storage.set_icloud_title(None)
         storage.meta_set("leave_to_calendar", "1" if request.form.get("leave") else "0")
         return _after_change("De titel staat weer op de standaard.")
     text = (request.form.get("title") or "").strip()
@@ -132,7 +132,7 @@ def save():
     if error:
         flash(error, "error")
         return _back()
-    storage.put_icloud_title(text)
+    storage.set_icloud_title(text)
     storage.meta_set("leave_to_calendar", "1" if request.form.get("leave") else "0")
     return _after_change("Opgeslagen.")
 
@@ -145,7 +145,7 @@ def refill():
     return _back()
 
 
-# --- Home Assistant-agenda ------------------------------------------------------
+# --- Home Assistant calendar -----------------------------------------------------
 
 @bp.route("/settings/calendars/ha/enable", methods=["POST"])
 def enable_ha():
@@ -189,7 +189,7 @@ def ha_name():
         return redirect(url_for("calendars.edit_ha_name"))
     conf = storage.read_ha()
     if not conf["entity"]:
-        # Nog geen agenda: de naam wordt gebruikt zodra hij wordt gemaakt.
+        # No calendar yet: the name is used as soon as it is created.
         storage.write_ha({"name": name})
         flash(f"Opgeslagen. De agenda heet {name} zodra hij wordt gemaakt.", "success")
         return _back()

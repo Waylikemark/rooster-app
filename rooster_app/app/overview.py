@@ -1,7 +1,7 @@
-"""Wat de kalender van het tabblad Rooster nodig heeft: diensten per maand.
+"""What the calendar on the schedule page needs: shifts per month.
 
-Hier staan alleen de dienstkaarten en de maandkalender; de uren en het saldo
-komen van MyManus (tabblad Plus/min).
+Only the shift cards and the month grid are here; hours and balances come from MyManus
+(the balance page).
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ def shift_card(shift: dict, today: date) -> dict:
     }
 
 
-def month_weeks(year: int, month: int, shifts: list[dict], today: date) -> dict:
-    """Titel, buurmaanden en de dienstkaarten van één kalendermaand."""
+def month_overview(year: int, month: int, shifts: list[dict], today: date) -> dict:
+    """Title, neighbouring months and the shift cards of one calendar month."""
     previous = shift_month(year, month, -1)
     next_ = shift_month(year, month, 1)
     return {
@@ -41,11 +41,11 @@ def month_weeks(year: int, month: int, shifts: list[dict], today: date) -> dict:
         "title": month_name(year, month),
         "previous": f"{previous[0]:04d}-{previous[1]:02d}",
         "next": f"{next_[0]:04d}-{next_[1]:02d}",
-        "shifts": [shift_card(d, today) for d in from_month(shifts, year, month)],
+        "shifts": [shift_card(d, today) for d in in_month(shifts, year, month)],
     }
 
 
-def from_month(shifts, year, month):
+def in_month(shifts, year, month):
     return sorted(
         (d for d in shifts if d["date"].year == year and d["date"].month == month),
         key=lambda d: (d["date"], d["start_minutes"]),

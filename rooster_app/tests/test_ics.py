@@ -1,4 +1,4 @@
-"""ICS voor de gedeelde agenda: titels, stabiele UID's en verlof."""
+"""ICS for the shared calendar: titles, stable UIDs and leave."""
 from datetime import date, datetime, timezone
 
 from ics import (
@@ -39,9 +39,9 @@ def _ics(shift=None, leave=None, reminder_hours=2, now=None):
     return ics
 
 
-def test_titel_is_eindtijd_en_notitie_volgt_het_vaste_formaat():
-    # 10:00–17:00 met 45 minuten pauze is 6 uur 15 werken. De titel noemt
-    # alleen het einde, zoals de afspraken die er al stonden.
+def test_the_title_is_the_end_time_and_the_note_has_the_fixed_format():
+    # 10:00-17:00 with a 45 minute break is 6 hours 15 of work. The title only mentions
+    # the end, like the events that were already there.
     shift = _shift(
         start_minutes=10 * 60,
         end_minutes=17 * 60,
@@ -67,13 +67,13 @@ def test_titel_is_eindtijd_en_notitie_volgt_het_vaste_formaat():
     assert "\nURL:" not in ics
 
 
-def test_zonder_herinnering_geen_alarm():
+def test_without_a_reminder_there_is_no_valarm():
     ics = _ics(_shift(), reminder_hours=0)
     assert "VALARM" not in ics
     assert core_of_ics(ics)["reminder"] == ""
 
 
-def test_uid_blijft_gelijk_tussen_twee_keer_genereren():
+def test_the_uid_is_the_same_when_generated_twice():
     first = _ics(_shift(), now=NOW)
     second = _ics(_shift(), now=NOW)
     assert first == second
@@ -81,19 +81,19 @@ def test_uid_blijft_gelijk_tussen_twee_keer_genereren():
     assert uid_for_icloud(shift_uid(date(2026, 10, 10)), MARKER) in first
 
 
-def test_uid_blijft_als_alleen_de_tijd_schuift():
+def test_the_uid_stays_when_only_the_time_moves():
     assert shift_uid(date(2026, 10, 10), "42") == "dienst-2026-10-10-id-42@rooster-app"
     assert shift_uid(date(2026, 10, 10), None, 1).endswith("nr-1@rooster-app")
     assert shift_uid(date(2026, 10, 10), None, 1) != shift_uid(date(2026, 10, 10), None, 2)
 
 
-def test_kern_leest_de_afspraak_niet_de_tijdzone():
+def test_the_core_reads_the_event_and_not_the_timezone():
     ics = _ics(_shift(), now=NOW)
     core = core_of_ics(ics)
     assert core["start"] == "20261010T090000"
     assert core["finish"] == "20261010T180000"
     assert "1970" not in core["start"]
-    # De tijdzone staat vóór de afspraak en heeft zelf een DTSTART.
+    # The timezone comes before the event and has a DTSTART of its own.
     family = "\r\n".join([
         "BEGIN:VCALENDAR",
         "BEGIN:VTIMEZONE",
@@ -112,14 +112,14 @@ def test_kern_leest_de_afspraak_niet_de_tijdzone():
     assert "1970" not in core_of_ics(family)["start"]
 
 
-def test_zelfde_afspraak_negeert_de_tijdzone():
+def test_same_event_ignores_the_timezone():
     ics = _ics(_shift(), now=NOW)
     others = ics.replace("TZOFFSETFROM:+0100", "TZOFFSETFROM:+0059", 1)
     assert ics != others
     assert same_event(core_of_ics(ics), core_of_ics(others))
 
 
-def test_verlof_is_een_hele_dag_tot_en_met_de_laatste_dag():
+def test_leave_is_a_whole_day_up_to_and_including_the_last_day():
     ics = _ics(leave={
         "first_day": date(2026, 11, 4),
         "last_day": date(2026, 11, 5),
@@ -146,7 +146,7 @@ def test_verlof_is_een_hele_dag_tot_en_met_de_laatste_dag():
     assert f"X-ROOSTER-APP:{MARKER}" in ics
 
 
-def test_deeldagverlof_heeft_een_tijd_en_geen_herinnering():
+def test_partial_leave_has_a_time_and_no_reminder():
     ics = _ics(leave={
         "first_day": date(2026, 10, 10),
         "last_day": date(2026, 10, 12),
@@ -168,27 +168,27 @@ def test_deeldagverlof_heeft_een_tijd_en_geen_herinnering():
     assert core_of_ics(ics)["description"].split("\n") == ["Soort: Vakantie", "", MARKING]
 
 
-def test_komma_en_puntkomma_worden_geescaped():
+def test_commas_and_semicolons_are_escaped():
     ics = _ics(_shift(department="Verkoop, kassa; balie"))
     flat = "\n".join(unfold_ics(ics))
     assert "Verkoop\\, kassa\\; balie" in flat
     assert core_of_ics(ics)["description"].split("\n")[1] == "Afdeling: 07 - Verkoop, kassa; balie"
 
 
-def test_nachtdienst_eindigt_de_volgende_dag():
+def test_a_night_shift_ends_the_next_day():
     ics = _ics(_shift(start_minutes=22 * 60, end_minutes=2 * 60))
     assert "DTEND;TZID=Europe/Amsterdam:20261011T020000" in ics
     assert core_of_ics(ics)["summary"].startswith("02:00 - ")
 
 
-def test_einde_op_2400_is_middernacht_de_volgende_dag():
+def test_an_end_at_2400_is_midnight_the_next_day():
     ics = _ics(_shift(start_minutes=16 * 60, end_minutes=24 * 60), now=NOW)
     assert "DTSTART;TZID=Europe/Amsterdam:20261010T160000" in ics
     assert "DTEND;TZID=Europe/Amsterdam:20261011T000000" in ics
     assert "DTSTAMP:20261010T083000Z" in ics
 
 
-def test_titelveld_uren_is_uu_mm():
+def test_the_title_field_uren_is_hh_mm():
     import event_title
 
     values = event_title.values({"start_minutes": 540, "end_minutes": 1020, "total_minutes": 450, "break_minutes": 30})

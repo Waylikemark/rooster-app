@@ -1,4 +1,4 @@
-"""Pagina's en ingress. Een periode toont alleen de uren van die periode."""
+"""Pages and ingress."""
 import pathlib
 import pytest
 from datetime import date
@@ -26,7 +26,7 @@ def _october_shift():
     }])
 
 
-def test_kalender_standaard_maand_en_wisselen_met_geselecteerde_datum(client, monkeypatch):
+def test_the_calendar_opens_on_the_month_and_switches_with_the_chosen_date(client, monkeypatch):
     import main
 
     monkeypatch.setattr(main, "today", lambda: date(2026, 10, 10))
@@ -45,7 +45,7 @@ def test_kalender_standaard_maand_en_wisselen_met_geselecteerde_datum(client, mo
     assert "view=day&amp;date=2026-09-01" in html
 
 
-def test_week_en_dag_tonen_diensten_over_jaargrens_en_navigeren(client, monkeypatch):
+def test_week_and_day_show_shifts_across_new_year_and_navigate(client, monkeypatch):
     import main
 
     monkeypatch.setattr(main, "today", lambda: date(2027, 1, 1))
@@ -82,7 +82,7 @@ def test_week_en_dag_tonen_diensten_over_jaargrens_en_navigeren(client, monkeypa
     assert 'aria-current="page">Dag</a>' in html
 
 
-def test_dagweergave_toont_verlof_en_verbergt_weggevallen_dienst(client):
+def test_the_day_view_shows_leave_and_hides_the_cancelled_shift(client):
     _october_shift()
     storage.replace_leave_of_years([2026], [{
         "first_day": date(2026, 10, 11), "last_day": date(2026, 10, 11),
@@ -95,7 +95,7 @@ def test_dagweergave_toont_verlof_en_verbergt_weggevallen_dienst(client):
     assert "10:00–16:00" not in html
 
 
-def test_weekweergave_toont_aangevraagd_en_gedeeltelijk_verlof(client):
+def test_the_week_view_shows_requested_and_partial_leave(client):
     _october_shift()
     storage.replace_leave_of_years([2026], [
         {
@@ -114,18 +114,18 @@ def test_weekweergave_toont_aangevraagd_en_gedeeltelijk_verlof(client):
     assert "Verlof aangevraagd" in html
 
 
-def test_kalender_weigert_ongeldige_weergave_of_datum(client):
+def test_the_calendar_refuses_an_invalid_view_or_date(client):
     for query in ("view=jaar", "view=day&date=2026-02-30", "view=week&date=0001-01-01"):
         assert client.get("/?" + query, headers=INGRESS).status_code == 400
 
 
-def test_zonder_ingress_geen_dashboard(client):
+def test_without_ingress_there_is_no_dashboard(client):
     answer = client.get("/")
     assert answer.status_code == 403
     assert "sidebar" in answer.get_data(as_text=True)
 
 
-def test_vervalste_header_van_buiten_het_netwerk_komt_er_niet_in(client):
+def test_a_forged_header_from_outside_the_network_does_not_get_in(client):
     answer = client.get(
         "/",
         headers={"X-Ingress-Path": "/api/hassio_ingress/abc"},
@@ -134,22 +134,23 @@ def test_vervalste_header_van_buiten_het_netwerk_komt_er_niet_in(client):
     assert answer.status_code == 403
 
 
-def test_ingress_prefix_komt_in_de_links(client):
+def test_the_ingress_prefix_is_in_the_links(client):
     answer = client.get("/", headers={"X-Ingress-Path": "/api/hassio_ingress/abc"})
     html = answer.get_data(as_text=True)
     assert answer.status_code == 200
     assert 'href="/api/hassio_ingress/abc/settings"' in html
 
 
-def test_agendafeed_bestaat_niet(client):
-    # Zonder zijbalk blijft de poortwachter dicht. Mét zijbalk is er geen route.
+def test_the_calendar_feed_does_not_exist(client):
+    # Without the sidebar the gatekeeper stays closed. With the sidebar there is no
+    # route.
     assert client.get("/calendar/secret.ics").status_code == 403
     answer = client.get("/calendar/secret.ics", headers=INGRESS)
     assert answer.status_code == 404
     assert b"BEGIN:VCALENDAR" not in answer.data
 
 
-def test_vernieuwen_zonder_gegevens_gaat_niet_naar_buiten(client):
+def test_a_sync_without_credentials_does_not_go_outside(client):
     page = client.get("/settings", headers=INGRESS)
     token = csrf_from(page.get_data(as_text=True))
     answer = client.post(
@@ -161,15 +162,15 @@ def test_vernieuwen_zonder_gegevens_gaat_niet_naar_buiten(client):
     assert "gebruikersnaam" in answer.get_data(as_text=True)
 
 
-def test_post_zonder_csrf_wordt_geweigerd(client):
+def test_a_post_without_csrf_is_refused(client):
     answer = client.post("/sync", data={}, headers=INGRESS)
     assert answer.status_code == 400
 
 
-def test_instellingen_passen_op_een_smal_scherm(client):
-    """iOS geeft een datumveld een eigen minimumbreedte. De stylesheet moet
-    die breedte breken, de waarde links zetten, en in de zijbalk geen extra
-    strook boven de balk laten.
+def test_the_settings_fit_on_a_narrow_screen(client):
+    """iOS gives a date field a minimum width of its own. The stylesheet must break that
+    width, align the value left, and leave no extra strip above the bar in the
+    sidebar.
     """
     layout = (ROOT / "rooster_app" / "app" / "templates" / "_layout.html").read_text(encoding="utf-8")
     assert "minmax(0, 1fr)" in layout
@@ -190,18 +191,17 @@ def test_instellingen_passen_op_een_smal_scherm(client):
     assert 'class="in-ingress"' not in outside.get_data(as_text=True)
 
 
-def test_versie_in_config_en_code_zijn_dezelfde():
+def test_the_version_in_config_and_code_is_the_same():
     import main
 
     text = (ROOT / "rooster_app" / "config.yaml").read_text(encoding="utf-8")
     assert f'version: "{main.VERSION}"' in text
 
 
-def test_ingress_blijft_op_de_standaardpoort_zonder_open_poort():
-    """8099 is de standaard ingress-poort. Die niet herhalen in config.yaml,
-    anders wijst de add-on linter hem af. De app moet daar wel op luisteren.
-    Een gepubliceerde poort was er voor de agendalink; die is weg. De
-    smoke-test mapt 8099 alleen om de zijbalk te kunnen bereiken.
+def test_ingress_stays_on_the_default_port_without_an_open_port():
+    """8099 is the default ingress port. Do not repeat it in config.yaml, the add-on
+    linter rejects that. The app must listen on it. The smoke test maps 8099 only to
+    be able to reach the sidebar.
     """
     config = (ROOT / "rooster_app" / "config.yaml").read_text(encoding="utf-8")
     without_comments = "\n".join(line.split("#", 1)[0] for line in config.splitlines())
@@ -221,7 +221,7 @@ def test_ingress_blijft_op_de_standaardpoort_zonder_open_poort():
     assert "calendar_feed" not in smoke
 
 
-def test_ingress_alleen_het_proxy_adres():
+def test_ingress_only_from_the_proxy_address():
     from main import DEFAULT_INGRESS, sender_allowed, networks_from
 
     assert DEFAULT_INGRESS == "172.30.32.2"
@@ -235,7 +235,7 @@ def test_ingress_alleen_het_proxy_adres():
     assert 'ip_network("172.30.32.0/23")' not in source
 
 
-def test_week_toont_dienst_en_deeldagverlof_apart(client):
+def test_the_week_shows_a_shift_and_partial_leave_separately(client):
     from ics import shift_uid
 
     storage.save_shifts([{
@@ -269,13 +269,13 @@ def test_week_toont_dienst_en_deeldagverlof_apart(client):
     assert "Vrij vanaf 18:00" in html
 
 
-def test_instellingen_toont_geen_tarief_uit_het_rooster(client):
+def test_settings_shows_no_rate_from_the_schedule(client):
     html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     assert "Overnemen" not in html
     assert "per uur vanaf" not in html
 
 
-def test_geheim_staat_vanaf_het_aanmaken_op_0600():
+def test_the_secret_file_is_0600_from_the_start():
     import os
 
     old = os.umask(0)
@@ -287,7 +287,7 @@ def test_geheim_staat_vanaf_het_aanmaken_op_0600():
     assert mode == 0o600
 
 
-def test_uu_mm_laat_halve_minuten_vallen_zoals_mymanus():
+def test_hh_mm_drops_half_minutes_like_mymanus():
     from main import _hh_mm
 
     assert _hh_mm(Decimal("9.375")) == "9:22"
@@ -296,7 +296,7 @@ def test_uu_mm_laat_halve_minuten_vallen_zoals_mymanus():
     assert _hh_mm(0) == "0:00"
 
 
-def test_de_klok_laat_minuten_staan_zoals_mymanus():
+def test_the_clock_keeps_minutes_like_mymanus():
     from main import _clock_minutes, _hours
 
     assert _clock_minutes(7718) == "128:38"
@@ -306,7 +306,7 @@ def test_de_klok_laat_minuten_staan_zoals_mymanus():
     assert _hours(Decimal(-15) / Decimal(60), symbol=True) == "−0:15"
 
 
-def test_zonder_bedrijfsnaam_vraagt_de_sync_er_eerst_om(monkeypatch):
+def test_without_a_company_name_the_sync_asks_for_it_first(monkeypatch):
     import manus
     import sync
     from manus import ManusError

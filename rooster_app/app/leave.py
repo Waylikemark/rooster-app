@@ -1,16 +1,16 @@
-"""Het verlof op het scherm: wat MyManus zegt, zonder eigen berekening.
+"""Leave on the screen: what MyManus says, without calculations of our own.
 
-MyManus levert het saldo per rekening, met de datum waarvoor het geldt, het
-verlofjaar en of het in uren of dagen is. De app laat dat zien. Er wordt niets
-bij opgeteld of afgetrokken. Een verlofregel krijgt alleen uren als MyManus
-ze bij die regel zet; anders staat er geen getal.
+MyManus gives the balance per account, with the date it applies to, the leave year and
+whether it is in hours or days. The app shows that and adds or subtracts nothing. A line
+of leave only gets hours when MyManus puts them on that line; otherwise there is no
+number.
 """
 from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
 
-# (label, sleutel in het saldoblok)
+# (label, key in the balance block)
 ROWS = (
     ("Meegenomen", "start"),
     ("Opbouw", "entitlement"),
@@ -27,11 +27,10 @@ def week_key(day: date) -> str:
 
 
 def weeks_needed(leaves: list[dict], from_: date, today: date) -> list[tuple[int, int]]:
-    """De afgelopen ISO-weken waarin verlof valt, nieuwste eerst.
+    """The past ISO weeks that contain leave, newest first.
 
-    Alleen weken die helemaal voorbij zijn: een week die nog loopt, kan nog
-    veranderen. Afgesloten weken veranderen niet meer, dus die hoeven maar
-    één keer opgehaald.
+    Only weeks that are completely over: a week that is still running can change. Past
+    weeks do not change any more, so they only have to be fetched once.
     """
     weeks: set[tuple[int, int]] = set()
     for leave in leaves:
@@ -51,7 +50,7 @@ def _date(text) -> date | None:
         return None
 
 
-def _cel(block: dict | None, key: str) -> dict | None:
+def _cell(block: dict | None, key: str) -> dict | None:
     value = (block or {}).get(key)
     if not isinstance(value, dict):
         return None
@@ -64,16 +63,16 @@ def _cel(block: dict | None, key: str) -> dict | None:
     }
 
 
-def _zero(cel: dict | None) -> bool:
-    if cel is None:
+def _zero(cell: dict | None) -> bool:
+    if cell is None:
         return True
-    return all(not (value or 0) for value in cel.values())
+    return all(not (value or 0) for value in cell.values())
 
 
 def _rows(current: dict | None, finish: dict | None) -> list[dict]:
     out = []
     for label, key in ROWS:
-        now, soon = _cel(current, key), _cel(finish, key)
+        now, soon = _cell(current, key), _cell(finish, key)
         if key != "end" and _zero(now) and _zero(soon):
             continue
         same = now is not None and now == soon
@@ -82,12 +81,12 @@ def _rows(current: dict | None, finish: dict | None) -> list[dict]:
 
 
 def _hours_from_schedule(leave: dict, days: dict, done: set, first_day: date | None = None, last_day: date | None = None) -> tuple[int | None, list[dict]]:
-    """De uren van een verlofregel uit het rooster, en per dag.
+    """The hours of a line of leave from the schedule, and per day.
 
-    Een dag met verlof staat in het rooster met de uren die je die dag had
-    moeten werken; die uren gaan van het saldo af. Staan niet alle weken van
-    de regel al binnen, of is een dag maar gedeeltelijk verlof, dan geven we
-    geen totaal: liever geen getal dan een verkeerd getal.
+    A day of leave is in the schedule with the hours you should have worked that day;
+    those hours are taken from the balance. When not all weeks of the line are in yet,
+    or a day is only partly leave, we return no total: no number is better than a wrong
+    one.
     """
     total, per_day, full = 0, [], True
     day = max(leave["first_day"], first_day) if first_day else leave["first_day"]
@@ -124,12 +123,11 @@ def _line(leave: dict, days: dict | None = None, done: set | None = None, first_
 
 
 def _per_period(earlier: list[dict], periods: list[dict], year_start: date, year_end: date, boundary: date, days=None, done=None):
-    """Het opgenomen verlof per salarisperiode van MyManus.
+    """The leave taken per salary period of MyManus.
 
-    De uren per periode staan in de samenvatting van MyManus (vacationUsed) en
-    zijn dus echte uren, geen schatting. Een verlofregel die over twee periodes
-    loopt, staat bij allebei. Alleen periodes die al zijn afgesloten tellen mee:
-    een periode die nog loopt, heeft nog geen vaststaande uren.
+    The hours per period are in the summary of MyManus (vacationUsed), so they are real
+    hours and not an estimate. A line of leave that spans two periods is listed in both.
+    Only periods that are closed count: a running period has no final hours yet.
     """
     groups = []
     used: set[int] = set()
@@ -166,7 +164,7 @@ def _per_period(earlier: list[dict], periods: list[dict], year_start: date, year
 
 
 def view(balance: dict | None, leaves: list[dict], today: date, periods: list[dict] | None = None, leave_days: dict | None = None) -> dict | None:
-    """None als MyManus geen saldo geeft: dan toont het scherm een uitleg."""
+    """None when MyManus gives no balance: the screen then explains why."""
     if not balance:
         return None
     poll = _date(balance.get("reference_date"))
@@ -195,13 +193,13 @@ def view(balance: dict | None, leaves: list[dict], today: date, periods: list[di
         "year_start": year_start,
         "year_end": year_end,
         "not_calculated": bool(balance.get("not_calculated")),
-        "now": _cel(current, "end"),
-        "finish": _cel(finish, "end"),
+        "now": _cell(current, "end"),
+        "finish": _cell(finish, "end"),
         "rows": _rows(current, finish),
         "accounts": accounts if len(accounts) > 1 else [],
         "earlier": [_line(v, days, done) for v in earlier],
         "groups": groups,
         "without_period": without,
-        "taken": _cel(current, "used"),
+        "taken": _cell(current, "used"),
         "later": [_line(v, days, done) for v in later],
     }

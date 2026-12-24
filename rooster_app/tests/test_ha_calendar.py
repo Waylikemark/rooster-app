@@ -1,4 +1,4 @@
-"""De Home Assistant-agenda, tegen een nagebootste Home Assistant (REST en websocket)."""
+"""The Home Assistant calendar, against a simulated Home Assistant (REST and websocket)."""
 from __future__ import annotations
 
 import json
@@ -18,10 +18,12 @@ AMS = ZoneInfo("Europe/Amsterdam")
 
 
 class FakeHa:
-    """Een Home Assistant met agenda's, een config flow voor Lokale agenda en een websocket."""
+    """A Home Assistant with calendars, a config flow for the Local calendar and a
+    websocket.
+    """
 
     def __init__(self, calendars=None, access=True):
-        self.calendars = calendars if calendars is not None else {}  # entity -> {"naam", "functies", "events": {uid: dict}}
+        self.calendars = calendars if calendars is not None else {}  # entity -> {"name", "features", "events": {uid: dict}}
         self.access = access
         self.counter = 0
         self.flows = {}
@@ -127,7 +129,7 @@ def _calendar(name="Werk", job_titles=7, events=None):
     return {"name": name, "job_titles": job_titles, "events": events or {}}
 
 
-def test_nieuwe_agenda_krijgt_werk_plus_bedrijfsnaam():
+def test_a_new_calendar_is_called_werk_plus_the_company_name():
     import pathlib
     pathlib.Path(storage.DATA_DIR, "options.json").write_text(json.dumps({"tenant": "odido"}))
     assert storage.ha_default_name() == "Werk Odido"
@@ -143,11 +145,11 @@ def test_nieuwe_agenda_krijgt_werk_plus_bedrijfsnaam():
     assert "Uurcode" not in event["description"] and event["description"].rstrip().endswith("]")
 
 
-def test_zonder_bedrijfsnaam_is_de_naam_werk():
+def test_without_a_company_name_it_is_called_werk():
     assert storage.ha_default_name() == "Werk"
 
 
-def test_een_bestaande_agenda_met_die_naam_wordt_gebruikt_en_niet_dubbel_gemaakt():
+def test_an_existing_calendar_with_that_name_is_used_and_not_duplicated():
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     storage.save_shifts([_shift()])
     mirror_to_ha(storage, TODAY, client=_client(ha))
@@ -155,7 +157,7 @@ def test_een_bestaande_agenda_met_die_naam_wordt_gebruikt_en_niet_dubbel_gemaakt
     assert len(ha.own("calendar.werk")) == 1
 
 
-def test_tweede_ronde_doet_niets_en_een_wijziging_werkt_bij_en_verwijdert():
+def test_a_second_round_does_nothing_and_a_change_updates_and_deletes():
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     storage.save_shifts([_shift(), _shift(date(2026, 10, 15))])
     mirror_to_ha(storage, TODAY, client=_client(ha))
@@ -163,7 +165,7 @@ def test_tweede_ronde_doet_niets_en_een_wijziging_werkt_bij_en_verwijdert():
     report = mirror_to_ha(storage, TODAY, client=_client(ha))
     assert (report["created"], report["updated"], report["deleted"]) == (0, 0, 0)
     assert len(ha.commands) == n
-    storage.put_icloud_title("Werken {filiaal}")
+    storage.set_icloud_title("Werken {filiaal}")
     report = mirror_to_ha(storage, TODAY, client=_client(ha))
     assert report["updated"] == 2
     assert {e["summary"] for e in ha.own("calendar.werk").values()} == {"Werken Sittard"}
@@ -174,7 +176,7 @@ def test_tweede_ronde_doet_niets_en_een_wijziging_werkt_bij_en_verwijdert():
     assert report["deleted"] == 1 and len(ha.own("calendar.werk")) == 1
 
 
-def test_eigen_afspraken_van_de_gebruiker_blijven_staan():
+def test_the_users_own_events_stay():
     own = {"x1": {"summary": "Tandarts", "description": "", "dtstart": "2026-10-14T10:00:00+02:00", "dtend": "2026-10-14T11:00:00+02:00"}}
     ha = FakeHa({"calendar.werk": _calendar("Werk", events=own)})
     storage.save_shifts([_shift()])
@@ -186,7 +188,7 @@ def test_eigen_afspraken_van_de_gebruiker_blijven_staan():
     assert list(ha.calendars["calendar.werk"]["events"]) == ["x1"]
 
 
-def test_verlof_gaat_alleen_mee_als_dat_aanstaat_en_is_een_hele_dag():
+def test_leave_only_goes_along_when_enabled_and_is_a_whole_day():
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     storage.replace_leave_of_years([2026], [_leave()])
     mirror_to_ha(storage, TODAY, client=_client(ha))
@@ -200,7 +202,7 @@ def test_verlof_gaat_alleen_mee_als_dat_aanstaat_en_is_een_hele_dag():
     assert ha.own("calendar.werk") == {}
 
 
-def test_uurcodefilter_geldt_ook_voor_de_ha_agenda():
+def test_the_hour_code_filter_also_applies_to_the_ha_calendar():
     storage.save_shifts([_shift(hour_code_id=7), _shift(date(2026, 10, 15))])
     with storage.connection() as conn:
         conn.execute("INSERT INTO hour_codes (id, code, name, present) VALUES (7, 'PM', 'Opname min', 0)")
@@ -209,7 +211,7 @@ def test_uurcodefilter_geldt_ook_voor_de_ha_agenda():
     assert len(ha.own("calendar.werk")) == 1
 
 
-def test_uit_stuurt_niets_en_zonder_addon_ook_niet(monkeypatch):
+def test_disabled_sends_nothing_and_neither_does_a_missing_addon(monkeypatch):
     ha = FakeHa()
     storage.write_ha({"enabled": False})
     assert mirror_to_ha(storage, TODAY, client=_client(ha)) == {"completed": False}
@@ -218,21 +220,21 @@ def test_uit_stuurt_niets_en_zonder_addon_ook_niet(monkeypatch):
     assert mirror_to_ha(storage, TODAY) == {"completed": False}
 
 
-def test_geen_toegang_geeft_een_duidelijke_melding_en_geen_crash():
+def test_no_access_gives_a_clear_message_and_no_crash():
     ha = FakeHa(access=False)
     report = mirror_to_ha(storage, TODAY, client=_client(ha))
     assert report["completed"] is False and "toestemming" in report["error"]
     assert "toestemming" in storage.read_ha_status()["error"]
 
 
-def test_agenda_zonder_schrijfrechten_wordt_geweigerd():
+def test_a_calendar_without_write_access_is_refused():
     ha = FakeHa({"calendar.feestdagen": _calendar("Feestdagen", job_titles=0)})
     storage.write_ha({"entity": "calendar.feestdagen"})
     report = mirror_to_ha(storage, TODAY, client=_client(ha))
     assert report["completed"] is False and "geen afspraken" in report["error"]
 
 
-def test_een_dubbele_eigen_afspraak_gaat_weg():
+def test_a_duplicate_event_of_ours_is_removed():
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     storage.save_shifts([_shift()])
     mirror_to_ha(storage, TODAY, client=_client(ha))
@@ -242,7 +244,7 @@ def test_een_dubbele_eigen_afspraak_gaat_weg():
     assert report["deleted"] == 1 and len(ha.own("calendar.werk")) == 1
 
 
-def test_uitzetten_wist_alleen_eigen_afspraken():
+def test_disabling_only_removes_our_own_events():
     own = {"x1": {"summary": "Tandarts", "description": "", "dtstart": "2026-10-14T10:00:00+02:00", "dtend": "2026-10-14T11:00:00+02:00"}}
     ha = FakeHa({"calendar.werk": _calendar("Werk", events=own)})
     storage.save_shifts([_shift()])
@@ -252,9 +254,9 @@ def test_uitzetten_wist_alleen_eigen_afspraken():
     assert list(ha.calendars["calendar.werk"]["events"]) == ["x1"]
 
 
-# --- Pagina's -----------------------------------------------------------------
+# --- Pages --------------------------------------------------------------------
 
-def test_instellingen_toont_de_nieuwe_indeling_zonder_addon(client, monkeypatch):
+def test_settings_shows_the_layout_without_an_addon(client, monkeypatch):
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     for header in ("Rooster", "Agenda's", "iCloud", "Home Assistant-agenda", "Geavanceerd"):
@@ -265,10 +267,10 @@ def test_instellingen_toont_de_nieuwe_indeling_zonder_addon(client, monkeypatch)
     assert "iCloud-agenda zetten" not in html
 
 
-def test_titel_en_verlof_opslaan_geldt_voor_beide_agendas(client, monkeypatch):
+def test_saving_title_and_leave_applies_to_both_calendars(client, monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
     html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert "Home Assistant-agenda" in html and "Aanzetten" not in html  # standaard aan
+    assert "Home Assistant-agenda" in html and "Aanzetten" not in html  # on by default
     token = csrf_from(html)
     answer = client.post("/settings/calendars/save",
                            data={"csrf_token": token, "title": "Werken {filiaal}", "leave": "on"},
@@ -280,21 +282,21 @@ def test_titel_en_verlof_opslaan_geldt_voor_beide_agendas(client, monkeypatch):
     assert "Onbekend veld" in error.get_data(as_text=True)
 
 
-def test_ontkoppelen_van_icloud_laat_titel_en_verlof_staan():
-    storage.put_icloud_title("Werken {filiaal}")
+def test_disconnecting_icloud_keeps_title_and_leave():
+    storage.set_icloud_title("Werken {filiaal}")
     storage.meta_set("leave_to_calendar", "1")
     storage.disconnect_icloud()
     assert storage.icloud_title() == "Werken {filiaal}" and storage.leave_to_calendar() is True
 
 
-def test_uitzetten_vraagt_eerst_om_bevestiging(client, monkeypatch):
+def test_disabling_asks_for_confirmation_first(client, monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
     html = client.get("/settings/calendars/ha/disable", headers=INGRESS).get_data(as_text=True)
     assert "Home Assistant-agenda uitzetten?" in html and "Annuleren" in html
     assert storage.read_ha()["enabled"] is True
 
 
-# --- Taken op de achtergrond ------------------------------------------------------
+# --- Background tasks -------------------------------------------------------------
 
 def _wait():
     import time
@@ -323,7 +325,7 @@ def _post(client, path, **data):
     return client.post(path, data={"csrf_token": token, **data}, headers=INGRESS, follow_redirects=True)
 
 
-def test_agenda_hernoemen_past_de_naam_in_home_assistant_aan(client, monkeypatch):
+def test_renaming_the_calendar_changes_the_name_in_home_assistant(client, monkeypatch):
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     _fake_in_app(monkeypatch, ha)
     storage.write_ha({"entity": "calendar.werk", "calendar_name": "Werk"})
@@ -335,7 +337,7 @@ def test_agenda_hernoemen_past_de_naam_in_home_assistant_aan(client, monkeypatch
     assert storage.read_ha()["calendar_name"] == "Mijn werk" and storage.read_ha()["entity"] == "calendar.werk"
 
 
-def test_naam_kiezen_voor_de_agenda_er_is_wordt_gebruikt_bij_het_maken(client, monkeypatch):
+def test_a_name_chosen_before_the_calendar_exists_is_used_when_creating_it(client, monkeypatch):
     ha = FakeHa()
     _fake_in_app(monkeypatch, ha)
     _post(client, "/settings/calendars/ha/name", name="Mijn werk")
@@ -345,7 +347,7 @@ def test_naam_kiezen_voor_de_agenda_er_is_wordt_gebruikt_bij_het_maken(client, m
     assert ha.calendars["calendar.mijn_werk"]["name"] == "Mijn werk"
 
 
-def test_lege_naam_wordt_geweigerd(client, monkeypatch):
+def test_an_empty_name_is_refused(client, monkeypatch):
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     _fake_in_app(monkeypatch, ha)
     storage.write_ha({"entity": "calendar.werk"})
@@ -353,7 +355,7 @@ def test_lege_naam_wordt_geweigerd(client, monkeypatch):
     assert "Geef de agenda een naam" in html and ha.commands == []
 
 
-def test_uitzetten_wist_afspraken_en_aanzetten_vult_ze_weer(client, monkeypatch):
+def test_disabling_clears_the_events_and_enabling_fills_them_again(client, monkeypatch):
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     _fake_in_app(monkeypatch, ha)
     storage.save_shifts([_shift()])
@@ -371,7 +373,7 @@ def test_uitzetten_wist_afspraken_en_aanzetten_vult_ze_weer(client, monkeypatch)
     assert storage.read_ha()["enabled"] is True and len(ha.own("calendar.werk")) == 1
 
 
-def test_titel_wijzigen_werkt_de_ha_agenda_bij_via_de_taak(client, monkeypatch):
+def test_changing_the_title_updates_the_ha_calendar_through_the_task(client, monkeypatch):
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     _fake_in_app(monkeypatch, ha)
     storage.save_shifts([_shift()])
@@ -381,7 +383,7 @@ def test_titel_wijzigen_werkt_de_ha_agenda_bij_via_de_taak(client, monkeypatch):
     assert {e["summary"] for e in ha.own("calendar.werk").values()} == {"09:00-18:00 Sittard"}
 
 
-def test_uitzetten_zonder_toegang_geeft_de_keuze_toch_uitzetten(client, monkeypatch):
+def test_disabling_without_access_offers_to_disable_anyway(client, monkeypatch):
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
     _fake_in_app(monkeypatch, ha)
     storage.write_ha({"entity": "calendar.werk"})
@@ -395,14 +397,14 @@ def test_uitzetten_zonder_toegang_geeft_de_keuze_toch_uitzetten(client, monkeypa
     assert storage.read_ha()["enabled"] is False
 
 
-def test_icloud_flow_heeft_drie_stappen_zonder_titel_en_verlof(client, monkeypatch):
+def test_the_icloud_flow_has_three_steps_without_title_and_leave(client, monkeypatch):
     import icloud_admin
 
     class Fake:
         def __init__(self, *a, **k):
             pass
 
-        def calendar_listing(self):
+        def list_calendars(self):
             return [{"url": "https://caldav.icloud.com/1/", "name": "Gezin", "label": "Gezin"}]
 
     monkeypatch.setattr(icloud_admin, "IcloudClient", Fake)
@@ -412,10 +414,10 @@ def test_icloud_flow_heeft_drie_stappen_zonder_titel_en_verlof(client, monkeypat
     _post(client, "/settings/icloud/step", calendar="0", action="next")
     html = _post(client, "/settings/icloud/step", reminder_hours="3", action="next").get_data(as_text=True)
     assert "stap 3 van 3" in html and "Titel" not in html.split("stap 3 van 3")[1].split("</section>")[0]
-    assert storage.reminder_hours() == 2  # pas bij opslaan bewaard
+    assert storage.reminder_hours() == 2  # only stored on save
 
 
-def test_eerste_keer_na_de_update_vult_de_agenda_zonder_myManus(monkeypatch):
+def test_the_first_start_after_the_update_fills_the_calendar_without_mymanus(monkeypatch):
     import main
 
     ha = FakeHa({"calendar.werk": _calendar("Werk")})
@@ -427,13 +429,13 @@ def test_eerste_keer_na_de_update_vult_de_agenda_zonder_myManus(monkeypatch):
     main._ha_first_fill()
     assert len(ha.own("calendar.werk")) == 1
     n = len(ha.commands)
-    main._ha_first_fill()  # tweede keer: al gedaan
+    main._ha_first_fill()  # second time: already done
     assert len(ha.commands) == n
 
 
-def test_laatste_keer_staat_als_geleden_en_niet_als_iso(client, monkeypatch):
+def test_the_last_time_is_shown_as_ago_and_not_as_iso(client, monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
-    storage.put_ha_status(report="Klaar", latest="2026-12-19T13:04:29+01:00")
+    storage.set_ha_status(report="Klaar", latest="2026-12-19T13:04:29+01:00")
     html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     assert "T13:04:29" not in html and "geleden" in html
     assert "Laatste keer: nog niet" not in html.split("Home Assistant-agenda</summary>")[1]

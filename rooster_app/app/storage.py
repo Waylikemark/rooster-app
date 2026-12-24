@@ -1,9 +1,8 @@
-"""SQLite in /data, zodat een periode die MyManus niet meer teruggeeft blijft staan.
+"""SQLite in /data, so that a period MyManus no longer returns stays available.
 
-Een afgesloten periode verandert niet meer, dus die halen we één keer op.
-De nieuwste nog een keer: die kan net dicht zijn gegaan. Een opnieuw
-opgehaalde week vervangt wél die week: een gewijzigde dienst hoort te
-verschuiven, geen tweede afspraak te worden.
+A closed period does not change any more, so we fetch it once. The newest one again: it
+may just have been closed. A week that is fetched again does replace that week: a
+changed shift should move, not become a second event.
 """
 from __future__ import annotations
 
@@ -20,8 +19,8 @@ DB_PATH = os.path.join(DATA_DIR, "rooster.db")
 SECRET_PATH = os.path.join(DATA_DIR, "geheim.json")
 ICLOUD_PATH = os.path.join(DATA_DIR, "icloud.json")
 
-# The add-on options keep their Dutch keys: Home Assistant drops options it does
-# not find in config.yaml, so renaming them would empty everyone's login.
+# The add-on options keep their Dutch keys: Home Assistant drops options it does not
+# find in config.yaml, so renaming them would empty everyone's login.
 OPTION_USERNAME = "gebruikersnaam"
 OPTION_PASSWORD = "wachtwoord"
 
@@ -109,7 +108,7 @@ def init_db() -> None:
             );
             """
         )
-        # Een bestaande installatie heeft de deeltijd-kolommen nog niet.
+        # An existing installation does not have the partial-leave columns yet.
         leave_columns = {row[1] for row in conn.execute("PRAGMA table_info(leave)")}
         extra_leave = (
             ("from_minutes", "INTEGER"),
@@ -123,20 +122,20 @@ def init_db() -> None:
         for name, kind in extra_leave:
             if name not in leave_columns:
                 conn.execute(f"ALTER TABLE leave ADD COLUMN {name} {kind}")
-        # Codes horen bij de notitie van de agenda. Een bestaande database
-        # heeft de kolommen nog niet; de namen blijven bruikbaar zonder code.
+        # Codes belong to the note in the calendar. An existing database does not have
+        # the columns yet; the names stay usable without a code.
         shift_columns = {row[1] for row in conn.execute("PRAGMA table_info(shifts)")}
         if "store_code" not in shift_columns:
             conn.execute("ALTER TABLE shifts ADD COLUMN store_code TEXT")
         if "department_code" not in shift_columns:
             conn.execute("ALTER TABLE shifts ADD COLUMN department_code TEXT")
-        # Uurcode en isPresence uit MyManus. Leeg bij oudere rijen.
+        # Hour code and isPresence from MyManus. Empty for older rows.
         if "hour_code_id" not in shift_columns:
             conn.execute("ALTER TABLE shifts ADD COLUMN hour_code_id INTEGER")
         if "present" not in shift_columns:
             conn.execute("ALTER TABLE shifts ADD COLUMN present INTEGER")
-        # Begin- en eindsaldo uit MyManus, los van onze telling. Een
-        # installatie van vóór 1.5.0 heeft de kolommen nog niet.
+        # Opening and closing balance from MyManus. An installation from before 1.5.0
+        # does not have the columns yet.
         period_columns = {row[1] for row in conn.execute("PRAGMA table_info(period_summary)")}
         if "manus_begin_minutes" not in period_columns:
             conn.execute("ALTER TABLE period_summary ADD COLUMN manus_begin_minutes REAL")
@@ -145,16 +144,14 @@ def init_db() -> None:
         for column, kind in (("closed", "INTEGER"), ("weeks", "TEXT"), ("balances", "TEXT"), ("fetched", "TEXT")):
             if column not in period_columns:
                 conn.execute(f"ALTER TABLE period_summary ADD COLUMN {column} {kind}")
-        # Een periode van vóór 1.15.0 heeft geen vlag. Eindigt hij nog niet, dan
-        # is het een verwachting (de lopende of een komende periode), geen
-        # afgesloten overzicht.
+        # A period from before 1.15.0 has no flag. If it has not ended yet, it is a
+        # forecast (the running or a coming period) and not a closed overview.
         conn.execute(
             "UPDATE period_summary SET closed = 0 WHERE closed IS NULL AND last_day > ?",
             (date.today().isoformat(),),
         )
-        # Elke start, niet eenmalig: een sync van vóór deze versie kan de
-        # dubbele rijen al hebben gezet, en een latere start moet ze ook
-        # weghalen als ze tussendoor terugkomen.
+        # On every start, not once: a sync from before this version may have written the
+        # duplicate rows, and a later start must remove them too if they come back.
         _clear_duplicate_times(conn)
 
 
@@ -192,11 +189,11 @@ def _breaks(text: str | None) -> list[tuple[int, int]]:
 
 
 def replace_week(first_day: date, last_day: date, shifts: list[dict]) -> None:
-    """De week die net is opgehaald is de hele verzameling voor die dagen.
+    """The week that was just fetched is the complete set for those days.
 
-    Wissen op datum, niet op sleutel. De sleutel van vóór 1.3.0 zit de
-    tijden in de UID; daarna het id uit MyManus. Op sleutel bijwerken liet
-    de oude rij staan, en die telde nog een keer mee.
+    Delete by date, not by key. The key from before 1.3.0 had the times in the UID;
+    after that it is the id from MyManus. Updating by key left the old row in place, and
+    that one was counted again.
     """
     with connection() as conn:
         conn.execute("DELETE FROM shifts WHERE date >= ? AND date <= ?", (first_day.isoformat(), last_day.isoformat()))
@@ -205,12 +202,12 @@ def replace_week(first_day: date, last_day: date, shifts: list[dict]) -> None:
 
 
 def save_shifts(shifts: list[dict]) -> None:
-    """Zet diensten erbij of werk ze bij, zonder andere dagen te wissen.
+    """Add shifts or update them, without clearing other days.
 
-    Bedoeld voor de upcoming-lijst, die maar een paar dagen dekt en de rest
-    van de geschiedenis met rust moet laten. Dezelfde kloktijd op dezelfde
-    dag vervangt wel de rij die er al stond, ook als upcoming een ander id
-    gebruikt dan het weekrooster. Anders telt die dienst twee keer.
+    Meant for the upcoming list, which only covers a few days and must leave the rest of
+    the history alone. The same clock time on the same day does replace the row that was
+    there, even when upcoming uses another id than the week schedule. Otherwise that
+    shift counts twice.
     """
     if not shifts:
         return
@@ -236,7 +233,7 @@ def save_shifts(shifts: list[dict]) -> None:
 
 
 def _adopt_codes(conn: sqlite3.Connection, shift: dict) -> dict:
-    """Upcoming heeft vaak geen winkel- of afdelingscode. Die van de week blijft."""
+    """Upcoming often has no store or department code. The one from the week stays."""
     row = conn.execute(
         """
         SELECT store_code, department_code, hour_code_id, present FROM shifts
@@ -264,19 +261,19 @@ def _adopt_codes(conn: sqlite3.Connection, shift: dict) -> dict:
 
 
 def remove_duplicate_shifts() -> int:
-    """Haal rijen weg die dezelfde dag en dezelfde kloktijd zijn.
+    """Remove rows with the same day and the same clock time.
 
-    Aanroepen bij het starten. Een database van vóór de reparatie heeft de
-    oude en de nieuwe sleutel allebei, en het maandscherm telde ze samen.
+    Called at the start. A database from before the fix has both the old and the new
+    key, and the month view added them up.
     """
     with connection() as conn:
         return _clear_duplicate_times(conn)
 
 
 def _key_rank(unique_key: str, row_id: int) -> tuple:
-    """Het id uit MyManus blijft stabiel als de tijd schuift. Dat wint.
+    """The id from MyManus stays the same when the time moves. That one wins.
 
-    De oude sleutel heeft de tijden in de naam. Die rij is het restant.
+    The old key has the times in its name. That row is the leftover.
     """
     text = unique_key or ""
     if "-id-" in text:
@@ -377,7 +374,7 @@ def shifts_between(first_day: date, last_day: date) -> list[dict]:
 
 
 def _without_duplicate_times(rows: list) -> list:
-    """Leespad. De uren kloppen ook als de opruiming nog niet gedraaid heeft."""
+    """Read path. The hours are right even when the cleanup has not run yet."""
     chosen = {}
     for row in rows:
         key = (row["date"], row["start_minutes"], row["end_minutes"])
@@ -409,10 +406,10 @@ def _shift_dict(row: sqlite3.Row) -> dict:
 
 
 def replace_leave_of_years(years: list[int], leaves: list[dict]) -> None:
-    """Verlof van deze jaren vervangen, andere jaren laten staan.
+    """Replace the leave of these years and keep other years.
 
-    Een verlofjaren-antwoord is de volledige lijst van dat jaar. Wat er niet
-    meer in staat, is ingetrokken en hoort ook uit de agenda.
+    The answer for a leave year is the complete list of that year. What is no longer in
+    it was withdrawn, and should leave the calendar too.
     """
     with connection() as conn:
         for year in years:
@@ -554,14 +551,14 @@ def all_summaries() -> list[dict]:
             "manus_begin_minutes": row["manus_begin_minutes"],
             "manus_end_minutes": row["manus_end_minutes"],
             "closed": None if row["closed"] is None else bool(row["closed"]),
-            "weeks": _json_listing(row["weeks"]),
-            "balances": _json_listing(row["balances"]),
+            "weeks": _json_list(row["weeks"]),
+            "balances": _json_list(row["balances"]),
             "fetched": row["fetched"],
         })
     return out
 
 
-def _json_listing(raw) -> list:
+def _json_list(raw) -> list:
     try:
         value = json.loads(raw or "[]")
     except ValueError:
@@ -570,7 +567,7 @@ def _json_listing(raw) -> list:
 
 
 def mark_upcoming_periods(closed_until: date) -> None:
-    """Een periode zonder vlag die na de laatst afgesloten periode eindigt, is een verwachting."""
+    """A period without a flag that ends after the last closed period is a forecast."""
     with connection() as conn:
         conn.execute(
             "UPDATE period_summary SET closed = 0 WHERE closed IS NULL AND last_day > ?",
@@ -579,17 +576,17 @@ def mark_upcoming_periods(closed_until: date) -> None:
 
 
 def closed_summaries() -> list[dict]:
-    """Alleen periodes die MyManus heeft afgesloten.
+    """Only periods that MyManus has closed.
 
-    Een lopende of komende periode is een verwachting uit het rooster en geen
-    definitief overzicht. Een rij van vóór 1.15.0 heeft nog geen vlag en telt
-    als afgesloten tot de sync haar opnieuw ophaalt.
+    A running or coming period is a forecast from the schedule and not a final overview.
+    A row from before 1.15.0 has no flag yet and counts as closed until the sync fetches
+    it again.
     """
     return [s for s in all_summaries() if s.get("closed") is not False]
 
 
 def save_leave_balance(balance: dict) -> None:
-    """Het saldo van MyManus als één geheel, met het moment van ophalen."""
+    """The MyManus balance as a whole, with the moment it was fetched."""
     meta_set("leave_balance", json.dumps(balance, ensure_ascii=False))
     meta_set("leave_balance_fetched", datetime.now(timezone.utc).replace(microsecond=0).isoformat())
 
@@ -611,7 +608,9 @@ def clear_leave_balance() -> None:
 
 
 def read_leave_days() -> dict:
-    """De uren per verlofdag uit het rooster: {"dagen": {datum: minuten}, "klaar": [week]}."""
+    """The hours per day of leave from the schedule: {"days": {date: minutes}, "done":
+    [week]}.
+    """
     try:
         data = json.loads(meta_get("leave_days") or "")
     except ValueError:
@@ -653,11 +652,11 @@ def read_secret() -> dict:
 
 
 def write_file_0600(path: str, text: str) -> None:
-    """Schrijf een geheim bestand dat vanaf het aanmaken mode 0600 heeft.
+    """Write a secret file that has mode 0600 from the moment it is created.
 
-    open() gevolgd door chmod laat het bestand heel even leesbaar voor
-    anderen. os.open zet de mode bij het aanmaken. Een bestand dat er al
-    stond houdt anders zijn oude mode; fchmod corrigeert die vóór de inhoud.
+    open() followed by chmod leaves the file readable for others for a moment. os.open
+    sets the mode on creation. A file that already existed would keep its old mode;
+    fchmod corrects that before the content is written.
     """
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
@@ -673,11 +672,11 @@ def write_file_0600(path: str, text: str) -> None:
 
 
 def write_secret(username: str, password: str | None) -> None:
-    """Wachtwoord None laat het bestaande staan. Een leeg wachtwoord wist het.
+    """Password None keeps the existing one. An empty password removes it.
 
-    Het bestand staat in /data en niet in de repository. De add-onopties
-    winnen als die zijn ingevuld; dit is de route zonder herstart. Een
-    Home Assistant-backup neemt /data mee, dus ook dit bestand.
+    The file is in /data and not in the repository. The add-on options win when they are
+    filled in; this is the route without a restart. A Home Assistant backup includes
+    /data, so also this file.
     """
     existing = read_secret()
     if password is None:
@@ -687,11 +686,11 @@ def write_secret(username: str, password: str | None) -> None:
 
 
 def credentials() -> tuple[str, str, str]:
-    """(gebruikersnaam, wachtwoord, bron) waarbij bron addon, app of geen is.
+    """(username, password, source), where source is addon, app or none.
 
-    Zijn de add-onopties ingevuld, dan gelden die. Anders wat op de
-    instellingenpagina is opgeslagen. Een half ingevuld paar telt niet:
-    inloggen met alleen een gebruikersnaam heeft geen zin.
+    When the add-on options are filled in, those apply. Otherwise whatever was saved on
+    the settings page. A half-filled pair does not count: signing in with only a
+    username makes no sense.
     """
     options = read_options()
     name = str(options.get(OPTION_USERNAME) or "").strip()
@@ -722,12 +721,12 @@ def _whole(raw, default: int, low: int, high: int) -> int:
 
 
 def sync_hours() -> int:
-    """Uren tussen twee automatische keren ophalen. Instelling in de app, standaard 4."""
+    """Hours between two automatic syncs. A setting in the app, 4 by default."""
     return _whole(meta_get("sync_hours"), DEFAULT_SYNC_HOURS, 1, 168)
 
 
 def window() -> tuple[int, int]:
-    """(maanden terug, weken vooruit) dat bij het ophalen en in de agenda's meetelt."""
+    """(months back, weeks ahead) that count when fetching and in the calendars."""
     return (
         _whole(meta_get("window_months_back"), DEFAULT_MONTHS_BACK, 0, MAX_MONTHS_BACK),
         _whole(meta_get("window_weeks_ahead"), DEFAULT_WEEKS_AHEAD, 1, MAX_WEEKS_AHEAD),
@@ -735,27 +734,27 @@ def window() -> tuple[int, int]:
 
 
 def sync_range(today: date) -> tuple[date, date]:
-    """Het venster als datums, met de instellingen van deze installatie."""
+    """The window as dates, with the settings of this installation."""
     from dates import range_around
 
     months, weeks = window()
     return range_around(today, months, weeks)
 
 
-def put_sync(hours: int, months: int, weeks: int) -> None:
+def set_sync(hours: int, months: int, weeks: int) -> None:
     meta_set("sync_hours", str(int(hours)))
     meta_set("window_months_back", str(int(months)))
     meta_set("window_weeks_ahead", str(int(weeks)))
 
 
 def clear_sync() -> None:
-    """Terug naar de standaard: 4 uur, 2 maanden terug en 5 weken vooruit."""
+    """Back to the default: 4 hours, 2 months back and 5 weeks ahead."""
     for key in ("sync_hours", "window_months_back", "window_weeks_ahead"):
         meta_set(key, None)
 
 
 def read_alarm_rules() -> list[dict]:
-    """De wekkerregels (filiaal, uurcode, begintijd, wekker). Leeg als je er geen hebt gezet."""
+    """The alarm rules (branch, hour codes, start time, alarm). Empty when none are set."""
     try:
         listing = json.loads(meta_get("alarm_rules") or "[]")
     except ValueError:
@@ -764,7 +763,7 @@ def read_alarm_rules() -> list[dict]:
     for rule in listing if isinstance(listing, list) else []:
         try:
             codes = rule.get("hour_codes")
-            if codes is None:  # regels uit 1.18.0 hadden precies één uurcode
+            if codes is None:  # rules from 1.18.0 had exactly one hour code
                 codes = [rule["hour_code"]]
             codes = [str(c) for c in codes]
             if not codes:
@@ -779,7 +778,9 @@ def read_alarm_rules() -> list[dict]:
 
 
 def branches_in_schedule() -> list[dict]:
-    """De filialen waar je diensten hebt (naam en code), voor de keuzelijst bij een wekkerregel."""
+    """The branches where you have shifts (name and code), for the list in an alarm
+    rule.
+    """
     with connection() as conn:
         rows = conn.execute(
             "SELECT DISTINCT store, store_code FROM shifts "
@@ -802,7 +803,7 @@ def write_alarm_rules(rules: list[dict]) -> None:
 
 
 def reminder_hours() -> int:
-    """Uren voor de dienst dat de herinnering afgaat. Standaard twee."""
+    """Hours before the shift that the reminder goes off. Two by default."""
     raw = meta_get("reminder_hours")
     if raw is None or raw == "":
         return 2
@@ -814,11 +815,11 @@ def reminder_hours() -> int:
 
 
 def icloud_title() -> str | None:
-    """Het sjabloon voor de titel van een dienst in de agenda. Leeg: de oude titel."""
+    """The template for the title of a shift in the calendar. Empty: the old title."""
     return (meta_get("icloud_title") or "").strip() or None
 
 
-def put_icloud_title(template: str | None) -> None:
+def set_icloud_title(template: str | None) -> None:
     meta_set("icloud_title", (template or "").strip())
 
 
@@ -827,11 +828,11 @@ def set_reminder_hours(hours: int) -> None:
 
 
 def read_icloud() -> dict:
-    """iCloud-instellingen uit /data. Zonder bestand is alles uit.
+    """iCloud settings from /data. Without a file everything is off.
 
-    Href, ETag, ctag, sync-token en een hash van de laatst geschreven
-    afspraken worden niet gelezen. Of een afspraak bestaat, zegt alleen de
-    agenda bij Apple op het moment van de sync.
+    Href, ETag, ctag, sync-token and a hash of the last written events are not read.
+    Whether an event exists is only decided by the calendar at Apple at the moment of
+    the sync.
     """
     raw = _read_json(ICLOUD_PATH)
     return {
@@ -845,11 +846,11 @@ def read_icloud() -> dict:
 
 
 def write_icloud(change: dict) -> None:
-    """Bewaar de iCloud-instellingen, mode 0600, nooit in de repository.
+    """Save the iCloud settings, mode 0600, never in the repository.
 
-    wachtwoord None laat het bestaande staan. Het kenmerk wordt één keer
-    gekozen: de UID's in de gedeelde agenda hangen daarvan af. Een ander
-    e-mailadres hoort bij een ander account, dus de gekozen agenda vervalt.
+    Password None keeps the existing one. The marker is chosen once: the UIDs in the
+    shared calendar depend on it. Another e-mail address belongs to another account, so
+    the chosen calendar is dropped.
     """
     import secrets
 
@@ -860,12 +861,12 @@ def write_icloud(change: dict) -> None:
     email = str(change.get("email", existing["email"]) or "").strip()
     marker = existing["marker"] or secrets.token_hex(8)
     if "marker" in change and str(change.get("marker") or "").strip():
-        # Een leeg bestand mag het kenmerk uit de agenda overnemen. Anders
-        # zet de volgende sync een tweede reeks naast de bestaande diensten.
+        # An empty file may adopt the marker from the calendar. Otherwise the next sync
+        # adds a second series next to the existing shifts.
         marker = str(change["marker"]).strip()
-    # Een ander Apple-id hoort bij een ander account. Alleen als deze
-    # aanroep zelf geen agenda meegeeft, vervalt de vorige keuze. Anders
-    # raakt de eerste keer opslaan — e-mail en agenda samen — de agenda kwijt.
+    # Another Apple ID belongs to another account. The previous choice is only dropped
+    # when this call does not provide a calendar itself. Otherwise the first save, with
+    # e-mail and calendar together, would lose the calendar.
     if email != existing["email"] and "calendar_url" not in change:
         calendar_url = ""
         calendar_name = ""
@@ -897,7 +898,7 @@ def _read_json(path: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def put_icloud_calendars(calendars: list[dict]) -> None:
+def set_icloud_calendars(calendars: list[dict]) -> None:
     meta_set("icloud_calendars", json.dumps(calendars))
 
 
@@ -922,7 +923,7 @@ def read_icloud_calendars() -> list[dict]:
     return out
 
 
-def put_icloud_status(report: str | None = None, error: str | None = None, latest: str | None = None) -> None:
+def set_icloud_status(report: str | None = None, error: str | None = None, latest: str | None = None) -> None:
     if latest is not None:
         meta_set("icloud_last", latest)
     if report is not None:
@@ -940,7 +941,9 @@ def read_icloud_status() -> dict:
 
 
 def disconnect_icloud() -> None:
-    """Apple-id, app-wachtwoord en iCloud-instellingen weg. Het kenmerk blijft, anders ontstaan dubbelen."""
+    """Remove the Apple ID, app password and iCloud settings. The marker stays,
+    otherwise duplicates appear.
+    """
     existing = read_icloud()
     content = {
         "email": "",
@@ -954,16 +957,16 @@ def disconnect_icloud() -> None:
     meta_set("icloud_calendars", None)
     meta_set("icloud_previous", None)
     meta_set("icloud_concept", None)
-    # De iCloud-instellingen beginnen bij een nieuwe koppeling weer op de standaard.
-    # De uurcodes laten we staan: die gelden ook voor het tabblad Rooster. De titel
-    # en de verlofkeuze ook: die gelden voor alle agenda's, ook die van Home Assistant.
+    # A new connection starts with the default iCloud settings. The hour codes stay:
+    # they also apply to the schedule page. So do the title and the leave choice: they
+    # apply to every calendar, including the one in Home Assistant.
     for key in ("reminder_hours", "icloud_last", "icloud_report", "icloud_error"):
         meta_set(key, None)
     write_file_0600(ICLOUD_PATH, json.dumps(content))
 
 
 def read_icloud_concept() -> dict | None:
-    """Wat je tijdens het instellen of wisselen van agenda al hebt gekozen. Nog niet in gebruik."""
+    """What was already chosen while setting up or switching calendars. Not in use yet."""
     raw = meta_get("icloud_concept")
     if not raw:
         return None
@@ -974,11 +977,11 @@ def read_icloud_concept() -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def put_icloud_concept(concept: dict | None) -> None:
+def set_icloud_concept(concept: dict | None) -> None:
     meta_set("icloud_concept", json.dumps(concept) if concept else None)
 
 
-def put_previous_calendar(url: str, name: str) -> None:
+def set_previous_calendar(url: str, name: str) -> None:
     if not url:
         meta_set("icloud_previous", None)
         meta_set("icloud_previous_preview", None)
@@ -1022,10 +1025,10 @@ def now_iso(now: datetime) -> str:
     return now.replace(microsecond=0).isoformat()
 
 
-# --- Uurcodes -------------------------------------------------------------
+# --- Hour codes -----------------------------------------------------------
 
-def put_hour_codes(codes: list[dict]) -> None:
-    """De lijst uit MyManus. Eerdere codes die er niet meer in staan blijven."""
+def set_hour_codes(codes: list[dict]) -> None:
+    """The list from MyManus. Earlier codes that are no longer in it stay."""
     with connection() as conn:
         for c in codes:
             conn.execute(
@@ -1040,7 +1043,9 @@ def hour_code_choices() -> dict[int, bool]:
 
 
 def read_hour_codes() -> list[dict]:
-    """Alle codes, met of de dienst standaard getoond wordt, de eigen keuze en of je ze gebruikt."""
+    """All codes, with whether the shift is shown by default, the user's own choice and
+    whether it is used.
+    """
     with connection() as conn:
         rows = conn.execute("SELECT id, code, name, present FROM hour_codes ORDER BY code, id").fetchall()
         used = {r[0] for r in conn.execute("SELECT DISTINCT hour_code_id FROM shifts WHERE hour_code_id IS NOT NULL")}
@@ -1056,8 +1061,8 @@ def read_hour_codes() -> list[dict]:
     return out
 
 
-def put_hour_code_choices(choices: dict[int, bool]) -> None:
-    """Bewaar alleen wat afwijkt van de standaard uit MyManus."""
+def set_hour_code_choices(choices: dict[int, bool]) -> None:
+    """Only store what differs from the MyManus default."""
     with connection() as conn:
         default = {r["id"]: bool(r["present"]) for r in conn.execute("SELECT id, present FROM hour_codes")}
         for code_id, show in choices.items():
@@ -1073,14 +1078,16 @@ def clear_hour_code_choices() -> None:
 
 
 def leave_to_calendar() -> bool:
-    """Standaard niet: verlof staat wel in de kalender van de app, niet in de iCloud-agenda."""
+    """Off by default: leave is in the calendar of the app, not in the iCloud calendar."""
     return (meta_get("leave_to_calendar") or "0") == "1"
 
 
-# --- Home Assistant-agenda -------------------------------------------------
+# --- Home Assistant calendar ----------------------------------------------
 
 def ha_default_name() -> str:
-    """Werk plus de bedrijfsnaam uit het MyManus-adres, bijvoorbeeld "Werk Odido"."""
+    """"Werk" plus the company name from the MyManus address, for example "Werk
+    Voorbeeld".
+    """
     company = str(read_options().get("tenant", "") or "").strip().strip("/")
     if not company:
         return "Werk"
@@ -1088,7 +1095,7 @@ def ha_default_name() -> str:
 
 
 def read_ha() -> dict:
-    """Instellingen van de Home Assistant-agenda. Standaard aan."""
+    """Settings of the Home Assistant calendar. On by default."""
     return {
         "enabled": (meta_get("ha_enabled") or "1") == "1",
         "entity": (meta_get("ha_entity") or "").strip(),
@@ -1099,7 +1106,7 @@ def read_ha() -> dict:
 
 
 def write_ha(change: dict) -> None:
-    """Bewaar de keuzes. Het kenmerk wordt één keer gekozen, zoals bij iCloud."""
+    """Save the choices. The marker is chosen once, like for iCloud."""
     import secrets
 
     if "enabled" in change:
@@ -1116,7 +1123,7 @@ def write_ha(change: dict) -> None:
         meta_set("ha_marker", secrets.token_hex(8))
 
 
-def put_ha_status(report: str = "", error: str = "", latest: str | None = None) -> None:
+def set_ha_status(report: str = "", error: str = "", latest: str | None = None) -> None:
     meta_set("ha_report", report or None)
     meta_set("ha_error", error or None)
     if latest:
@@ -1136,11 +1143,12 @@ def mark_hour_codes() -> bool:
 
 
 def visible_shifts(shifts: list[dict]) -> list[dict]:
-    """Verberg diensten waarvan de uurcode niet als aanwezig geldt, tenzij je ze zelf aanzet.
+    """Hide shifts whose hour code does not count as present, unless the user turned
+    them on.
 
-    Alleen de code beslist. De standaard komt uit de lijst `presenceCodes` van
-    MyManus, met jouw eigen keuze erboven. Een dienst zonder code, of met een
-    code die niet in de lijst staat, blijft zichtbaar.
+    Only the code decides. The default comes from the list `presenceCodes` of MyManus,
+    with the user's own choice on top. A shift without a code, or with a code that is
+    not in the list, stays visible.
     """
     choices = hour_code_choices()
     with connection() as conn:
@@ -1153,7 +1161,7 @@ def visible_shifts(shifts: list[dict]) -> list[dict]:
         elif cid in choices:
             show = choices[cid]
         else:
-            # Een code die MyManus niet (meer) noemt blijft zichtbaar.
+            # A code that MyManus does not mention (any more) stays visible.
             show = default.get(cid, True)
         if show:
             out.append(d)
@@ -1161,15 +1169,15 @@ def visible_shifts(shifts: list[dict]) -> list[dict]:
 
 
 def deviating_hour_codes() -> set[int]:
-    """Codes die MyManus niet als aanwezigheid ziet. Getoond krijgen ze een markering."""
+    """Codes that MyManus does not see as presence. When shown they get a mark."""
     with connection() as conn:
         return {r["id"] for r in conn.execute("SELECT id FROM hour_codes WHERE present = 0")}
 
 
-# --- Feestdagen -----------------------------------------------------------
+# --- Holidays -------------------------------------------------------------
 
 def replace_holidays(first_day: date, last_day: date, dates: list[date]) -> None:
-    """De feestdagen van deze opgehaalde week zijn de hele verzameling voor die dagen."""
+    """The holidays of this fetched week are the complete set for those days."""
     with connection() as conn:
         conn.execute("DELETE FROM holidays WHERE date >= ? AND date <= ?", (first_day.isoformat(), last_day.isoformat()))
         for d in dates:

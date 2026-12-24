@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0
+
+- **De code is nu Engels.** Bestanden, functies, commentaar, tests en de namen in de database. Aan de schermen, je instellingen en je agenda's verandert niets.
+- **Je bestaande gegevens gaan vanzelf mee.** Bij de eerste start zet de app de database om. Vooraf maakt hij een kopie: `/data/rooster-before-1.19.db`. Teruggaan naar een oudere versie kan alleen met die kopie of met een back-up van Home Assistant.
+- De meldingen in het add-onlog zijn nu Engels.
+- De links in de add-on wijzen naar deze repository in plaats van naar het origineel.
+- Losse container: haal bij het bijwerken ook `docker-compose.yml` op, want de instelling `ZELFSTANDIG` heet nu `STANDALONE`. Je logt daarna één keer opnieuw in.
+
 ## 1.18.4
 
 - **De opdracht voor de wekkers is nu onderdeel van de repository.** In de map `iphone` staat `Rooster_wekkers.shortcut`, voor de app Opdrachten op je iPhone. De opdracht zet elke avond om 20:00 de wekker voor de volgende dag, volgens de `Wekker:`-regel in de agenda. Bestaat er al een wekker met die tijd, dan zet hij die aan in plaats van een nieuwe te maken. Bij `Wekker: onbekend` vraagt hij welke tijd je wilt.

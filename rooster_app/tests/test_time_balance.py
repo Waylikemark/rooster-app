@@ -1,4 +1,4 @@
-"""Het plus/min-saldo uit MyManus: scherm, instellingen en randgevallen."""
+"""The plus/minus balance from MyManus: screen, settings and edge cases."""
 from __future__ import annotations
 
 from datetime import date
@@ -28,7 +28,7 @@ def _row(pid, name, first_day, last_day, begin, end, winning, closed=True, weeks
 
 
 def _year():
-    """Naar het echte verloop: een uitbetaling in juni, de lopende periode december."""
+    """After the real pattern: a payout in June, December as the running period."""
     return [
         _row(489, "Periode 05-2026", date(2026, 5, 4), date(2026, 5, 31), 9453.0, 10470.0, 1017.0),
         _row(490, "Periode 06-2026", date(2026, 6, 1), date(2026, 6, 28), 10470.0, 7635.0, 165.0),
@@ -38,7 +38,7 @@ def _year():
     ]
 
 
-def test_stand_verwachting_en_wat_er_buiten_de_plusmin_om_gebeurde():
+def test_state_forecast_and_what_happened_outside_the_time_balance():
     out = view(_year(), date(2026, 12, 20))
     assert out["state"]["name"] == "Periode 11-2026" and out["state"]["end"] == Decimal("7965") / 60
     assert out["expected"]["name"] == "Periode 12-2026"
@@ -49,50 +49,50 @@ def test_stand_verwachting_en_wat_er_buiten_de_plusmin_om_gebeurde():
     assert june["other"] == Decimal(-3000) / 60 and june["other_label"] == "Opgenomen of uitbetaald"
     may = next(p for p in out["history"] if p["name"] == "Periode 05-2026")
     assert may["other"] is None
-    assert [p["name"] for p in out["history"]][0] == "Periode 11-2026"   # nieuwste eerst
+    assert [p["name"] for p in out["history"]][0] == "Periode 11-2026"   # newest first
     assert all(p["closed"] for p in out["history"])
 
 
-def test_positief_verschil_heet_correctie():
+def test_a_positive_difference_is_called_a_correction():
     row = _row(1, "Periode 01-2026", date(2026, 1, 1), date(2026, 1, 25), 100.0, 400.0, 100.0)
     out = view([row], date(2026, 2, 1))
     assert out["history"][0]["other_label"] == "Correctie"
 
 
-def test_zonder_plusmin_saldo_geen_scherm():
+def test_without_a_time_balance_there_is_no_screen():
     row = _row(1, "x", date(2026, 1, 1), date(2026, 1, 25), 0.0, 0.0, 0.0)
     row["balances"] = [{"name": "VACATION", "begin_minutes": 1.0, "end_minutes": 2.0}]
     row["manus_begin_minutes"] = row["manus_end_minutes"] = None
     assert view([row], date(2026, 2, 1)) is None
 
 
-def test_saldo_dat_opnieuw_op_nul_begint_wordt_gevolgd_zonder_instelling():
+def test_a_balance_that_starts_at_zero_again_is_followed_without_a_setting():
     december = _row(1, "Periode 12-2026", date(2026, 11, 30), date(2026, 12, 27), 5000.0, 5400.0, 400.0)
     january = _row(2, "Periode 01-2027", date(2026, 12, 28), date(2027, 1, 31), 0.0, 120.0, 120.0)
     out = view([december, january], date(2027, 2, 5))
     assert out["state"]["begin"] == 0 and out["state"]["end"] == Decimal(2)
-    assert out["history"][0]["other"] is None          # geen "opname" om het op nul zetten niet te verklaren
+    assert out["history"][0]["other"] is None          # no "opname" to explain starting at zero
     assert out["history"][1]["end"] == Decimal(5400) / 60
 
 
-def test_andere_naam_bij_een_andere_werkgever_en_eigen_keuze():
+def test_another_name_at_another_employer_and_the_users_choice():
     assert choose_time_balance(["COMPENSATION", PM]) == PM
     assert choose_time_balance(["Tijd voor tijd", "COMPENSATION"]) == "Tijd voor tijd"
     assert choose_time_balance(["Overuren", "COMPENSATION"]) == "Overuren"
     assert choose_time_balance(["BALANCE_X", "COMPENSATION"]) is None
     assert choose_time_balance(["BALANCE_X", "COMPENSATION"], chosen="BALANCE_X") == "BALANCE_X"
     assert choose_time_balance(["ONE_OTHER_BALANCE"]) == "ONE_OTHER_BALANCE"
-    assert balance_names(_year()) == ["COMPENSATION", PM]       # verlof hoort bij het tabblad Verlof
+    assert balance_names(_year()) == ["COMPENSATION", PM]       # leave belongs on the leave page
 
 
-def test_andere_saldi_alleen_als_je_ze_aanzet():
+def test_other_balances_only_when_enabled():
     without = view(_year(), date(2026, 12, 20))
     assert without["others"] == []
     met = view(_year(), date(2026, 12, 20), extra=["COMPENSATION"])
     assert met["others"][0]["label"] == "Compensatie" and met["others"][0]["hours"] == Decimal(-15) / 60
 
 
-def test_rij_van_voor_de_nieuwe_versie_werkt_met_de_losse_kolommen():
+def test_a_row_from_before_the_new_version_works_with_the_separate_columns():
     row = _row(1, "Periode 01-2026", date(2026, 1, 1), date(2026, 1, 25), 100.0, 400.0, 300.0)
     row["balances"] = []
     row["closed"] = None
@@ -100,7 +100,7 @@ def test_rij_van_voor_de_nieuwe_versie_werkt_met_de_losse_kolommen():
     assert out["state"]["end"] == Decimal(400) / 60
 
 
-def test_pagina_en_instelling(client):
+def test_page_and_setting(client):
     for row in _year():
         storage.save_summary(row)
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)
@@ -108,7 +108,7 @@ def test_pagina_en_instelling(client):
     assert "Verwacht per 27 december" in html and "+133:23" in html
     assert "volgens je rooster tot en met week 52" in html
     assert "opgenomen of uitbetaald −50:00" in html
-    # instelling: compensatie erbij
+    # setting: add compensation
     storage.meta_set("extra_balances", '["COMPENSATION"]')
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)
     assert "Compensatie" in html and "−0:15 uur" in html
@@ -116,16 +116,16 @@ def test_pagina_en_instelling(client):
     assert "Plus/min-saldo" in settings and "REPORT_PERIOD.BALANCE_PLUS_MINUS" in settings
 
 
-def test_pagina_zonder_gegevens_legt_uit_wat_er_aan_de_hand_is(client):
+def test_the_page_without_data_explains_why(client):
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)
     assert "geeft voor jou geen plus/min-saldo" in html
 
 
-def test_komende_periodes_zonder_vlag_staan_niet_bij_de_afgesloten_periodes():
-    """MyManus noemt de periodes van 2027 óók 'Periode 01-2026' t/m 'Periode 12-2026'."""
+def test_coming_periods_without_a_flag_are_not_listed_as_closed():
+    """MyManus calls the periods of 2027 'Periode 01-2026' to 'Periode 12-2026' as well."""
     rows = _year()
     for row in rows:
-        row["closed"] = None                      # bewaard door een versie van vóór de vlag
+        row["closed"] = None                      # stored by a version from before the flag
     future = []
     for number in range(13):
         row = _row(600 + number, f"Periode {number + 1:02d}-2026", date(2027, 1, 1), date(2027, 1, 31), 6795.0, 6795.0, 0.0)
@@ -137,7 +137,7 @@ def test_komende_periodes_zonder_vlag_staan_niet_bij_de_afgesloten_periodes():
     assert out["expected"]["name"] == "Periode 12-2026" and out["expected"]["last_day"].year == 2026
 
 
-def test_opstart_zet_een_periode_zonder_vlag_die_nog_loopt_op_verwachting(client):
+def test_starting_marks_a_running_period_without_a_flag_as_a_forecast(client):
     storage.save_summary({"period_id": 1, "name": "old", "first_day": date(2020, 1, 1), "last_day": date(2020, 1, 31), "year": 2020})
     storage.save_summary({"period_id": 2, "name": "coming", "first_day": date(2999, 1, 1), "last_day": date(2999, 1, 31), "year": 2999})
     with storage.connection() as conn:

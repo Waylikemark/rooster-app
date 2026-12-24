@@ -1,21 +1,18 @@
-"""Schrijf it schedule to one bestaande iCloud-calendar via CalDAV.
+"""Write the schedule to an existing iCloud calendar over CalDAV.
 
-Alleen events met ours marker worden aangeraakt. De rest first_day one
-gedeelde gezinsagenda blijft stay, ook events first_day one ouder script.
-Die haal je zelf removed. Wissel je first_day calendar, dan kun je de own events
-in de previous calendar first bekijken en daarna weghalen.
+Only events with our marker are touched. Everything else in a shared family calendar
+stays, including events of an older script; the user removes those by hand. When
+switching calendars, our own events in the previous calendar are cleaned up afterwards.
 
-De calls zijn fixed: principal, calendar-home, de ledenlijst, one
-query_report over it window, en PUT/DELETE met ETag. Daarom volstaat de
-standaardbibliotheek. Een extra pakket met native bibliotheken past not
-bij it Alpine-image.
+The calls are fixed: principal, calendar-home, the member list, one report over the
+window, and PUT/DELETE with an ETag. The standard library is enough for that. An extra
+package with native libraries does not fit in the Alpine image.
 
-Een calendar-query only is not genoeg. iCloud kan daarin still one
-event teruggeven that in de Agenda-app al removed is. De ledenlijst
-(PROPFIND, Depth 1) is wat there nú in de calendar connection_state. Een href that daar
-not in zit, zetten we again. Een ctag or sync-token slaan we not on
-en gebruiken we not om one ronde over to slaan: "niets changed" klopt
-dan net not.
+A calendar-query alone is not enough. iCloud can still return an event that was already
+removed in the Calendar app. The member list (PROPFIND, Depth 1) is what is in the
+calendar right now. We put back an href that is missing from it. We do not store a ctag
+or sync-token and do not use one to skip a round: "nothing changed" is exactly what
+would be wrong then.
 """
 from __future__ import annotations
 
@@ -44,7 +41,9 @@ class IcloudError(Exception):
 
 
 class _NoneAutomaticRedirect(urllib.request.HTTPRedirectHandler):
-    """urlopen volgt anders zelf, en stuurt Authorization naar de nieuwe host."""
+    """urlopen follows redirects by itself otherwise, and sends Authorization to the new
+    host.
+    """
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -118,16 +117,16 @@ class IcloudClient:
             raise IcloudError("Apple gaf geen agenda's terug.")
         return home
 
-    def calendar_listing(self) -> list[dict]:
-        """Agendanamen, inclusief agenda's die met dit account gedeeld zijn."""
+    def list_calendars(self) -> list[dict]:
+        """Calendar names, including calendars shared with this account."""
         home = self._calendar_home()
         answers, end = self._propfind(home, _CALENDAR_QUERY, depth="1")
         return _calendar_names(answers, end)
 
     def create_calendar(self, name: str) -> dict:
-        """Een nieuwe, lege agenda voor afspraken (CalDAV MKCALENDAR).
+        """A new, empty calendar for events (CalDAV MKCALENDAR).
 
-        Geeft naam en adres terug zoals Apple ze daarna zelf noemt.
+        Returns the name and address the way Apple reports them afterwards.
         """
         import secrets
         from xml.sax.saxutils import escape
@@ -135,7 +134,7 @@ class IcloudClient:
         name = (name or "").strip()
         if not name:
             raise IcloudError("Geef de nieuwe agenda een naam.")
-        if any(a["name"].lower() == name.lower() for a in self.calendar_listing()):
+        if any(a["name"].lower() == name.lower() for a in self.list_calendars()):
             raise IcloudError(f"Er is al een agenda met de naam {name}.")
         home = self._calendar_home()
         url = urllib.parse.urljoin(home if home.endswith("/") else home + "/", secrets.token_hex(16).upper() + "/")
@@ -147,7 +146,7 @@ class IcloudClient:
             "</d:prop></d:set></c:mkcalendar>"
         )
         self._require_icloud(url)
-        status, _response_headers, _raw, _end = self._req(
+        status, _response_headers, _raw, _end = self._request(
             "MKCALENDAR",
             url,
             self._headers_with({"Content-Type": "application/xml; charset=utf-8"}),
@@ -156,17 +155,17 @@ class IcloudClient:
         if status == 405 or status == 501:
             raise IcloudError(
                 "Apple laat het aanmaken van een agenda hier niet toe. "
-                "Maak de agenda in de Agenda-app en haal de lijst opnieuw op.",
+                "Maak de agenda in de Agenda-app en fetch de lijst opnieuw op.",
                 status,
             )
         self._require_ok(status, (201, 200))
-        for calendar in self.calendar_listing():
+        for calendar in self.list_calendars():
             if _same_calendar(calendar["url"], url) or calendar["name"] == name:
                 return {"name": calendar["name"], "url": calendar["url"]}
         raise IcloudError("De agenda is aangemaakt, maar staat nog niet in de lijst van Apple. Haal de lijst zo opnieuw op.")
 
     def calendar_info(self, calendar_url: str) -> dict:
-        """Naam en adres van deze ene agenda. 404: de keuze bestaat niet meer."""
+        """Name and address of this one calendar. 404: the choice no longer exists."""
         self._require_icloud(calendar_url)
         answers, end = self._propfind(calendar_url, _CALENDAR_QUERY, depth="0")
         for answer in answers:
@@ -180,41 +179,41 @@ class IcloudClient:
         raise IcloudError("Die agenda is geen agenda meer.", 404)
 
     def events(self, calendar_url: str, first_day: date, last_day: date) -> list[dict]:
-        """Afspraken in het venster die écht in deze agenda staan.
+        """Events in the window that are really in this calendar.
 
-        Eerst de leden. Een calendar-query kan na verwijderen in de
-        agenda-app nog de oude tekst teruggeven; zo'n href telt niet.
-        Geeft het rapport niets, dan lezen we onze eigen bestanden uit de
-        ledenlijst, anders lijkt de agenda leeg terwijl ze er nog staan.
+        First the members. After a deletion in the Calendar app a calendar-query can
+        still return the old text; such an href does not count. When the report returns
+        nothing, we read our own files from the member list. Otherwise the calendar
+        would look empty while they are still there.
         """
         self._require_icloud(calendar_url)
         members = self._members(calendar_url)
         start, finish = _range_utc(first_day, last_day)
-        status, _resp_headers, raw, end = self._req(
+        status, _resp_headers, raw, end = self._request(
             "REPORT",
             calendar_url,
             self._headers_with({
                 "Depth": "1",
                 "Content-Type": "application/xml; charset=utf-8",
-                # Zonder dit kan een tussenlaag het vorige rapport teruggeven.
+                # Without this a proxy can return the previous report.
                 "Cache-Control": "no-cache",
             }),
             _query_report(start, finish),
         )
         self._require_ok(status, (207, 200))
-        # Relatieve hrefs horen bij de server die uiteindelijk antwoordde,
-        # niet bij het adres van vóór een doorverwijzing.
+        # Relative hrefs belong to the server that finally answered, not to the address
+        # before a redirect.
         return _events_still_present(self, _events_from(raw, end), members)
 
     def _members(self, calendar_url: str) -> list[dict]:
         answers, end = self._propfind(calendar_url, _MEMBERS_QUERY, depth="1")
         out = []
         for answer in answers:
-            # Een 404 in de ledenlijst is geen afspraak die er nog staat.
+            # A 404 in the member list is not an event that still exists.
             if answer.get("removed"):
                 continue
             kinds = set(answer["props"].get("resourcetype", "").split())
-            # De agenda zelf staat ook in het antwoord. Dat is geen afspraak.
+            # The calendar itself is in the answer too. That is not an event.
             if kinds & {"collection", "calendar", "schedule-inbox", "schedule-outbox"}:
                 continue
             href = urllib.parse.urljoin(end, answer["href"])
@@ -225,19 +224,19 @@ class IcloudClient:
             out.append({"href": href, "etag": answer["props"].get("getetag") or None})
         return out
 
-    def haal(self, href: str) -> dict | None:
+    def fetch(self, href: str) -> dict | None:
         self._require_icloud(href)
-        status, response_headers, raw, _end = self._req("GET", href, self._headers_with({}), None)
+        status, response_headers, raw, _end = self._request("GET", href, self._headers_with({}), None)
         if status == 404:
             return None
         self._require_ok(status, (200,))
         return {"href": href, "etag": _header(response_headers, "ETag"), "ics": raw.decode("utf-8", errors="replace")}
 
     def write(self, href: str, ics: str, etag: str | None, marker: str) -> None:
-        """Nieuwe afspraak met If-None-Match, bestaande met If-Match.
+        """A new event with If-None-Match, an existing one with If-Match.
 
-        Een 412 betekent dat de afspraak intussen veranderde. We kijken dan
-        één keer of hij nog van ons is. Van iemand anders overschrijven we niet.
+        A 412 means the event changed in the meantime. We then check once whether it is
+        still ours. We never overwrite an event of someone else.
         """
         self._require_icloud(href)
         self._put(href, ics, etag, marker, again=True)
@@ -254,23 +253,23 @@ class IcloudClient:
             extra["If-Match"] = etag
         else:
             extra["If-None-Match"] = "*"
-        status, _resp_headers, _raw, _end = self._req(
+        status, _resp_headers, _raw, _end = self._request(
             "PUT", href, self._headers_with(extra), ics.encode("utf-8")
         )
         if status in (200, 201, 204):
             return
-        # If-Match op een afspraak die intussen uit de agenda is, is 404.
-        # De lokale herinnering aan die ETag klopt dan niet. Opnieuw zetten
-        # zonder ETag, dus met If-None-Match *.
+        # If-Match on an event that has left the calendar in the meantime gives a 404.
+        # The ETag we remember is wrong then. Put it again without an ETag, so with
+        # If-None-Match *.
         if status == 404 and etag and again:
             self._put(href, ics, None, marker, again=False)
             return
         if status != 412 or not again:
             self._require_ok(status, (200, 201, 204))
             return
-        existing = self.haal(href)
+        existing = self.fetch(href)
         if existing is None:
-            # GET 404: ook weg. Zelfde herstel, niet als fout laten staan.
+            # GET 404: gone as well. Same recovery, do not leave it as an error.
             if etag:
                 self._put(href, ics, None, marker, again=False)
                 return
@@ -280,7 +279,7 @@ class IcloudClient:
         self._put(href, ics, existing.get("etag"), marker, again=False)
 
     def _wipe(self, href: str, etag: str, marker: str, again: bool) -> None:
-        status, _resp_headers, _raw, _end = self._req(
+        status, _resp_headers, _raw, _end = self._request(
             "DELETE", href, self._headers_with({"If-Match": etag}), None
         )
         if status in (200, 204, 404):
@@ -288,7 +287,7 @@ class IcloudClient:
         if status != 412 or not again:
             self._require_ok(status, (200, 204, 404))
             return
-        existing = self.haal(href)
+        existing = self.fetch(href)
         if existing is None:
             return
         if not ours(existing["ics"], marker):
@@ -308,7 +307,7 @@ class IcloudClient:
 
     def _propfind(self, url: str, question: str, depth: str) -> tuple[list[dict], str]:
         self._require_icloud(url)
-        status, _resp_headers, raw, end = self._req(
+        status, _resp_headers, raw, end = self._request(
             "PROPFIND",
             url,
             self._headers_with({
@@ -335,12 +334,12 @@ class IcloudClient:
         response_headers.update(extra)
         return response_headers
 
-    def _req(self, method: str, url: str, headers: dict, body: bytes | None, hops: int = 0):
+    def _request(self, method: str, url: str, headers: dict, body: bytes | None, hops: int = 0):
         if hops > 5:
             raise IcloudError("Apple stuurde te veel doorverwijzingen.")
         self._require_icloud(url)
-        # Niet de binnengekomen Authorization doorsturen. Die zetten we
-        # hier opnieuw, en alleen omdat deze host nog van Apple is.
+        # Do not pass on the incoming Authorization. We set it here again, and only
+        # because this host still belongs to Apple.
         to_send = {
             key: value
             for key, value in headers.items()
@@ -357,7 +356,7 @@ class IcloudClient:
                 for key, value in headers.items()
                 if key.lower() != "authorization"
             }
-            return self._req(
+            return self._request(
                 method, urllib.parse.urljoin(url, target), without, body, hops + 1
             )
         if status == 401:
@@ -369,7 +368,8 @@ class IcloudClient:
 
     def _require_icloud(self, url: str) -> None:
         if not _icloud_url(url):
-            # Het app-wachtwoord gaat alleen naar Apple, ook niet via een redirect.
+            # The app password only goes to Apple, not elsewhere through a redirect
+            # either.
             raise IcloudError("Die agenda staat niet bij iCloud.")
 
     def _require_ok(self, status: int, expected: tuple[int, ...]) -> None:
@@ -391,7 +391,7 @@ _PROPFIND = """<?xml version="1.0" encoding="utf-8"?>
 </d:propfind>
 """
 
-# calendar-home-set hoort bij CalDAV, niet bij DAV. Een DAV-naam levert niets op.
+# calendar-home-set belongs to CalDAV, not to DAV. A DAV name returns nothing.
 _PROPFIND_CALDAV = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop><c:{name}/></d:prop>
@@ -407,9 +407,9 @@ _CALENDAR_QUERY = """<?xml version="1.0" encoding="utf-8"?>
 </d:propfind>
 """
 
-# getetag hoort bij de leden, niet bij de agendanaam. Depth 1 op de agenda
-# geeft elk .ics-bestand dat er nú staat. Een sync-token vragen we niet:
-# die zou een ronde kunnen overslaan op een oude "niets veranderd".
+# getetag belongs to the members, not to the calendar name. Depth 1 on the calendar
+# gives every .ics file that is there right now. We do not ask for a sync-token: it
+# could skip a round based on an old "nothing changed".
 _MEMBERS_QUERY = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:">
   <d:prop>
@@ -421,11 +421,10 @@ _MEMBERS_QUERY = """<?xml version="1.0" encoding="utf-8"?>
 
 
 def _query_report(start: str, finish: str) -> bytes:
-    # time-range is exclusief aan het eind en hoort in UTC, met een Z.
-    # Zonder die vorm of zonder Depth: 1 antwoordt iCloud uit een cache:
-    # weggehaalde afspraken komen terug, of het rapport is leeg. Het
-    # venster zelf is een kalenderdag in Amsterdam; de omzetting zit in
-    # de aanroep.
+    # time-range has an exclusive end and must be in UTC, with a Z. Without that form or
+    # without Depth: 1 iCloud answers from a cache: removed events come back, or the
+    # report is empty. The window itself is a calendar day in Amsterdam; the caller
+    # converts it.
     xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop>
@@ -468,9 +467,9 @@ def _multistatus(raw: bytes) -> list[dict]:
             continue
         href_el = _kind(answer, "href")
         href = _text(href_el) if href_el is not None else ""
-        # Een status direct op de response, zonder propstat, is een tombstone.
-        # calendar-query kan de oude ICS er nog bij zetten nadat de Agenda-app
-        # de afspraak weghaalde. Die telt niet als "staat er nog".
+        # A status directly on the response, without propstat, is a tombstone.
+        # calendar-query can still add the old ICS to it after the Calendar app removed
+        # the event. That one does not count as "still there".
         status_direct = _kind(answer, "status")
         if status_direct is not None and "200" not in _text(status_direct):
             out.append({"href": href, "props": {}, "removed": True})
@@ -525,11 +524,11 @@ def _last_segment(url: str) -> str:
 
 
 def _events_from(raw: bytes, calendar_url: str) -> list[dict]:
-    """Alleen een VEVENT die de server nog als bestaand antwoordt.
+    """Only a VEVENT that the server still reports as existing.
 
-    Een 404 of een kalenderhuls zonder afspraak komt hier niet uit. De UID
-    komt uit die ICS, niet uit een lokale lijst. Een href van een andere
-    agenda valt er later uit, bij het vergelijken.
+    A 404 or a calendar wrapper without an event is not returned. The UID comes from
+    that ICS, not from a local list. An href of another calendar is dropped later,
+    during the comparison.
     """
     out = []
     for answer in _multistatus(raw):
@@ -559,10 +558,9 @@ def ours(ics: str, marker: str) -> bool:
 
 
 def our_shape(ics: str) -> bool:
-    """Van deze app, ook als het kenmerk in het bestand weg is.
+    """Written by this app, even when the marker in the file is gone.
 
-    UID-voorvoegsel en X-ROOSTER-APP horen bij elkaar. Een gezinsafspraak
-    heeft geen van beide.
+    The UID prefix and X-ROOSTER-APP belong together. A family event has neither.
     """
     core = core_of_ics(ics)
     marker = core["marker"]
@@ -594,8 +592,8 @@ def _period_from_core(core: dict) -> tuple[date, date] | None:
     if start is None or finish is None:
         return None
     digits = "".join(symbol for symbol in finish_field if symbol.isdigit())
-    # Een hele dag heeft een exclusieve DTEND. Middernacht is hetzelfde:
-    # de afspraak hoort niet meer bij die volgende dag.
+    # A whole day has an exclusive DTEND. Midnight is the same: the event does not
+    # belong to that next day.
     if len(digits) == 8 or finish_field.endswith("T000000"):
         finish = finish - timedelta(days=1)
     if finish < start:
@@ -612,15 +610,15 @@ def overlaps_window(ics: str, first_day: date, last_day: date) -> bool:
 
 
 def _norm_href(url: str) -> str:
-    """Pad zonder slash op het eind, zodat een relatieve en een absolute href samenvallen."""
+    """Path without a trailing slash, so that a relative and an absolute href match."""
     return urllib.parse.unquote(urllib.parse.urlparse(url).path).rstrip("/")
 
 
 def _looks_like_our_file(href: str) -> bool:
-    """Bestandsnaam die deze app zelf gekozen heeft.
+    """A file name that this app chose itself.
 
-    Alleen die halen we op als het rapport ze mist. Een gezinsafspraak
-    heeft een andere naam en blijft ongelezen.
+    We only fetch those when the report misses them. A family event has another name and
+    stays unread.
     """
     name = _norm_href(href).rsplit("/", 1)[-1]
     return name.startswith("rooster-app-") and name.endswith(".ics")
@@ -640,16 +638,15 @@ def _events_still_present(client, query_report: list[dict], members: list[dict])
         seen.add(key)
     if spoken:
         log.info(
-            "iCloud-rapport noemde %s afspraken die niet meer in de agenda staan",
+            "iCloud report listed %s events that are no longer in the calendar",
             spoken,
         )
-    # Een leeg of onvolledig rapport mag onze eigen bestanden niet verbergen.
-    # Die staan dan nog in de ledenlijst; zonder ze te lezen zouden we ze
-    # er een tweede keer naast zetten.
+    # An empty or incomplete report must not hide our own files. They are still in the
+    # member list; without reading them we would add them a second time.
     for key, member in members_by_path.items():
         if key in seen or not _looks_like_our_file(member["href"]):
             continue
-        fetched = client.haal(member["href"])
+        fetched = client.fetch(member["href"])
         if fetched is None:
             continue
         if not fetched.get("etag"):
@@ -664,14 +661,14 @@ def href_for(calendar_url: str, uid: str) -> str:
 
 
 def mirror_to_icloud(storage, today: date, client=None, again: bool = False, progress=None) -> dict:
-    """Maak de gekozen agenda gelijk aan het rooster in het sync-venster.
+    """Make the chosen calendar match the schedule in the sync window.
 
-    Uit staat: er gaat niets naar Apple. Een fout hier mag het MyManus-rooster
-    niet ongedaan maken; de melding komt op Instellingen te staan.
+    When it is disabled nothing goes to Apple. An error here must not undo the MyManus
+    schedule; the message shows up in Settings.
 
-    opnieuw zet elke eigen afspraak nog een keer, ook als de tekst al
-    gelijk lijkt. Nodig als het rapport een weggehaalde afspraak nog
-    als aanwezig beschreef. Afspraken van anderen blijven staan.
+    again writes every event of ours once more, even when the text looks the same. That
+    is needed when the report described a removed event as still present. Events of
+    others stay.
     """
     conf = storage.read_icloud()
     if not conf["enabled"]:
@@ -687,16 +684,16 @@ def mirror_to_icloud(storage, today: date, client=None, again: bool = False, pro
         conf = _pin_calendar(storage, client, conf)
         return _mirror(storage, client, conf, first_day, last_day, conf["calendar_url"], again, progress)
     except IcloudError as error:
-        log.info("iCloud-agenda mislukt (%s)", error.status or "network")
+        log.info("iCloud calendar failed (%s)", error.status or "network")
         return _failed(storage, str(error))
 
 
 def _pin_calendar(storage, client, conf: dict) -> dict:
-    """Schrijf naar de agenda die nu nog zo heet.
+    """Write to the calendar that currently has this name.
 
-    Het adres in /data kan na een verhuizing bij Apple dood zijn. De naam
-    die de server nu teruggeeft, is de naam in het verslag. Een ctag of
-    een lokaal opgeslagen lijst afspraken speelt hier geen rol.
+    The address in /data can be dead after a move at Apple. The name the server returns
+    now is the name in the report. A ctag or a locally stored list of events plays no
+    part here.
     """
     info_fn = getattr(client, "calendar_info", None)
     if info_fn is None:
@@ -717,12 +714,12 @@ def _pin_calendar(storage, client, conf: dict) -> dict:
     new_name = info.get("name") or conf.get("calendar_name") or ""
     if not _same_calendar(new_url, url) or (new_name and new_name != conf.get("calendar_name")):
         storage.write_icloud({"calendar_url": new_url, "calendar_name": new_name})
-        log.info("iCloud-agenda %s gebruikt het huidige adres", new_name or "zonder naam")
+        log.info("iCloud calendar %s uses its current address", new_name or "zonder naam")
     return {**conf, "calendar_url": new_url, "calendar_name": new_name}
 
 
 def _calendar_by_name(client, name: str) -> dict | None:
-    list_fn = getattr(client, "calendar_listing", None)
+    list_fn = getattr(client, "list_calendars", None)
     if not name or list_fn is None:
         return None
     matches = [calendar for calendar in list_fn() if calendar.get("name") == name]
@@ -731,19 +728,19 @@ def _calendar_by_name(client, name: str) -> dict | None:
     return {"name": matches[0]["name"], "url": matches[0]["url"]}
 
 
-def _same_calendar(links: str, right: str) -> bool:
-    return links.rstrip("/") == right.rstrip("/")
+def _same_calendar(left: str, right: str) -> bool:
+    return left.rstrip("/") == right.rstrip("/")
 
 
 def _href_in_calendar(href: str, calendar_url: str) -> bool:
-    """Alleen afspraken op het gekozen adres. Een andere agenda telt niet mee."""
+    """Only events at the chosen address. Another calendar does not count."""
     path = _norm_href(href)
     base = _norm_href(calendar_url)
     return path == base or path.startswith(base + "/")
 
 
 def _failed(storage, message: str) -> dict:
-    storage.put_icloud_status(error=message)
+    storage.set_icloud_status(error=message)
     return {"completed": False, "error": message}
 
 
@@ -752,18 +749,18 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
         found = client.events(calendar_url, first_day, last_day)
     except IcloudError:
         raise
-    # Eerst kijken wat er al staat. Een nieuw kenmerk uit een leeg bestand
-    # zou anders een tweede reeks naast de bestaande diensten zetten.
+    # First look at what is already there. Otherwise a new marker from an empty file
+    # would add a second series next to the existing shifts.
     marker = _choose_marker(storage, conf, found)
     conf = {**conf, "marker": marker}
-    # Nieuwe afspraken gaan naar het adres dat we net gecontroleerd hebben,
-    # niet naar een standaardagenda en niet naar een url uit een vorige run.
+    # New events go to the address we just checked, not to a default calendar and not to
+    # a url from an earlier run.
     wanted = _wanted_events(storage, marker, calendar_url, first_day, last_day)
-    # Alleen de lijst van deze run telt. Een ETag, href of hash in /data
-    # zegt niets: de afspraak kan in de agenda-app zijn weggegooid.
-    # Ontbreekt hij in de lijst, dan zetten we hem opnieuw met If-None-Match *.
-    # Er is geen vroege return op "niets gewijzigd": een lege gewenste lijst
-    # en een lege serverlijst zijn allebei een uitkomst, en de balk noemt ze.
+    # Only the list of this run counts. An ETag, href or hash in /data says nothing: the
+    # event may have been thrown away in the Calendar app. When it is missing from the
+    # list we put it again with If-None-Match *. There is no early return on "nothing
+    # changed": an empty wanted list and an empty server list are both a result, and the
+    # message mentions them.
     from_this_app = {}
     for event in found:
         if not ours(event["ics"], conf["marker"]):
@@ -777,7 +774,7 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
 
     created = updated = deleted = 0
     errors = []
-    # Voor de voortgangsbalk: elke afspraak die we langs gaan is een stap.
+    # For the progress bar: every event we pass is one step.
     total = len(wanted) + sum(1 for uid in from_this_app if uid not in wanted)
     done = 0
     if progress:
@@ -792,18 +789,17 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
                 client.write(new["href"], new["ics"], None, conf["marker"])
                 created += 1
             elif again or not same_event(new["core"], core_of_ics(existing["ics"])):
-                # opnieuw overschrijft ook een afspraak die er gelijk uitziet.
-                # Bestaat hij intussen niet meer, dan vangt schrijf de 404 op
-                # en zet hem met If-None-Match *.
+                # again also overwrites an event that looks the same. If it no longer
+                # exists, write handles the 404 and puts it with If-None-Match *.
                 client.write(existing["href"], new["ics"], existing.get("etag"), conf["marker"])
                 updated += 1
         except IcloudError as error:
             if error.status == 401:
                 raise
             errors.append(str(error))
-    # Wat niet meer in de ontdubbelde lijst zit, halen we weg. Dat is ook
-    # een tweede afspraak die 1.3.0 zelf schreef toen de sleutel veranderde.
-    # Afspraken zonder ons kenmerk blijven staan.
+    # What is no longer in the deduplicated list is removed. That includes a second
+    # event that 1.3.0 wrote itself when the key changed. Events without our marker
+    # stay.
     for uid, existing in from_this_app.items():
         if uid in wanted:
             continue
@@ -834,9 +830,9 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
     if errors:
         report += " " + errors[0]
     now = datetime.now(AMSTERDAM).replace(microsecond=0).isoformat()
-    storage.put_icloud_status(report=report, error=errors[0] if errors else "", latest=now)
+    storage.set_icloud_status(report=report, error=errors[0] if errors else "", latest=now)
     log.info(
-        "iCloud-agenda %s: %s gewenst, %s gevonden, %s nieuw, %s bijgewerkt, %s verwijderd",
+        "iCloud calendar %s: %s wanted, %s found, %s new, %s updated, %s deleted",
         name or "zonder naam",
         wanted_count,
         found_count,
@@ -857,15 +853,16 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
 
 
 def report_text(report: dict) -> str:
-    """Tellingen voor de balk en voor Instellingen. Geen 'al gelijk'.
+    """Counts for the message and for Settings, without an 'already the same'.
 
-    Gewenst is het rooster in het venster. Gevonden is wat er nu van ons
-    in de gekozen agenda staat. Zo is een lege gewenste lijst te onderscheiden
-    van een agenda die de diensten al had.
+    Wanted is the schedule in the window. Found is what is in the chosen calendar from
+    us right now. That tells an empty wanted list apart from a calendar that already had
+    the shifts.
     """
     name = report.get("calendar_name") or ""
     header = f"Agenda {name}" if name else "Agenda"
-    # Zonder punt. De balk en Instellingen zetten die zelf, anders wordt het '..'.
+    # Without a full stop. The message and Settings add it themselves, otherwise it
+    # becomes '..'.
     return (
         f"{header}: {report.get('wanted', 0)} gewenst, "
         f"{report.get('found', 0)} gevonden, "
@@ -885,10 +882,10 @@ def _markers_in(events: list[dict]) -> set[str]:
 
 
 def _choose_marker(storage, conf: dict, events: list[dict]) -> str:
-    """Houd het lokale kenmerk, of neem het enige kenmerk uit de agenda over.
+    """Keep the local marker, or adopt the only marker in the calendar.
 
-    Meerdere kenmerken en geen treffer lokaal: niet gokken, en niets nieuws
-    zetten. Anders ontstaat er een tweede reeks diensten.
+    With several markers and no local match: do not guess, and write nothing new.
+    Otherwise a second series of shifts appears.
     """
     import secrets
 
@@ -911,7 +908,9 @@ def _choose_marker(storage, conf: dict, events: list[dict]) -> str:
 
 
 def _days_with_leave(leave: list[dict]) -> set[date]:
-    """Dagen met verlof de hele dag. Deeldagverlof telt niet: dan werk je wel."""
+    """Days that are leave from start to end. Partial leave does not count: you do work
+    then.
+    """
     out: set[date] = set()
     for row in leave:
         if row.get("partial") or row.get("requested"):
@@ -924,13 +923,12 @@ def _days_with_leave(leave: list[dict]) -> set[date]:
 
 
 def _wanted_events(storage, marker: str, calendar_url: str, first_day: date, last_day: date) -> dict:
-    """Ontdubbelde diensten en verlof in het venster.
+    """Deduplicated shifts and leave in the window.
 
-    Zelfde rijen als het maandscherm: één rij per dag en kloktijd, ook als
-    de oude sleutel en de sleutel met het MyManus-id allebei in de database
-    staan. Het kenmerk zit in de UID die we schrijven; het haalt geen dienst
-    uit deze lijst. Een dienst buiten het venster hoort hier niet in, een
-    dienst erbinnen altijd wel.
+    The same rows as the month view: one row per day and clock time, even when the old
+    key and the key with the MyManus id are both in the database. The marker is in the
+    UID we write; it does not remove a shift from this list. A shift outside the window
+    does not belong here, one inside always does.
     """
     out = {}
     template = storage.icloud_title()
@@ -954,11 +952,11 @@ def _wanted_events(storage, marker: str, calendar_url: str, first_day: date, las
 
 
 def delete_own_events(storage, calendar_url: str, marker: str, client=None, progress=None) -> dict:
-    """Haal alle afspraken van deze installatie uit één agenda, in alle jaren.
+    """Remove every event of this installation from one calendar, in all years.
 
-    Alleen afspraken met ons eigen kenmerk. Afspraken van anderen, ook van
-    een andere installatie van deze add-on, blijven staan. Een fout bij één
-    afspraak stopt het wissen niet; ze worden geteld en teruggegeven.
+    Only events with our own marker. Events of others, including another installation of
+    this add-on, stay. An error on one event does not stop the rest; errors are counted
+    and returned.
     """
     conf = storage.read_icloud()
     if not marker:
@@ -991,7 +989,7 @@ def delete_own_events(storage, calendar_url: str, marker: str, client=None, prog
 
 
 def preview_previous_calendar(storage, today: date | None = None, client=None) -> dict:
-    """Eigen afspraken in de agenda die je net hebt losgelaten. Nog niets weg."""
+    """Our own events in the calendar that was just let go. Nothing is removed yet."""
     conf = storage.read_icloud()
     previous = storage.read_previous_calendar()
     if not previous:
@@ -1025,7 +1023,7 @@ def preview_previous_calendar(storage, today: date | None = None, client=None) -
 
 
 def delete_previous_preview(storage, token: str, client=None) -> dict:
-    """Alleen afspraken van deze app, en alleen in de vorige agenda."""
+    """Only events of this app, and only in the previous calendar."""
     import secrets
 
     saved = storage.read_previous_preview()
@@ -1050,7 +1048,7 @@ def delete_previous_preview(storage, token: str, client=None) -> dict:
             skipped += 1
             continue
         try:
-            existing = client.haal(href)
+            existing = client.fetch(href)
             if existing is None or not our_shape(existing["ics"]):
                 skipped += 1
                 continue
@@ -1063,7 +1061,7 @@ def delete_previous_preview(storage, token: str, client=None) -> dict:
     storage.set_previous_preview(None)
     total = int(saved.get("total") or 0)
     if total <= _MAX_CLEANUP and skipped == 0:
-        storage.put_previous_calendar("", "")
+        storage.set_previous_calendar("", "")
     return {"deleted": deleted, "skipped": skipped, "total": total}
 
 

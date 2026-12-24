@@ -1,9 +1,8 @@
-"""Haal rooster, periode en verlof op en bewaar ze lokaal.
+"""Fetch schedule, periods and leave and store them locally.
 
-Een sync loopt eens in de zoveel uur, plus als je zelf op Vernieuwen tikt.
-Tussen de weken zit een korte pauze, zodat een handmatige keer niet als een
-burst aankomt. Wat eerder is opgeslagen en nu buiten het venster valt, blijft
-staan: daar is de lokale database voor.
+A sync runs every few hours, plus when the user asks for one. There is a short break
+between the weeks, so that a manual sync does not arrive as a burst. What was stored
+earlier and is now outside the window stays: that is what the local database is for.
 """
 from __future__ import annotations
 
@@ -25,12 +24,12 @@ from manus import ManusError
 from time_balance import is_time_balance, is_leave
 from leave import weeks_needed
 
-# Een jaar zonder afgesloten periodes. Geen storing: de lijst is dan leeg.
+# A year without closed periods. Not a failure: the list is empty then.
 _NONE_CLOSED_PERIODS = "ERR_NO_AGREED_PERIODS"
 
 
 def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=None) -> dict:
-    """Retourneert een kort verslag. Persoonsgegevens zitten er niet in."""
+    """Returns a short report. It contains no personal data."""
     username, password, source = storage.credentials()
     if not manus.TENANT:
         raise ManusError("Vul eerst je bedrijfsnaam (tenant) in bij de configuratie van de add-on.")
@@ -62,10 +61,9 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     if weeks is None:
         weeks = weeks_in_range(first_day, last_day)
 
-    # Een week voorbij het rooster dat MyManus al heeft, geeft geen 404 maar
-    # een fout. Die hoort niet op het scherm: er is nog niets gepubliceerd.
-    # Een fout tussen weken die wél binnenkwamen is iets anders, en die
-    # reden willen we wel zien.
+    # A week beyond the schedule that MyManus already has gives an error instead of a
+    # 404. That does not belong on the screen: nothing has been published yet. An error
+    # between weeks that did come in is different, and that reason we do want to see.
     failed: list[tuple[int, int, ManusError]] = []
     last_success: tuple[int, int] | None = None
     for year, week in weeks:
@@ -86,7 +84,7 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
         storage.replace_holidays(monday, sunday, holidays_from_schedule(payload))
         codes = hour_codes_from_schedule(payload)
         if codes:
-            storage.put_hour_codes(codes)
+            storage.set_hour_codes(codes)
         report["weeks"] += 1
         report["shifts"] += len(shifts)
         last_success = (year, week)
@@ -95,7 +93,7 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     for year, week, error in failed:
         if last_success is not None and (year, week) > last_success:
             log.info(
-                "Week %s van %s is nog niet gepubliceerd (%s).",
+                "Week %s of %s has not been published yet (%s).",
                 week,
                 year,
                 error,
@@ -116,7 +114,7 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             password,
             storage,
         )
-        extra = shifts_from_coming(coming, who["store"])
+        extra = shifts_from_upcoming(coming, who["store"])
         storage.save_shifts(extra)
         report["shifts"] += len(extra)
     except ManusError as error:
@@ -128,13 +126,13 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     succeeded_years = []
     base = f"node/{who['node_id']}/employee/{who['employee_id']}"
     for year in years:
-        # Het verlofboek en de aanvragen zijn twee lijsten. Alleen een jaar
-        # waarvan minstens één van de twee binnen is, vervangt wat er stond.
-        booked = _leave_listing(
+        # The leave book and the requests are two lists. Only a year for which at least
+        # one of them came in replaces what was there.
+        booked = _fetch_leave_list(
             client, f"{base}/vacation/{year}", username, password, storage,
             report, f"Verlof van {year} niet opgehaald.",
         )
-        requested = _leave_listing(
+        requested = _fetch_leave_list(
             client, f"{base}/vacationrequest/{year}", username, password, storage,
             report, f"Verlofaanvragen van {year} zijn niet opgehaald.",
         )
@@ -142,8 +140,8 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             continue
         succeeded_years.append(year)
         leaves.extend(merge_leave(booked, requested))
-    # Alleen jaren die we echt terugkregen vervangen. Een mislukte aanroep
-    # mag het verlof dat vorige keer wél binnen was niet wissen.
+    # Only replace years that were really returned. A failed call must not clear leave
+    # that did come in last time.
     if succeeded_years:
         storage.replace_leave_of_years(succeeded_years, leaves)
         report["leaves"] = len(leaves)
@@ -161,8 +159,8 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             storage.save_leave_balance(balance)
     except ManusError as error:
         if error.status == 404:
-            # Deze werkgever levert geen verlofsaldo. Een oud saldo zou
-            # blijven staan alsof het nog klopt.
+            # This employer provides no leave balance. An old balance would stay as if
+            # it were still right.
             storage.clear_leave_balance()
         else:
             report["warnings"].append("Het verlofsaldo is niet opgehaald.")
@@ -183,23 +181,24 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
 
 
 def _period_years(first_day: date, last_day: date, today: date) -> list[int]:
-    """Minstens dit jaar en vorig jaar, plus elk jaar dat het roosterbereik raakt.
+    """At least this year and last year, plus every year that the schedule range
+    touches.
 
-    Twee maanden rooster terug is te kort voor een maand die al eerder
-    dichtging. Die staat anders voor altijd op gepland.
+    Two months of schedule back is too short for a month that was closed earlier. That
+    one would stay on planned for ever.
     """
     return sorted({first_day.year, last_day.year, today.year, today.year - 1})
 
 
 def _fetch_closed_periods(client, storage, who, years, username, password, report) -> None:
-    """Bewaar elk afgesloten overzicht één keer, en de nieuwste elke sync.
+    """Store every closed overview once, and the newest on every sync.
 
-    additionalinfo/agreedperiod-summary bestaat niet: die aanroep is altijd
-    404 en leverde dus nooit een oudere maand. De ESS-module report-period-ess
-    vraagt de periodes per jaar op en daarna één samenvatting per periode.
-    Een afgesloten periode verandert niet meer. De nieuwste kan net dicht
-    zijn, dus die halen we altijd opnieuw. Lukt dat niet, dan blijft
-    lastagreedperiod-summary de terugval voor in elk geval de laatste maand.
+    additionalinfo/agreedperiod-summary does not exist: that call always gave a 404 and
+    so never returned an older month. The ESS module report-period-ess asks for the
+    periods per year and then for one summary per period. A closed period does not
+    change any more. The newest one may just have been closed, so we always fetch it
+    again. If that fails, lastagreedperiod-summary remains the fallback for at least the
+    last month.
     """
     employee = who["employee_id"]
     node = who["node_id"]
@@ -226,21 +225,21 @@ def _fetch_closed_periods(client, storage, who, years, username, password, repor
     needed = {pid for pid in found if pid not in known}
     if closed_until is not None:
         storage.mark_upcoming_periods(closed_until)
-        # Een komende periode die we nog niet kenden, halen we niet binnen:
-        # alleen de eerstvolgende twee tellen (hieronder).
+        # A coming period that we did not know yet is not fetched: only the next two
+        # count (below).
         needed = {pid for pid in needed if (found[pid].get("last_day") or date.min) <= closed_until}
     if newest_id is not None:
         needed.add(newest_id)
     if closed_until is not None:
-        # Een periode die nu dicht is maar als verwachting is bewaard (of van
-        # vóór 1.15.0 is, zonder vlag), nog één keer opnieuw: nu staat er het
-        # echte overzicht. Daarna staat de vlag goed en blijft hij met rust.
+        # A period that is closed now but was stored as a forecast (or is from before
+        # 1.15.0, without a flag) is fetched once more: now the real overview is there.
+        # After that the flag is right and it is left alone.
         for summary in storage.all_summaries():
             last_day = summary.get("last_day")
             if summary.get("closed") is not True and last_day is not None and last_day <= closed_until:
                 needed.add(int(summary["period_id"]))
-        # De lopende en de volgende periode zijn een verwachting uit het
-        # rooster. Die verandert met het rooster, dus elke sync opnieuw.
+        # The running and the next period are a forecast from the schedule. It changes
+        # with the schedule, so fetch it again on every sync.
         open_periods = sorted(
             (p for p in found.values() if p.get("last_day") and p["last_day"] > closed_until),
             key=lambda p: (p["last_day"], p["period_id"]),
@@ -253,9 +252,9 @@ def _fetch_closed_periods(client, storage, who, years, username, password, repor
         try:
             payload = _get_retry(client, path, username, password, storage)
         except ManusError as error:
-            # Alleen de code "geen periodes" is stil. Een 404 op dit adres
-            # is iets anders dan een lege jaarlijst en hoort in het verslag.
-            if not _none_closed_periods(error):
+            # Only the code "no periods" is silent. A 404 at this address is not the
+            # same as an empty year list and belongs in the report.
+            if not _no_closed_periods(error):
                 _warn(report, "Een periodeoverzicht is niet opgehaald.")
             continue
         fetched.update(_save_summaries(storage, payload, report, closed_until))
@@ -266,14 +265,14 @@ def _fetch_closed_periods(client, storage, who, years, username, password, repor
     try:
         payload = _get_retry(client, path, username, password, storage)
     except ManusError as error:
-        if not _none_closed_periods(error):
+        if not _no_closed_periods(error):
             _warn(report, "Een periodeoverzicht is niet opgehaald.")
         return
     _save_summaries(storage, payload, report, closed_until or _fallback_date(payload))
 
 
 def _fallback_date(payload):
-    """lastagreedperiod-summary is per definitie afgesloten."""
+    """lastagreedperiod-summary is closed by definition."""
     one = summary_from(payload) if isinstance(payload, dict) else None
     return (one or {}).get("last_day")
 
@@ -294,16 +293,16 @@ def _known_period_ids(storage) -> set[int]:
 
 
 def _latest_period_id(client, employee, username, password, storage, report, found) -> int | None:
-    """Id uit lastagreedperiod, anders de periode met de laatste einddatum.
+    """Id from lastagreedperiod, otherwise the period with the latest end date.
 
-    De jaarlijst staat waarschijnlijk nieuwste-eerst. Daar leunen we niet op,
-    anders verversen we de verkeerde maand als de volgorde andersom is.
+    The year list is probably newest first. We do not rely on that, otherwise we would
+    refresh the wrong month when the order is reversed.
     """
     path = f"additionalinfo/lastagreedperiod/{employee}"
     try:
         payload = _get_retry(client, path, username, password, storage)
     except ManusError as error:
-        if not _none_closed_periods(error):
+        if not _no_closed_periods(error):
             _warn(report, "De laatst afgesloten periode is niet opgehaald.")
         payload = None
     period = period_from(payload)
@@ -321,11 +320,11 @@ def _warn(report: dict, text: str) -> None:
     log.warning("%s", text)
 
 
-def _none_closed_periods(error: ManusError) -> bool:
-    """Alleen de herkenbare code is een leeg antwoord.
+def _no_closed_periods(error: ManusError) -> bool:
+    """Only the recognisable code is an empty answer.
 
-    Een 404 op een ander adres — een samenvatting, de laatste periode —
-    is geen leeg jaar. Die hoort als waarschuwing in het sync-verslag.
+    A 404 at another address, such as a summary or the last period, is not an empty
+    year. That belongs in the sync report as a warning.
     """
     if error.status == 401:
         return False
@@ -337,17 +336,18 @@ def _none_closed_periods(error: ManusError) -> bool:
 
 
 def _empty_year_list(error: ManusError) -> bool:
-    """De lijst per jaar: 404 of de code 'geen periodes' is een leeg jaar."""
+    """The list per year: a 404 or the code 'no periods' is an empty year."""
     if error.status == 401:
         return False
     if error.status == 404:
         return True
-    return _none_closed_periods(error)
+    return _no_closed_periods(error)
 
 
 def _save_summaries(storage, payload, report, closed_until=None) -> set[int]:
-    """Bewaar de samenvattingen. Een periode die eindigt op of voor de laatst
-    afgesloten periode is afgesloten; een latere is een verwachting."""
+    """Store the summaries. A period that ends on or before the last closed period is
+    closed; a later one is a forecast.
+    """
     ids = set()
     for summary in summaries_from_response(payload):
         if summary.get("period_id") is None:
@@ -362,11 +362,11 @@ def _save_summaries(storage, payload, report, closed_until=None) -> set[int]:
 
 
 def _ensure_token(client, storage, username: str, password: str) -> None:
-    """Hergebruik het token tot het bijna afloopt.
+    """Reuse the token until it almost expires.
 
-    Elke sync opnieuw inloggen is onnodig: het token blijft een tot veertien
-    dagen geldig, en een wachtwoord dat om de paar uur langs de server gaat
-    is een grotere kans op een blokkade dan een verlopen sessie.
+    Signing in again on every sync is not needed: the token stays valid for one to
+    fourteen days, and a password that passes the server every few hours is a bigger
+    risk of being blocked than an expired session.
     """
     token = storage.meta_get("access_token")
     valid_until = storage.meta_get("token_valid_until")
@@ -383,7 +383,7 @@ def _ensure_token(client, storage, username: str, password: str) -> None:
 
 def _save_token(storage, answer: dict) -> None:
     seconds = int(answer.get("expires_in") or 12 * 3600)
-    # Een paar minuten speling, zodat we niet nét op het verloopmoment starten.
+    # A few minutes of margin, so that we do not start right at the moment it expires.
     last_day = datetime.now(timezone.utc) + timedelta(seconds=max(300, seconds - 300))
     storage.meta_set("access_token", answer["access_token"])
     storage.meta_set("token_valid_until", last_day.replace(microsecond=0).isoformat())
@@ -395,8 +395,8 @@ def _get_retry(client, path: str, username: str, password: str, storage=None):
     except ManusError as error:
         if error.status != 401:
             raise
-        # Een verlopen token is de normale gang van zaken, niet een storing.
-        # Eén keer opnieuw inloggen en hetzelfde verzoek herhalen.
+        # An expired token is normal and not a failure. Sign in again once and repeat
+        # the same request.
         answer = client.login(username, password)
         if storage is not None:
             _save_token(storage, answer)
@@ -404,10 +404,10 @@ def _get_retry(client, path: str, username: str, password: str, storage=None):
 
 
 def identity_from(me: dict, own=None) -> dict:
-    """Winkel en medewerker uit user/me, en anders uit user/own.
+    """Store and employee from user/me, and otherwise from user/own.
 
-    Die id's horen niet vast in de code: ze verschillen per persoon en komen
-    pas na het inloggen beschikbaar.
+    Those ids do not belong in the code: they differ per person and are only available
+    after signing in.
     """
     node = me.get("nodeId")
     employee = me.get("employeeId") or None
@@ -429,7 +429,7 @@ def identity_from(me: dict, own=None) -> dict:
     }
 
 
-def _break_listing(entry: dict) -> list[tuple[int, int]]:
+def _break_list(entry: dict) -> list[tuple[int, int]]:
     breaks = []
     for break_ in entry.get("breaks") or []:
         if not isinstance(break_, dict):
@@ -447,7 +447,9 @@ def _name_and_code(source: dict, name_key: str, code_key: str) -> tuple[str, str
 
 
 def _department_of(entry: dict, departments: dict, department_id) -> tuple[str, str]:
-    """Naam en code. Het weekrooster heeft ze op de afdeling, upcoming op de regel."""
+    """Name and code. The week schedule has them on the department, upcoming on the
+    line.
+    """
     name, code = "", ""
     if department_id is not None and str(department_id) in departments:
         name, code = _name_and_code(departments[str(department_id)], "name", "code")
@@ -459,7 +461,7 @@ def _department_of(entry: dict, departments: dict, department_id) -> tuple[str, 
 
 
 def _store_of(entry: dict, stores: dict, fallback: str) -> tuple[str, str]:
-    """Winkelnaam uit de node, plus de winkelcode voor de notitie."""
+    """Store name from the node, plus the store code for the note."""
     name, code = fallback or "", ""
     node = entry.get("nodeId")
     if node and str(node) in stores:
@@ -474,10 +476,10 @@ def _store_of(entry: dict, stores: dict, fallback: str) -> tuple[str, str]:
 
 
 def _source_id(entry: dict) -> str | None:
-    """Id van de roosterregel, als MyManus die meestuurt.
+    """Id of the schedule line, when MyManus sends it along.
 
-    Weekrooster en upcoming gebruiken niet dezelfde sleutel. Beide paden
-    kijken hier, anders wordt dezelfde dienst twee keer gezet.
+    Week schedule and upcoming do not use the same key. Both paths look here, otherwise
+    the same shift is added twice.
     """
     if not isinstance(entry, dict):
         return None
@@ -505,9 +507,9 @@ def _shift_from_entry(
     end = int(entry["endTime"])
     total = entry.get("totalTime")
     if total is None:
-        # Zonder totalTime is de dienst de kloktijd min de pauze, één keer.
-        # Bij een nachtdienst (einde vóór het begin) hoort die pauze niet
-        # nog een keer van het stuk na middernacht af.
+        # Without totalTime the shift is the clock time minus the break, once. For a
+        # night shift (end before start) that break must not be taken off the part after
+        # midnight again.
         if end >= start:
             span = end - start
         else:
@@ -525,7 +527,7 @@ def _shift_from_entry(
         "department": entry.get("departmentName") or department or "",
         "department_code": extract_department_code(department_code),
         "department_id": int(department_id) if department_id not in (None, "") else None,
-        "breaks": _break_listing(entry),
+        "breaks": _break_list(entry),
         "unique_key": shift_uid(date_, source_id, order),
         "hour_code_id": int(entry["hourCodeId"]) if str(entry.get("hourCodeId") or "").isdigit() else None,
         "present": None if entry.get("isPresence") is None else int(bool(entry.get("isPresence"))),
@@ -533,7 +535,9 @@ def _shift_from_entry(
 
 
 def hour_codes_from_schedule(payload) -> list[dict]:
-    """De codes met omschrijving uit MyManus, en of ze als aanwezigheid gelden."""
+    """The codes with their description from MyManus, and whether they count as
+    presence.
+    """
     if not isinstance(payload, dict):
         return []
     present = {int(x) for x in payload.get("presenceCodes") or [] if str(x).isdigit()}
@@ -548,7 +552,7 @@ def hour_codes_from_schedule(payload) -> list[dict]:
 
 
 def holidays_from_schedule(payload) -> list[date]:
-    """Dagen waarop MyManus een feestdag meegeeft. Een naam stuurt MyManus niet mee."""
+    """Days for which MyManus reports a holiday. MyManus does not send a name along."""
     if not isinstance(payload, dict):
         return []
     out = []
@@ -578,7 +582,7 @@ def shifts_from_schedule(payload, store_fallback: str = "") -> list[dict]:
     return out
 
 
-def shifts_from_coming(payload, store_fallback: str = "") -> list[dict]:
+def shifts_from_upcoming(payload, store_fallback: str = "") -> list[dict]:
     if not isinstance(payload, dict):
         return []
     out = []
@@ -593,7 +597,7 @@ def shifts_from_coming(payload, store_fallback: str = "") -> list[dict]:
 
 
 def _shifts_on_day(date_, entries, store_fallback, departments, stores) -> list[dict]:
-    """Volgorde telt alleen de diensten zonder id, in de volgorde van de API."""
+    """The order only counts shifts without an id, in the order of the API."""
     out = []
     without_id = 0
     seen: dict[str, int] = {}
@@ -604,8 +608,8 @@ def _shifts_on_day(date_, entries, store_fallback, departments, stores) -> list[
             continue
         source = _source_id(entry)
         if source:
-            # Geeft MyManus twee regels op één dag hetzelfde id, dan krijgt de tweede
-            # een eigen sleutel. Anders overschrijft hij de eerste.
+            # When MyManus gives two lines on one day the same id, the second one gets a
+            # key of its own. Otherwise it overwrites the first.
             seen[source] = seen.get(source, 0) + 1
             if seen[source] > 1:
                 source = f"{source}-{seen[source]}"
@@ -632,21 +636,21 @@ def _shifts_on_day(date_, entries, store_fallback, departments, stores) -> list[
     return out
 
 
-# Per sync hooguit zoveel weken extra: de eerste keer duurt het zo hooguit een
-# paar keer synchroniseren, en een sync blijft kort.
+# At most this many extra weeks per sync: the first time it then takes a few syncs, and
+# a sync stays short.
 MAX_LEAVE_WEEKS = 25
 
-# De lopende en de volgende periode worden elke sync opnieuw opgehaald.
+# The running and the next period are fetched again on every sync.
 OPEN_PERIOD_COUNT = 2
 MAX_PERIODS_PER_SYNC = 20
 
 
 def leave_days_from_schedule(payload) -> dict[str, int | None]:
-    """{datum: minuten} van de dagen waarop het rooster verlof zegt.
+    """{date: minutes} of the days for which the schedule says leave.
 
-    Op een verlofdag staan in het rooster de uren die je die dag had moeten
-    werken; die gaan van het verlof af. Een dag waarop maar een deel verlof is,
-    geeft None: daar is niet te zien welk deel van de uren verlof is.
+    On a day of leave the schedule has the hours you should have worked that day; those
+    are taken from the leave balance. A day that is only partly leave gives None: it
+    does not show which part of the hours is leave.
     """
     out: dict[str, int | None] = {}
     days = payload.get("schedule") if isinstance(payload, dict) else None
@@ -669,11 +673,10 @@ def leave_days_from_schedule(payload) -> dict[str, int | None]:
 
 
 def _fetch_leave_days(client, storage, base, today, username, password, report, break_=0.15) -> None:
-    """Haal het rooster van afgelopen verlofweken één keer op.
+    """Fetch the schedule of past weeks with leave once.
 
-    MyManus zet geen uren bij een verlofregel, maar het rooster wel bij elke
-    verlofdag. Een voorbije week verandert niet meer, dus hij wordt bewaard
-    en niet opnieuw opgehaald.
+    MyManus puts no hours on a line of leave, but the schedule does on every day of
+    leave. A past week does not change any more, so it is stored and not fetched again.
     """
     balance = storage.read_leave_balance() or {}
     try:
@@ -710,11 +713,11 @@ def _fetch_leave_days(client, storage, base, today, username, password, report, 
         storage.save_leave_days(days, list(done))
 
 
-def _leave_listing(client, path, username, password, storage, report, notice):
-    """De lijst, of None als de aanroep mislukte.
+def _fetch_leave_list(client, path, username, password, storage, report, notice):
+    """The list, or None when the call failed.
 
-    404 is 'dit jaar is er niets', geen fout. Dan blijft de andere bron
-    (verlofboek of aanvraag) wél meetellen.
+    404 means 'nothing for this year' and is not an error. The other source (leave book
+    or request) then still counts.
     """
     try:
         return _get_retry(client, path, username, password, storage)
@@ -725,10 +728,10 @@ def _leave_listing(client, path, username, password, storage, report, notice):
 
 
 def merge_leave(booked, requested) -> list[dict]:
-    """Verlofboek en aanvragen, één keer per MyManus-id.
+    """Leave book and requests, once per MyManus id.
 
-    Het geboekte verlof wint van een aanvraag met hetzelfde id, behalve als
-    alleen de aanvraag al goedgekeurd is en het boek nog 'aangevraagd' zegt.
+    Booked leave wins from a request with the same id, except when only the request is
+    already approved and the book still says 'requested'.
     """
     chosen: dict[str, dict] = {}
     without_id = []
@@ -796,10 +799,10 @@ def leave_from_list(payload) -> list[dict]:
 
 
 def _leave_minutes(item: dict):
-    """Uren op dit verlof, in minuten, of None als MyManus ze niet stuurde.
+    """Hours on this leave, in minutes, or None when MyManus did not send them.
 
-    totalTime en hours zijn minuten, hetzelfde als bij een dienst en bij
-    het verlofsaldo. Een los getal 6 is dan zes minuten, niet zes uur.
+    totalTime and hours are minutes, the same as for a shift and for the leave balance.
+    A bare number 6 is therefore six minutes, not six hours.
     """
     for key in ("totalTime", "hours", "duration", "minutes"):
         if key not in item or item[key] in (None, ""):
@@ -824,7 +827,7 @@ def _rejected(item: dict) -> bool:
 
 
 def _requested(item: dict) -> bool:
-    """processed false is nog in behandeling. Geen veld betekent geboekt."""
+    """processed false is still pending. No field means booked."""
     if _rejected(item):
         return False
     processed = item.get("processed")
@@ -890,11 +893,11 @@ def _minutes_field(item: dict, key: str) -> int | None:
 
 
 def _leave_times(item: dict) -> tuple[int, int] | None:
-    """Kloktijden, of None als het een hele dag is.
+    """Clock times, or None when it is a whole day.
 
-    fromTime/toTime gaan voor de tijd in fromDateTime/toDateTime. Ontbreekt
-    het begin, dan is het 00:00. Ontbreekt het eind, dan is het 23:59.
-    00:00 tot 23:59 zonder expliciete tijd blijft een hele dag.
+    fromTime/toTime take precedence over the time in fromDateTime/toDateTime. A missing
+    start is 00:00. A missing end is 23:59. 00:00 to 23:59 without an explicit time
+    stays a whole day.
     """
     start = _minutes_field(item, "fromTime")
     end = _minutes_field(item, "toTime")
@@ -926,10 +929,10 @@ def _amount(value, digits: int | None = None):
 
 
 def _balance_block(block) -> dict | None:
-    """Eén saldoblok van MyManus: start, verval, recht, gebruikt, correcties, eind.
+    """One balance block of MyManus: start, expiry, entitlement, used, corrections, end.
 
-    Het veld heet hours, maar de waarde is minuten: 1800 is 30 uur, en het
-    rooster doet hetzelfde met totalTime. Dagen staan er los naast.
+    The field is called hours, but the value is in minutes: 1800 is 30 hours, and the
+    schedule does the same with totalTime. Days are given separately.
     """
     if not isinstance(block, dict):
         return None
@@ -969,11 +972,10 @@ def _accounts(current, finish) -> list[dict]:
 
 
 def balance_from(payload) -> dict | None:
-    """Het verlofsaldo van MyManus, zonder persoonsgegevens.
+    """The leave balance of MyManus, without personal data.
 
-    nu_minuten en einde_minuten blijven bestaan voor het maandscherm.
-    Alles wat MyManus erbij zet, gaat mee: de peildatum, het verlofjaar,
-    of het in dagen is, en elke rekening apart.
+    Everything MyManus adds to it is kept: the reference date, the leave year, whether
+    it is in days, and every account separately.
     """
     if not isinstance(payload, dict):
         return None
@@ -1004,7 +1006,7 @@ def balance_from(payload) -> dict | None:
 
 
 def period_from(payload) -> dict | None:
-    """Eén afgesloten periode uit de jaarlijst of uit lastagreedperiod."""
+    """One closed period from the year list or from lastagreedperiod."""
     if not isinstance(payload, dict) or payload.get("id") is None:
         return None
     try:
@@ -1049,11 +1051,11 @@ def _latest_period(periods: list[dict]) -> dict | None:
 
 
 def _minutes_value(value):
-    """Een urenveld uit MyManus, in minuten.
+    """An hours field of MyManus, in minutes.
 
-    realizedHours en plusMinusGained zijn kale getallen. Een balans kan
-    hetzelfde getal in een dict stoppen onder hours. Dat veld heet hours,
-    maar de waarde is minuten, net als bij het verlofsaldo.
+    realizedHours and plusMinusGained are bare numbers. A balance can put the same
+    number in a dict under hours. That field is called hours, but the value is in
+    minutes, just like the leave balance.
     """
     if value is None or value == "":
         return None
@@ -1080,11 +1082,11 @@ def _is_leave(name: str) -> bool:
 
 
 def balance_from_list(balances) -> tuple[float | None, float | None]:
-    """Begin- en eindsaldo uit balances[], in minuten.
+    """Opening and closing balance from balances[], in minutes.
 
-    Staan er meerdere saldi in, dan alleen het plus/min-saldo. Eén saldo
-    zonder herkenbare naam gebruiken we wel. Een lijst die alleen verlof
-    is, niet: dat is een ander saldo. De ruwe lijst zelf bewaren we niet.
+    With several balances only the plus/minus balance counts. A single balance without a
+    recognisable name is used. A list that only contains leave is not: that is another
+    balance.
     """
     if not isinstance(balances, list):
         return None, None
@@ -1110,8 +1112,8 @@ def balance_from_list(balances) -> tuple[float | None, float | None]:
     return chosen[1], chosen[2]
 
 
-def weeks_from_listing(weeks) -> list[dict]:
-    """De weken van een periode: weeknummer, uren en toeslag, in minuten."""
+def weeks_from_list(weeks) -> list[dict]:
+    """The weeks of a period: week number, hours and surcharge, in minutes."""
     out = []
     for week in weeks if isinstance(weeks, list) else []:
         if not isinstance(week, dict) or week.get("weekId") is None:
@@ -1125,7 +1127,7 @@ def weeks_from_listing(weeks) -> list[dict]:
 
 
 def balances_from_list(balances) -> list[dict]:
-    """Alle saldi van een periode, met de naam van MyManus, in minuten."""
+    """All balances of a period, with the name from MyManus, in minutes."""
     out = []
     for item in balances if isinstance(balances, list) else []:
         if not isinstance(item, dict):
@@ -1147,7 +1149,7 @@ def summary_from(payload) -> dict | None:
         return None
     begin, end = balance_from_list(payload.get("balances"))
     return {
-        "weeks": weeks_from_listing(payload.get("weeks")),
+        "weeks": weeks_from_list(payload.get("weeks")),
         "balances": balances_from_list(payload.get("balances")),
         "period_id": chosen.get("id"),
         "name": chosen.get("name") or "",

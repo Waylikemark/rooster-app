@@ -1,7 +1,7 @@
-"""Wat het tabblad Rooster nodig heeft: kalender, week en dag.
+"""What the schedule page needs: month, week and day view.
 
-Staat los van main.py. Alles hier is gegevens klaarzetten; het sjabloon
-rooster.html tekent het.
+Separate from main.py. Everything here prepares data; the template schedule.html draws
+it.
 """
 
 from __future__ import annotations
@@ -11,17 +11,17 @@ from datetime import date, datetime, timedelta
 
 import storage
 from dates import WEEKDAYS, month_name, parse_month
-from overview import shift_card, month_weeks
+from overview import shift_card, month_overview
 
 VIEWS = {"month", "week", "day"}
 
 
 class InvalidRequest(ValueError):
-    """Een adres met een onbekende weergave of een ongeldige datum."""
+    """An address with an unknown view or an invalid date."""
 
 
 def without_leave(shifts: list[dict], leave: list[dict]) -> list[dict]:
-    """Haal goedgekeurd verlof van de diensten af. Alleen voor het tabblad Rooster."""
+    """Take approved leave off the shifts. Only for the schedule page."""
     out = []
     for shift in shifts:
         date_ = shift["date"]
@@ -32,7 +32,7 @@ def without_leave(shifts: list[dict], leave: list[dict]) -> list[dict]:
         for v in leave:
             if v.get("requested") or not v["first_day"] <= date_ <= v["last_day"]:
                 continue
-            gone_from, gone_to = 0, 48 * 60  # hele dag
+            gone_from, gone_to = 0, 48 * 60  # whole day
             if v.get("partial"):
                 if date_ == v["first_day"]:
                     gone_from = v["from_minutes"]
@@ -64,7 +64,7 @@ def without_leave(shifts: list[dict], leave: list[dict]) -> list[dict]:
 
 
 def choose_period(args, day: date) -> tuple[str, date, int, int]:
-    """Weergave, het ankerpunt en de maand waar het overzicht over gaat."""
+    """The view, the anchor day and the month that the overview is about."""
     chosen = parse_month(args.get("month") or "")
     view = args.get("view", "month")
     if view not in VIEWS:
@@ -131,7 +131,7 @@ def _days(begin, count, day, shifts, leave, holidays) -> list[dict]:
 
 
 def build_context(args, day: date, moment: datetime, last_sync: str) -> dict:
-    """Alles wat rooster.html nodig heeft. Gooit OngeldigeAanvraag bij een fout adres."""
+    """Everything schedule.html needs. Raises InvalidRequest for a wrong address."""
     view, anchor, year, month = choose_period(args, day)
     leave = storage.all_leave()
     visible = storage.visible_shifts(storage.all_shifts())
@@ -140,7 +140,7 @@ def build_context(args, day: date, moment: datetime, last_sync: str) -> dict:
     deviating_ids = storage.deviating_hour_codes()
     holidays = storage.all_holidays()
     names = {c["id"]: f"{c['code']} {c['name']}".strip() for c in storage.read_hour_codes()}
-    overview = month_weeks(year, month, shifts, moment.date())
+    overview = month_overview(year, month, shifts, moment.date())
     weeks = _grid_weeks(year, month, day, overview["shifts"], leave, holidays, mark, deviating_ids)
     days = []
     title, previous, next_ = overview["title"], overview["previous"], overview["next"]

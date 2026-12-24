@@ -1,8 +1,7 @@
-"""Een export van wat MyManus aanlevert, om op te sturen bij een vraag of fout.
+"""An export of what MyManus returns, to send along with a question or a bug.
 
-Alleen lezen: de aanroepen zijn dezelfde GET's als bij het synchroniseren.
-Voor het bestand klaar is, gaan de eigen id's, namen en vrije tekst eruit.
-Tokens en wachtwoorden zitten er nooit in.
+Read-only: the calls are the same GETs as during a sync. Before the file is ready, the
+user's own ids, names and free text are removed. Tokens and passwords are never in it.
 """
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from sync import (
     periods_from_list,
 )
 
-# Sleutels waarvan de waarde nooit mee mag.
+# Keys whose value must never be included.
 _PRIVATE_KEY = re.compile(
     r"(token|password|wachtwoord|secret|email|mail|phone|mobile|iban|bsn|birth|geboorte|address|"
     r"register|employeeid|nodeid|userid|user_id|"
@@ -26,19 +25,20 @@ _PRIVATE_KEY = re.compile(
     r"(by|door)$)",
     re.IGNORECASE,
 )
-# Vrije tekst kan alles bevatten; alleen de aanwezigheid blijft over.
+# Free text can contain anything; only the fact that it exists is kept.
 _FREE_TEXT = {"memo", "rejectionnote", "note", "notes", "remark", "opmerking", "comment"}
 
 _REMOVED = "<weggehaald>"
 MAX_LEAVE_WEEKS = 8
-# Van de extra weken blijft alleen het rooster zelf over; de rest staat al bij de eerste weken.
+# Of the extra weeks only the schedule itself is kept; the rest is already in the first
+# weeks.
 _WEEK_KEPT = ("label", "weekdays", "schedule", "isPublished")
 
 
 def leave_weeks(leaves: list[dict], today: date) -> list[tuple[int, int]]:
-    """De weken waarin je recent verlof had, per soort verlof de laatste twee.
+    """The weeks with recent leave, the last two for each kind of leave.
 
-    Zo zie ik hoe een verlofdag in het rooster staat en of de uren erbij staan.
+    This shows how a day of leave looks in the schedule and whether it carries hours.
     """
     past = sorted((v for v in leaves if v["first_day"] < today), key=lambda v: v["first_day"], reverse=True)
     chosen = list(past[:3])
@@ -58,15 +58,15 @@ def leave_weeks(leaves: list[dict], today: date) -> list[tuple[int, int]]:
     return weeks[:MAX_LEAVE_WEEKS]
 
 
-MAX_SUMMARIES = 4  # de nieuwste, naast alle periodes van dit jaar
+MAX_SUMMARIES = 4  # the newest one, next to every period of this year
 
 
-# Extra sleutels bij het eigen profiel (user/me): daar is "name" een persoon.
+# Extra keys for the user's own profile (user/me): there, "name" is a person.
 _EXTRA_PROFILE_FIELDS = {"name", "surname", "initials", "login", "loginname", "title"}
 
 
 def clean(value, extra: frozenset | set = frozenset()):
-    """Kopie van de data zonder persoonlijke velden."""
+    """A copy of the data without personal fields."""
     if isinstance(value, dict):
         out = {}
         for key, content in value.items():
@@ -94,7 +94,7 @@ def _fetch(client, storage, path, username, password, report, name):
 
 
 def make_export(client, storage, today: date) -> str:
-    """Retourneert de tekst van het bestand (json, met inspringing)."""
+    """Return the text of the file (JSON, indented)."""
     username, password, source = storage.credentials()
     if source == "none":
         raise ManusError("Vul eerst je MyManus-gebruikersnaam en wachtwoord in.")
@@ -129,7 +129,7 @@ def make_export(client, storage, today: date) -> str:
             username, password, answers, f"periodsummary/{period['period_id']}",
         )
 
-    # Het ruwe weekrooster van deze en de vorige week, met alles wat MyManus erbij zet.
+    # The raw week schedule of this and last week, with everything MyManus adds to it.
     for days_back in (0, 7):
         iso = (today - timedelta(days=days_back)).isocalendar()
         _fetch(client, storage, f"{base}/schedule/{iso[0]}/{iso[1]}/fromData", username, password, answers, f"schedule/{iso[0]}/{iso[1]}/fromData")
@@ -157,7 +157,7 @@ def make_export(client, storage, today: date) -> str:
         },
     }
     text = json.dumps(out, indent=1, ensure_ascii=False, default=str)
-    # Ook waar de id's als gewone tekst in een veld staan.
+    # Also where the ids appear as plain text inside a field.
     for raw, substitute in ((who["employee_id"], "<medewerker>"), (who["node_id"], "<filiaal>")):
         if raw:
             text = text.replace(str(raw), substitute)

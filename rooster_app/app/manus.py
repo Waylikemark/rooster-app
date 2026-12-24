@@ -1,8 +1,9 @@
-"""Read-only client voor MyManus (MANUS Workforce Management, bedrijfsnaam uit de configuratie).
+"""Read-only client for MyManus (MANUS Workforce Management, company name from the
+configuration).
 
-Alleen de token-aanvraag is een POST. Al het andere is een GET. Een PUT of
-een andere POST wijst de client zelf af, nog vóór er iets het netwerk op
-gaat: dit is een persoonlijk overzicht, geen manier om het rooster te wijzigen.
+Only the token request is a POST. Everything else is a GET. The client itself refuses a
+PUT or any other POST before anything reaches the network: this is a personal overview,
+not a way to change the schedule.
 """
 from __future__ import annotations
 
@@ -22,8 +23,8 @@ class ManusError(Exception):
     def __init__(self, message: str, status: int | None = None, content=None):
         super().__init__(message)
         self.status = status
-        # De ruwe servertekst blijft hier, buiten de melding aan de gebruiker.
-        # De sync herkent daaraan een jaar zonder afgesloten periodes.
+        # The raw text of the server stays here, outside the message to the user. The
+        # sync uses it to recognise a year without closed periods.
         self.content = content
 
 
@@ -32,7 +33,9 @@ class ReadOnlyError(ManusError):
 
 
 class _NoneAutomaticRedirect(urllib.request.HTTPRedirectHandler):
-    """urlopen volgt anders zelf, en stuurt Authorization naar de nieuwe host."""
+    """urlopen follows redirects by itself otherwise, and sends Authorization to the new
+    host.
+    """
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -66,11 +69,11 @@ def _without_authorization(headers: dict) -> dict:
 
 
 def follow_redirects(send, method: str, url: str, headers: dict, body: bytes | None, allowed, error_class, max_hops: int = 5):
-    """Volg doorverwijzingen zelf. Het token gaat alleen naar een toegestane host.
+    """Follow redirects ourselves. The token only goes to an allowed host.
 
-    urllib stuurt Authorization mee bij elke sprong. Dat willen we niet:
-    een andere host krijgt het token niet, en de body van het inloggen ook
-    niet. Blijft het doel toegestaan, dan zetten we het token opnieuw.
+    urllib sends Authorization along with every hop. We do not want that: another host
+    does not get the token, nor the body of the login. When the target is still allowed,
+    we set the token again.
     """
     token = _authorization(headers)
     base = _without_authorization(headers)
@@ -95,7 +98,7 @@ def follow_redirects(send, method: str, url: str, headers: dict, body: bytes | N
         next_ = urllib.parse.urljoin(url, target)
         if not allowed(next_):
             raise error_class("Die doorverwijzing gaat niet naar de bekende server.")
-        # 301 en 302 horen bij een POST geen body meer mee te nemen.
+        # After a 301 or 302 a POST must not send its body along any more.
         if status in (301, 302) and current not in ("GET", "HEAD"):
             current = "GET"
             body_ = None
@@ -139,7 +142,7 @@ class ManusClient:
             "username": username,
             "password": password,
         }).encode()
-        status, raw = self._req(
+        status, raw = self._request(
             "POST",
             TOKEN_URL,
             {
@@ -151,9 +154,9 @@ class ManusClient:
         )
         data = _json(raw)
         if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
-            # De fouttekst van de server niet doorgeven: die kan, afhankelijk
-            # van de installatie, meer vertellen dan nodig is. Het wachtwoord
-            # zit in elk geval niet in onze eigen melding.
+            # Do not pass on the error text of the server: depending on the installation
+            # it can say more than needed. The password is not in our own message in any
+            # case.
             raise ManusError("MyManus weigerde de gebruikersnaam of het wachtwoord.", status)
         self.token = data["access_token"]
         return data
@@ -161,7 +164,7 @@ class ManusClient:
     def get_json(self, path: str):
         if not self.token:
             raise ManusError("Er is geen sessie. Eerst inloggen.")
-        status, raw = self._req(
+        status, raw = self._request(
             "GET",
             _url(path),
             {
@@ -171,8 +174,8 @@ class ManusClient:
             },
             None,
         )
-        # De fouttekst van de server niet doorgeven. Wel de json bewaren:
-        # een jaar zonder afgesloten periodes is een herkenbare code, geen storing.
+        # Do not pass on the error text of the server. Do keep the json: a year without
+        # closed periods has a recognisable code and is not a failure.
         content = _json_lenient(raw) if status >= 400 else None
         if status == 401:
             raise ManusError("De sessie bij MyManus is verlopen.", 401, content)
@@ -184,7 +187,7 @@ class ManusClient:
             return None
         return _json(raw)
 
-    def _req(self, method: str, url: str, headers: dict, body: bytes | None):
+    def _request(self, method: str, url: str, headers: dict, body: bytes | None):
         if method == "POST" and url != TOKEN_URL:
             raise ReadOnlyError("Alleen het inloggen mag iets sturen; de rest blijft lezen.")
         if method not in ("GET", "POST"):
@@ -206,7 +209,7 @@ def _json(raw: bytes):
 
 
 def _json_lenient(raw: bytes):
-    """Foutantwoorden zijn niet altijd json. Dan is er niets te herkennen."""
+    """Error answers are not always json. Then there is nothing to recognise."""
     if not raw:
         return None
     try:

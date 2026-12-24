@@ -1,8 +1,9 @@
-"""iCloud beheren: inloggen, de instelflow, bijwerken, van agenda wisselen en ontkoppelen.
+"""Managing iCloud: signing in, the setup flow, updating, switching calendars and
+disconnecting.
 
-Alles wat lang kan duren (vullen, wissen) draait op de achtergrond, met een
-voortgangsbalk op Instellingen. Er loopt er één tegelijk, onder hetzelfde slot
-als de gewone synchronisatie.
+Everything that can take long (filling, clearing) runs in the background, with a
+progress bar in Settings. One task runs at a time, under the same lock as the regular
+sync.
 """
 
 from __future__ import annotations
@@ -48,16 +49,18 @@ class _Aborted(Exception):
 
 
 def setup(sync_lock: threading.Lock, now) -> None:
-    """Koppel de gedeelde sync-lock en de klok. Eenmalig, vanuit main.py."""
+    """Connect the shared sync lock and the clock. Once, from main.py."""
     global _sync_lock, _now
     _sync_lock = sync_lock
     _now = now
 
 
-# --- Toestand ---------------------------------------------------------------
+# --- State ---------------------------------------------------------------------
 
 def connection_state() -> str:
-    """uit: niet ingelogd. instellen: ingelogd, nog niet afgerond. actief: afspraken gaan naar een agenda."""
+    """out: not signed in. setup: signed in, not finished yet. active: events go to a
+    calendar.
+    """
     conf = storage.read_icloud()
     if not conf["email"] or not conf["password"]:
         return "out"
@@ -82,15 +85,15 @@ def _concept() -> dict | None:
     status_ = connection_state()
     if status_ == "setup" and (not concept or concept.get("mode") != "setup"):
         concept = _new_concept("setup")
-        storage.put_icloud_concept(concept)
+        storage.set_icloud_concept(concept)
     if status_ != "setup" and concept and concept.get("mode") == "setup":
         concept = None
-        storage.put_icloud_concept(None)
+        storage.set_icloud_concept(None)
     return concept
 
 
 def context(title: dict) -> dict:
-    """Wat _icloud.html nodig heeft. `titel` is de context voor het titelveld."""
+    """What _icloud.html needs. `title` is the context for the title field."""
     conf = storage.read_icloud()
     status = storage.read_icloud_status()
     concept = _concept()
@@ -113,21 +116,21 @@ def context(title: dict) -> dict:
     }
 
 
-# --- Achtergrondtaak ----------------------------------------------------------
+# --- Background task -------------------------------------------------------------
 
 def task_state() -> dict | None:
     with _lock:
         return dict(_task) if _task else None
 
 
-def _put(**change) -> None:
+def _set_task(**change) -> None:
     with _lock:
         if _task is not None:
             _task.update(change)
 
 
 def _progress(done: int, total: int) -> None:
-    _put(done=done, total=total)
+    _set_task(done=done, total=total)
 
 
 def _start(kind: str, title: str, job) -> bool:
@@ -146,22 +149,22 @@ def _start(kind: str, title: str, job) -> bool:
 
 def _run(job) -> None:
     if _sync_lock is None or not _sync_lock.acquire(timeout=120):
-        _put(status="error", message="Er loopt al een synchronisatie. Probeer het zo opnieuw.", actions=["again", "dismiss"])
+        _set_task(status="error", message="Er loopt al een synchronisatie. Probeer het zo opnieuw.", actions=["again", "dismiss"])
         return
     try:
         message = job()
-        _put(status="done", message=message, done=1, total=1)
+        _set_task(status="done", message=message, done=1, total=1)
     except _Aborted as error:
-        _put(status="error", message=str(error), actions=error.actions)
+        _set_task(status="error", message=str(error), actions=error.actions)
     except IcloudError as error:
-        log.info("iCloud-taak mislukt (%s)", error.status or "network")
-        _put(status="error", message=str(error), actions=["again", "dismiss"])
+        log.info("iCloud task failed (%s)", error.status or "network")
+        _set_task(status="error", message=str(error), actions=["again", "dismiss"])
     except HaError as error:
-        log.info("HA-taak mislukt (%s)", error.status or "network")
-        _put(status="error", message=str(error), actions=["again", "dismiss"])
+        log.info("HA task failed (%s)", error.status or "network")
+        _set_task(status="error", message=str(error), actions=["again", "dismiss"])
     except Exception:
-        log.exception("iCloud-taak liep vast")
-        _put(status="error", message="Er ging iets mis. Er is niets verloren; probeer het opnieuw.", actions=["again", "dismiss"])
+        log.exception("iCloud task crashed")
+        _set_task(status="error", message="Er ging iets mis. Er is niets verloren; probeer het opnieuw.", actions=["again", "dismiss"])
     finally:
         _sync_lock.release()
 
@@ -178,18 +181,19 @@ def _switch_job(old_url: str, old_name: str, new_url: str, new_name: str):
     def job() -> str:
         marker = storage.read_icloud()["marker"]
         storage.write_icloud({"calendar_url": new_url, "calendar_name": new_name, "enabled": True})
-        _put(phase=f"Agenda {new_name} vullen")
+        _set_task(phase=f"Agenda {new_name} vullen")
         report = mirror_to_icloud(storage, _now().date(), progress=_progress)
         if not report.get("completed") or report.get("error"):
-            # De nieuwe agenda is niet goed gevuld. Terug naar de oude, die is nog helemaal intact.
+            # The new calendar was not filled properly. Back to the old one, which is
+            # still fully intact.
             storage.write_icloud({"calendar_url": old_url, "calendar_name": old_name})
             raise _Aborted(
                 f"Agenda {new_name} kon niet worden gevuld. Je gebruikt nog {old_name}. "
                 + (report.get("error") or ""),
                 ["again", "dismiss"],
             )
-        _put(phase=f"Oude afspraken uit {old_name} verwijderen", done=0, total=0)
-        storage.put_previous_calendar(old_url, old_name)
+        _set_task(phase=f"Oude afspraken uit {old_name} verwijderen", done=0, total=0)
+        storage.set_previous_calendar(old_url, old_name)
         result = delete_own_events(storage, old_url, marker, progress=_progress)
         if result["errors"]:
             raise _Aborted(
@@ -197,7 +201,7 @@ def _switch_job(old_url: str, old_name: str, new_url: str, new_name: str):
                 f"{result['errors'][0]}",
                 ["again", "keep_old_events"],
             )
-        storage.put_previous_calendar("", "")
+        storage.set_previous_calendar("", "")
         return (
             f"Je rooster staat nu in {new_name}. "
             f"{result['deleted']} afspraken zijn uit {old_name} verwijderd."
@@ -209,7 +213,7 @@ def _disconnect_job(url: str, name: str, marker: str):
     def job() -> str:
         deleted = 0
         if url:
-            _put(phase=f"Afspraken uit {name or 'de agenda'} verwijderen")
+            _set_task(phase=f"Afspraken uit {name or 'de agenda'} verwijderen")
             try:
                 result = delete_own_events(storage, url, marker, progress=_progress)
             except IcloudError as error:
@@ -262,21 +266,22 @@ def login():
         flash("Vul je Apple-id en een app-wachtwoord in.", "error")
         return _back()
     try:
-        calendars = IcloudClient(email, password).calendar_listing()
+        calendars = IcloudClient(email, password).list_calendars()
     except IcloudError as error:
-        log.info("iCloud inloggen mislukt (%s)", error.status or "network")
+        log.info("iCloud sign-in failed (%s)", error.status or "network")
         flash(str(error), "error")
         return _back()
-    # Pas na een geslaagde controle bewaren we iets. aan blijft uit tot de laatste stap.
+    # We only store something after a successful check. enabled stays off until the last
+    # step.
     storage.write_icloud({"email": email, "password": password, "enabled": False})
-    storage.put_icloud_calendars(calendars)
-    storage.put_icloud_concept(_new_concept("setup"))
+    storage.set_icloud_calendars(calendars)
+    storage.set_icloud_concept(_new_concept("setup"))
     flash("Ingelogd. Loop de instellingen door en sla ze op.", "success")
     return _back()
 
 
 def _store_step_values(concept: dict) -> str | None:
-    """Neem de velden van de huidige stap over. Geeft een foutmelding of None."""
+    """Take over the fields of the current step. Returns an error message or None."""
     step, mode = int(concept.get("step", 1)), concept.get("mode")
     if step == 2 and mode == "setup":
         try:
@@ -290,12 +295,12 @@ def _store_step_values(concept: dict) -> str | None:
 
 
 def _choose_calendar(concept: dict) -> str | None:
-    """Stap 1: de gekozen of nieuwe agenda in het concept zetten."""
+    """Step 1: put the chosen or new calendar in the draft."""
     choice = request.form.get("calendar") or ""
     if choice == "new":
         try:
             new = _client().create_calendar(request.form.get("new_calendar_name") or "")
-            storage.put_icloud_calendars(_client().calendar_listing())
+            storage.set_icloud_calendars(_client().list_calendars())
         except IcloudError as error:
             return str(error)
     else:
@@ -319,29 +324,29 @@ def step():
     mode = concept["mode"]
     total = STEPS[mode]
     if action == "cancel" and mode == "switch":
-        storage.put_icloud_concept(None)
+        storage.set_icloud_concept(None)
         return _back()
     if action == "refresh":
         try:
-            storage.put_icloud_calendars(_client().calendar_listing())
+            storage.set_icloud_calendars(_client().list_calendars())
             flash("De lijst met agenda's is vernieuwd.", "success")
         except IcloudError as error:
             flash(str(error), "error")
         return _back()
     if action == "back":
-        _store_step_values(concept)  # een ongeldige waarde laat de oude staan
+        _store_step_values(concept)  # an invalid value leaves the old one in place
         concept["step"] = max(1, concept["step"] - 1)
-        storage.put_icloud_concept(concept)
+        storage.set_icloud_concept(concept)
         return _back()
-    # volgende of klaar
+    # next or finish
     error = _choose_calendar(concept) if concept["step"] == 1 else _store_step_values(concept)
     if error:
         flash(error, "error")
-        storage.put_icloud_concept(concept)
+        storage.set_icloud_concept(concept)
         return _back()
     if concept["step"] < total:
         concept["step"] += 1
-        storage.put_icloud_concept(concept)
+        storage.set_icloud_concept(concept)
         return _back()
     return _finish(concept)
 
@@ -351,19 +356,19 @@ def _finish(concept: dict):
         return _back()
     if concept["mode"] == "switch":
         conf = storage.read_icloud()
-        storage.put_icloud_concept(None)
+        storage.set_icloud_concept(None)
         _start("switch", "Van agenda wisselen", _switch_job(
             conf["calendar_url"], conf["calendar_name"], concept["calendar_url"], concept["calendar_name"]))
         return _back()
     storage.write_icloud({"calendar_url": concept["calendar_url"], "calendar_name": concept["calendar_name"], "enabled": True})
     storage.set_reminder_hours(int(concept["reminder"]))
-    storage.put_icloud_concept(None)
+    storage.set_icloud_concept(None)
     _start("activate", f"Agenda {concept['calendar_name']} vullen", _fill)
     return _back()
 
 
 def _after_change(notice: str):
-    """Instelling is bewaard: werk de bestaande afspraken bij op de achtergrond."""
+    """A setting was saved: update the existing events in the background."""
     if connection_state() != "active":
         flash(notice, "success")
         return _back()
@@ -393,11 +398,11 @@ def switch():
         return _back()
     concept = _new_concept("switch")
     try:
-        storage.put_icloud_calendars(_client().calendar_listing())
+        storage.set_icloud_calendars(_client().list_calendars())
     except IcloudError as error:
         flash(str(error), "error")
         return _back()
-    storage.put_icloud_concept(concept)
+    storage.set_icloud_concept(concept)
     return _back()
 
 
@@ -445,7 +450,7 @@ def task_action(action: str):
         storage.write_ha({"enabled": False})
         flash("De Home Assistant-agenda staat uit. De afspraken staan nog in die agenda.", "success")
     if action == "keep_old_events":
-        storage.put_previous_calendar("", "")
+        storage.set_previous_calendar("", "")
         flash("De oude afspraken blijven in de vorige agenda staan.", "success")
     with _lock:
         if _task and _task["status"] != "running":

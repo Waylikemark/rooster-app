@@ -1,23 +1,22 @@
 ---
 name: Rooster
-version: "1.18.4"
+version: "1.19.0"
 slug: rooster_app
 description: >-
   Rooster, uren, verlofsaldo en plus/min uit MyManus, met
   je diensten in een iCloud-agenda en in een agenda van Home Assistant
-url: https://github.com/stsanders06/rooster-app/tree/main/rooster_app
+url: https://github.com/Waylikemark/rooster-app/tree/main/rooster_app
 arch:
   - aarch64
   - amd64
 init: false
-# Nodig om diensten in een agenda van Home Assistant te zetten. De add-on praat
-# alleen voor de agenda's gebruikt. De toestemming zelf geeft toegang tot de Home Assistant-API.
+# Needed to put shifts in a calendar of Home Assistant. The add-on only uses it
+# for the calendars; the permission itself gives access to the Home Assistant API.
 homeassistant_api: true
 ingress: true
-# Geen ingress_port: 8099 is de standaard, en de linter wijst een
-# expliciete standaardwaarde af. De app luistert op diezelfde poort,
-# alleen voor de zijbalk. Geen ports: een open poort was er voor de
-# agendalink, en die is weg.
+# No ingress_port: 8099 is the default, and the linter rejects an explicit
+# default. The app listens on that port, only for the sidebar. No ports: nothing
+# else has to reach the add-on.
 panel_icon: mdi:calendar-clock
 panel_title: Rooster
 options:
@@ -25,6 +24,8 @@ options:
   tenant: ""
   gebruikersnaam: ""
   wachtwoord: ""
+# These option names stay Dutch: Home Assistant drops options that are not in
+# the schema, so renaming them would empty the login of everyone who updates.
 schema:
   log_level: list(trace|debug|info|notice|warning|error|fatal)
   tenant: str?

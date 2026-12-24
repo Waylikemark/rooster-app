@@ -1,13 +1,13 @@
-"""Wekkerregels: welke wekkertijd hoort bij welke dienst.
+"""Alarm rules: which alarm time belongs to which shift.
 
-Een regel zegt: een dienst op dit filiaal, met een van deze uurcodes en deze
-begintijd, krijgt een wekker op deze tijd. Past een dienst bij geen enkele regel, dan
-staat er "onbekend" en kiest de gebruiker zelf. De app zet alleen een regel
-in de notitie van de afspraak ("Wekker: 08:10"). Het zetten van de wekker zelf
-doet de iPhone, met een opdracht in de app Opdrachten.
+A rule says: a shift at this branch, with one of these hour codes and this start time,
+gets an alarm at this time. When no rule fits, the note says "onbekend" (unknown) and
+the user picks a time. The app only writes a line in the note of the event ("Wekker:
+08:10"). Setting the alarm itself is done by the iPhone, with a shortcut in the
+Shortcuts app.
 
-De regels zijn gewone tekst, geen persoonlijke gegevens, en staan in de
-instellingen. Er zijn geen standaardregels: elke werkgever en elk filiaal is anders.
+The rules are plain settings without personal data. There are no default rules: every
+employer and every branch is different.
 """
 from __future__ import annotations
 
@@ -19,7 +19,9 @@ _CLOCK = re.compile(r"^\s*(\d{1,2})[:.]?(\d{2})\s*$")
 
 
 def clock_to_minutes(text) -> int | None:
-    """"9:45", "09:45", "9.45" en "0945" worden 585. Alles wat geen klokkentijd is geeft None."""
+    """"9:45", "09:45", "9.45" and "0945" become 585. Anything that is not a clock time
+    gives None.
+    """
     found = _CLOCK.match(str(text or ""))
     if not found:
         return None
@@ -38,14 +40,13 @@ def _key(text) -> str:
 
 
 def rules_from_form(branches, hour_codes_per_row, start_times, alarm_times, removed=()) -> tuple[list[dict], str]:
-    """Regels uit de rijen van het formulier. Geeft (regels, foutmelding).
+    """Rules from the rows of the form. Returns (rules, error message).
 
-    `uurcodes_per_rij` is per rij een lijst met de aangevinkte uurcodes. Een
-    volledig lege rij of een rij met het vinkje "verwijderen" valt weg. Een
-    half ingevulde rij, een tijd die geen tijd is, een wekker op of na het
-    begin van de dienst en een dubbele regel (zelfde filiaal en begintijd met
-    een uurcode die al in een andere regel staat) zijn fouten. Bij een fout
-    wordt er niets opgeslagen.
+    `hour_codes_per_row` holds the ticked hour codes for each row. A completely empty
+    row, or a row marked for removal, is skipped. A half-filled row, a time that is not
+    a time, an alarm at or after the start of the shift, and a duplicate rule (same
+    branch and start time with an hour code that another rule already has) are errors.
+    On an error nothing is saved.
     """
     rules: list[dict] = []
     seen: set[tuple[str, str, int]] = set()
@@ -76,10 +77,10 @@ def rules_from_form(branches, hour_codes_per_row, start_times, alarm_times, remo
 
 
 def alarm_time(shift: dict, codes: dict, rules: list[dict]) -> int | None:
-    """De wekker in minuten, of None als geen enkele regel bij de dienst past.
+    """The alarm in minutes, or None when no rule fits the shift.
 
-    Het filiaal mag de naam zijn ("Sittard") of de code ("3176"). De uurcode is
-    de korte code ("99"), niet de naam.
+    The branch may be the name ("Sittard") or the code ("3176"). The hour code is the
+    short code ("99"), not its name.
     """
     branches = {_key(shift.get("store")), _key(shift.get("store_code"))} - {""}
     code, _name = codes.get(shift.get("hour_code_id"), ("", ""))
@@ -95,11 +96,10 @@ def alarm_time(shift: dict, codes: dict, rules: list[dict]) -> int | None:
 
 
 def with_alarms(shifts: list[dict], codes: dict, rules: list[dict], free_days: set[date] = frozenset()) -> list[dict]:
-    """Zet bij de eerste dienst van elke dag de wekkertekst, bij de rest niets.
+    """Put the alarm text on the first shift of each day and nothing on the others.
 
-    Zonder regels verandert er niets: de notities blijven zoals ze waren.
-    Een dag met verlof de hele dag krijgt geen wekker. Een dag met twee
-    diensten krijgt er een, bij de vroegste.
+    Without rules nothing changes: the notes stay as they were. A day that is leave from
+    start to end gets no alarm. A day with two shifts gets one, on the earliest.
     """
     if not rules:
         return list(shifts)

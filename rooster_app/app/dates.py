@@ -1,17 +1,17 @@
-"""Datums zoals MyManus ze stuurt, en de weken die we daarvoor ophalen.
+"""Dates the way MyManus sends them, and the weeks we fetch for them.
 
-Het rooster antwoordt met dagnummers, geen kalenderdatums. 46303 is
-10 oktober 2026 — dat is nagemeten aan de weekdagen in het rooster én aan de
-ISO-tijden die naast hetzelfde verlof staan. Het Excel-nulpunt van
-30 december 1899, dat je vaak als uitleg hoort, ligt twee dagen eerder en
-zet 46303 op 8 oktober. Daarom rekenen we vanaf 1 januari 1900.
+The schedule answers with day numbers instead of calendar dates. 46303 is 10 October
+2026; that was checked against the weekdays in the schedule and against the ISO times
+next to the same leave. The Excel epoch of 30 December 1899, which is the usual
+explanation, is two days earlier and would put 46303 on 8 October. That is why we count
+from 1 January 1900.
 """
 from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
 
-# 1 januari 1900 + het serial. Zie de toelichting hierboven.
+# 1 January 1900 + the serial. See the explanation above.
 EPOCH = date(1900, 1, 1)
 
 MONTH_NAMES = [
@@ -42,22 +42,22 @@ WEEKDAYS = [
 
 
 def excel_to_date(serial) -> date | None:
-    """Een MyManus-dagnummer naar een datum. Onbruikbare invoer wordt None."""
+    """A MyManus day number as a date. Unusable input becomes None."""
     if serial is None or serial == "":
         return None
     try:
         days = int(serial)
     except (TypeError, ValueError):
         return None
-    # Negatieve nummers en het Lotus-spookdagnummer 60 horen hier niet voor;
-    # alles wat we ophalen ligt ver na 1900.
+    # Negative numbers and the Lotus ghost day 60 do not occur here; everything we fetch
+    # is far beyond 1900.
     if days < 0 or days > 200000:
         return None
     return EPOCH + timedelta(days=days)
 
 
 def date_to_excel(day: date) -> int:
-    """Omgekeerde van excel_naar_datum, voor de upcoming-aanroep."""
+    """The reverse of excel_to_date, for the upcoming call."""
     return (day - EPOCH).days
 
 
@@ -90,7 +90,7 @@ def shift_month(year: int, month: int, step: int) -> tuple[int, int]:
 
 
 def minutes_to_clock(minutes: int) -> str:
-    """Minuten sinds middernacht, zoals het rooster ze geeft, naar 09:00."""
+    """Minutes since midnight, as the schedule gives them, as 09:00."""
     minutes = int(minutes) % (24 * 60)
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
@@ -107,18 +107,19 @@ def clock_to_minutes(text: str) -> int | None:
 
 
 def iso_week_days(year: int, week: int) -> tuple[date, date]:
-    """Maandag en zondag van een ISO-week.
+    """Monday and Sunday of an ISO week.
 
-    Het weekjaar is niet het kalenderjaar. 1 januari 2021 valt in week 53
-    van 2020; de API verwacht dan het weekjaar, anders krijg je een andere
-    week terug.
+    The week year is not the calendar year. 1 January 2021 falls in week 53 of 2020; the
+    API expects the week year, otherwise you get another week back.
     """
     monday = date.fromisocalendar(year, week, 1)
     return monday, monday + timedelta(days=6)
 
 
 def weeks_in_range(first_day: date, last_day: date) -> list[tuple[int, int]]:
-    """ISO-(jaar, week) die het bereik raken, oplopend en zonder dubbelen."""
+    """The ISO (year, week) pairs that touch the range, ascending and without
+    duplicates.
+    """
     if last_day < first_day:
         return []
     seen: list[tuple[int, int]] = []
@@ -133,10 +134,10 @@ def weeks_in_range(first_day: date, last_day: date) -> list[tuple[int, int]]:
 
 
 def range_around(today: date, months_back: int = 2, weeks_ahead: int = 5) -> tuple[date, date]:
-    """Verleden dat we willen bewaren, en het rooster dat al gepubliceerd is.
+    """The past we want to keep, and the schedule that is already published.
 
-    Twee maanden terug is ruim genoeg om een net afgesloten periode nog te
-    zien; vijf weken vooruit dekt het rooster dat MyManus meestal al heeft.
+    Two months back is plenty to still see a period that was just closed; five weeks
+    ahead covers what MyManus usually has.
     """
     year, month = shift_month(today.year, today.month, -months_back)
     first_day = date(year, month, 1)
@@ -145,10 +146,10 @@ def range_around(today: date, months_back: int = 2, weeks_ahead: int = 5) -> tup
 
 
 def easter(year: int) -> date:
-    """Eerste paasdag, Gregoriaans.
+    """Easter Sunday, Gregorian.
 
-    De anonieme computus. Hemelvaart en Pinksteren hangen hieraan, en die
-    data staan niet als vaste lijst in de cao.
+    The anonymous computus. Ascension Day and Pentecost depend on it, and those dates
+    are not a fixed list in the collective agreement.
     """
     a = year % 19
     b = year // 100
@@ -168,10 +169,10 @@ def easter(year: int) -> date:
 
 
 def holidays(year: int) -> set[date]:
-    """Feestdagen uit de cao Doe-het-zelfbranche, artikel 2.10.
+    """Holidays from the Dutch DIY retail agreement, article 2.10.
 
-    Koningsdag schuift naar 26 april als 27 april een zondag is.
-    Bevrijdingsdag telt alleen in een lustrumjaar, eens in de vijf jaar.
+    King's Day moves to 26 April when 27 April is a Sunday. Liberation Day only counts
+    in a jubilee year, once every five years.
     """
     first_easter = easter(year)
     days = {

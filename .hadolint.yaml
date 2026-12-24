@@ -1,6 +1,6 @@
 ---
 ignored:
-  # apk-pakketten zonder versie-pin: de basis-image bepaalt de Alpine-versie
+  # apk packages without a pinned version: the base image decides the Alpine version
   - DL3018
-  # pip zonder versie-pin: de versies staan in requirements.txt
+  # pip without a pinned version: the versions are in requirements.txt
   - DL3013

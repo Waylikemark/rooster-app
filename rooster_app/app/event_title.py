@@ -1,7 +1,8 @@
-"""De titel van een afspraak in de iCloud-agenda, uit een sjabloon met velden.
+"""The title of an event in the calendars, from a template with fields.
 
-Een sjabloon is gewone tekst met velden tussen accolades, bijvoorbeeld
-`Werken {filiaal}` of `{filiaal} {uurcode}`. Geen regels of voorwaarden.
+A template is plain text with fields in braces, such as `Werken {filiaal}` or `{filiaal}
+{uurcode}`. There are no rules or conditions. The field names are Dutch because the user
+types them.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import re
 
 from dates import minutes_to_clock
 
-# (naam, uitleg). De volgorde is die van de knoppen op Instellingen.
+# (name, explanation), in the order of the buttons in Settings.
 FIELDS = [
     ("begintijd", "Begintijd van de dienst"),
     ("eindtijd", "Eindtijd van de dienst"),
@@ -30,7 +31,7 @@ _SEPARATOR = "-–—·|:,/ "
 
 
 def check(template: str) -> str | None:
-    """Een foutmelding, of None als het sjabloon goed is."""
+    """An error message, or None when the template is fine."""
     text = (template or "").strip()
     if not text:
         return "Vul een titel in, of herstel de standaard."
@@ -51,10 +52,10 @@ def _hours(minutes) -> str:
 
 
 def values(shift: dict, codes: dict | None = None) -> dict[str, str]:
-    """De waarde van elk veld voor deze dienst. Leeg als MyManus het niet geeft."""
+    """The value of every field for this shift. Empty when MyManus does not give it."""
     store = (shift.get("store") or "").strip()
     department = (shift.get("department") or "").strip()
-    # Dezelfde regel als op het tabblad Rooster: "Afdeling" is geen afdeling.
+    # Same rule as on the schedule page: "Afdeling" is not a real department.
     if department.rstrip(": ").lower() in ("afdeling", store.lower()):
         department = ""
     code, name = (codes or {}).get(shift.get("hour_code_id"), ("", ""))
@@ -71,7 +72,7 @@ def values(shift: dict, codes: dict | None = None) -> dict[str, str]:
 
 
 def make_title(template: str, shift: dict, codes: dict | None = None) -> str:
-    """Vul het sjabloon in. Een leeg veld neemt zijn scheidingsteken niet mee."""
+    """Fill in the template. An empty field does not leave its separator behind."""
     w = values(shift, codes)
     text = _FIELD.sub(lambda m: w.get(m.group(1).strip().lower(), ""), template)
     text = re.sub(r"\s+", " ", text)

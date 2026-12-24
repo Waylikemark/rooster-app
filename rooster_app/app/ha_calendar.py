@@ -1,20 +1,17 @@
-"""Schrijf het rooster naar een agenda van Home Assistant zelf.
+"""Write the schedule to a calendar of Home Assistant itself.
 
-De add-on praat met Home Assistant via de Supervisor: REST op
-http://supervisor/core/api en een websocket op ws://supervisor/core/websocket,
-beide met SUPERVISOR_TOKEN. Daarvoor staat `homeassistant_api: true` in
-config.yaml.
+The add-on talks to Home Assistant through the Supervisor: REST at
+http://supervisor/core/api and a websocket at ws://supervisor/core/websocket, both with
+SUPERVISOR_TOKEN. That is what `homeassistant_api: true` in config.yaml is for.
 
-Afspraken lezen, en een agenda aanmaken, kan met REST. Afspraken zetten,
-wijzigen en wissen kan alleen met de websocket-opdrachten die ook de
-agenda in Home Assistant zelf gebruikt (calendar/event/create, update en
-delete). Home Assistant kiest zelf het uid van een afspraak. Een eigen
-afspraak herkennen we daarom aan een regel onderaan de beschrijving:
-[rooster-app:<uid>]. Afspraken zonder die regel blijven met rust.
+Reading events and creating a calendar work over REST. Creating, changing and deleting
+events only works with the websocket commands that the calendar panel in Home Assistant
+uses too (calendar/event/create, update and delete). Home Assistant picks the uid of an
+event itself, so we recognise our own events by a line at the end of the description:
+[rooster-app:<uid>]. Events without that line are left alone.
 
-Een agenda aanmaken doet de add-on met de Lokale agenda (local_calendar)
-van Home Assistant. Lukt dat niet, dan kies je een bestaande agenda
-waarin Home Assistant afspraken mag schrijven.
+The add-on creates a calendar with the Local calendar integration (local_calendar). If
+that fails, the user picks an existing calendar that Home Assistant can write to.
 """
 from __future__ import annotations
 
@@ -37,7 +34,7 @@ REST_BASE = "http://supervisor/core/api"
 WS_URL = "ws://supervisor/core/websocket"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 _MARKING_LINE = re.compile(r"\[rooster-app:([^\]\s]+)\]")
-# Bits van supported_features van een agenda-entiteit in Home Assistant.
+# Bits of supported_features of a calendar entity in Home Assistant.
 FEATURE_CREATE, FEATURE_DELETE, FEATURE_UPDATE = 1, 2, 4
 
 
@@ -48,7 +45,7 @@ class HaError(Exception):
 
 
 def available() -> bool:
-    """Alleen als add-on: de Supervisor geeft die het token mee."""
+    """Only as an add-on: the Supervisor hands out the token."""
     return bool(os.environ.get("SUPERVISOR_TOKEN"))
 
 
@@ -105,7 +102,9 @@ class HaClient:
             raise HaError("Home Assistant gaf een antwoord dat niet te lezen is.") from error
 
     def calendars(self) -> list[dict]:
-        """Alle agenda's, met of er afspraken in gezet, gewijzigd en gewist mogen worden."""
+        """All calendars, and whether events can be created, changed and deleted in
+        them.
+        """
         states = self._rest("GET", "/states") or []
         out = []
         for connection_state in states:
@@ -127,7 +126,9 @@ class HaClient:
         return out
 
     def events(self, entity: str, first_day: date, last_day: date) -> list[dict]:
-        """Afspraken van van t/m tot, zoals Home Assistant ze teruggeeft."""
+        """Events from first_day up to and including last_day, as Home Assistant returns
+        them.
+        """
         begin = datetime(first_day.year, first_day.month, first_day.day, tzinfo=AMSTERDAM)
         finish = datetime(last_day.year, last_day.month, last_day.day, tzinfo=AMSTERDAM) + timedelta(days=1)
         query = urllib.parse.urlencode({"start": begin.isoformat(), "end": finish.isoformat()})
@@ -135,7 +136,7 @@ class HaClient:
         return [event for event in (_from_ha(item) for item in raw) if event]
 
     def create_calendar(self, name: str) -> dict:
-        """Een nieuwe Lokale agenda. Geeft {entity, naam}."""
+        """A new Local calendar. Returns {entity, name}."""
         name = (name or "").strip()
         if not name:
             raise HaError("Geef de agenda een naam.")
@@ -154,7 +155,7 @@ class HaClient:
             raise HaError(
                 "Home Assistant maakte de agenda niet aan. Maak zelf een Lokale agenda onder Instellingen, "
                 "Apparaten en diensten, en kies die hier.")
-        # De entiteit verschijnt een moment later.
+        # The entity shows up a moment later.
         for _ in range(10):
             new = [a for a in self.calendars() if a["entity"] not in for_]
             if new:
@@ -205,7 +206,7 @@ class HaClient:
                 if answer.get("id") == number and answer.get("type") == "result":
                     break
         except Exception as error:
-            self.close_()
+            self.close()
             raise HaError("De verbinding met Home Assistant is afgebroken.") from error
         if not answer.get("success"):
             error = answer.get("error") or {}
@@ -222,10 +223,10 @@ class HaClient:
         self._command("calendar/event/delete", entity_id=entity, uid=uid)
 
     def rename_calendar(self, entity: str, name: str) -> None:
-        """Geef de agenda een andere naam in Home Assistant (de naam van de entiteit)."""
+        """Give the calendar another name in Home Assistant (the name of the entity)."""
         self._command("config/entity_registry/update", entity_id=entity, name=name)
 
-    def close_(self) -> None:
+    def close(self) -> None:
         ws, self._ws = self._ws, None
         if ws is not None:
             try:
@@ -234,10 +235,12 @@ class HaClient:
                 pass
 
 
-# --- Vertalen tussen onze afspraak en die van Home Assistant -------------------
+# --- Translating between our event and the one in Home Assistant ----------------
 
 def _to_ha(event: dict) -> dict:
-    """Velden voor een websocket-opdracht. Datum zonder tijd is een hele dag (einde exclusief)."""
+    """Fields for a websocket command. A date without a time is a whole day (end
+    exclusive).
+    """
     def value(moment):
         return moment.isoformat() if isinstance(moment, (date, datetime)) else str(moment)
     return {
@@ -249,7 +252,7 @@ def _to_ha(event: dict) -> dict:
 
 
 def _moment_from_ics(text: str):
-    """20261219T080000 wordt een Amsterdamse tijd, 20261219 een datum."""
+    """20261219T080000 becomes a time in Amsterdam, 20261219 a date."""
     text = (text or "").strip()
     if "T" in text:
         return datetime.strptime(text[:15], "%Y%m%dT%H%M%S").replace(tzinfo=AMSTERDAM)
@@ -291,7 +294,7 @@ def _from_ha(item: dict) -> dict | None:
 
 
 def same(wanted: dict, existing: dict) -> bool:
-    """Titel, beschrijving en tijd. Witruimte aan de randen telt niet mee."""
+    """Title, description and time. Whitespace at the edges does not count."""
     return (
         wanted["title"].strip() == existing["title"].strip()
         and wanted["details"].strip() == existing["details"].strip()
@@ -301,7 +304,7 @@ def same(wanted: dict, existing: dict) -> bool:
 
 
 def _wanted_events(storage, marker: str, first_day: date, last_day: date) -> dict:
-    """Dezelfde diensten en dezelfde verlofkeuze als bij iCloud, met de titel uit het sjabloon."""
+    """The same shifts and leave choice as iCloud, with the title from the template."""
     out = {}
     template = storage.icloud_title()
     codes = {c["id"]: (c["code"], c["name"]) for c in storage.read_hour_codes()}
@@ -328,13 +331,13 @@ def _wanted_events(storage, marker: str, first_day: date, last_day: date) -> dic
     return out
 
 
-# --- Synchroniseren -----------------------------------------------------------
+# --- Sync ----------------------------------------------------------------------
 
 def pin_calendar(storage, client) -> dict:
-    """De agenda waarin we schrijven. Is er nog geen, dan zoeken we er een of maken we hem.
+    """The calendar we write to. When there is none yet, find one or create it.
 
-    Eerst een schrijfbare agenda met precies de gewenste naam, zodat een agenda die
-    al bestaat niet dubbel wordt gemaakt. Anders een nieuwe Lokale agenda.
+    First look for a writable calendar with exactly the wanted name, so that an existing
+    calendar is not duplicated. Otherwise create a new Local calendar.
     """
     conf = storage.read_ha()
     calendars = client.calendars()
@@ -345,7 +348,7 @@ def pin_calendar(storage, client) -> dict:
                 raise HaError(f"In de agenda {known['name']} kan Home Assistant geen afspraken zetten.")
             storage.write_ha({"calendar_name": known["name"]})
             return known
-        # De agenda is in Home Assistant verwijderd: er komt een nieuwe.
+        # The calendar was removed in Home Assistant: create a new one.
         storage.write_ha({"entity": "", "calendar_name": ""})
         conf = storage.read_ha()
     name = conf["name"] or storage.ha_default_name()
@@ -356,7 +359,9 @@ def pin_calendar(storage, client) -> dict:
 
 
 def mirror_to_ha(storage, today: date, client=None, again: bool = False, progress=None) -> dict:
-    """Maak de HA-agenda gelijk aan het rooster in het sync-venster. Uit of geen add-on: niets."""
+    """Make the HA calendar match the schedule in the sync window. Disabled or not an
+    add-on: do nothing.
+    """
     conf = storage.read_ha()
     if not conf["enabled"]:
         return {"completed": False}
@@ -366,22 +371,22 @@ def mirror_to_ha(storage, today: date, client=None, again: bool = False, progres
         client = HaClient()
     first_day, last_day = storage.sync_range(today)
     try:
-        storage.write_ha({})  # zorgt voor een kenmerk
+        storage.write_ha({})  # makes sure there is a marker
         calendar = pin_calendar(storage, client)
         return _mirror(storage, client, calendar, storage.read_ha()["marker"], first_day, last_day, again, progress)
     except HaError as error:
-        log.info("HA-agenda mislukt (%s)", error.status or "network")
-        storage.put_ha_status(error=str(error))
+        log.info("HA calendar failed (%s)", error.status or "network")
+        storage.set_ha_status(error=str(error))
         return {"completed": False, "error": str(error)}
     finally:
-        client.close_()
+        client.close()
 
 
 def _mirror(storage, client, calendar: dict, marker: str, first_day: date, last_day: date, again: bool, progress) -> dict:
     entity = calendar["entity"]
     wanted = _wanted_events(storage, marker, first_day, last_day)
     marker_prefix = f"@{marker}"
-    # Eén afspraak per uid van ons. Een tweede (na een mislukte ronde) gaat weg.
+    # One event per uid of ours. A second one (after a failed round) is removed.
     own: dict[str, dict] = {}
     double: list[dict] = []
     for event in client.events(entity, first_day, last_day):
@@ -447,9 +452,9 @@ def _mirror(storage, client, calendar: dict, marker: str, first_day: date, last_
     if errors:
         report += " " + errors[0]
     now = datetime.now(AMSTERDAM).replace(microsecond=0).isoformat()
-    storage.put_ha_status(report=report, error=errors[0] if errors else "", latest=now)
+    storage.set_ha_status(report=report, error=errors[0] if errors else "", latest=now)
     log.info(
-        "HA-agenda %s: %s gewenst, %s gevonden, %s nieuw, %s bijgewerkt, %s verwijderd",
+        "HA calendar %s: %s wanted, %s found, %s new, %s updated, %s deleted",
         calendar["name"], len(wanted), len(own), created, updated, deleted)
     return {
         "completed": True, "calendar_name": calendar["name"], "wanted": len(wanted), "found": len(own),
@@ -469,7 +474,9 @@ def report_text(report: dict) -> str:
 
 
 def delete_own_events(storage, entity: str, client=None, progress=None) -> dict:
-    """Haal alle afspraken van deze installatie uit één agenda, vijf jaar terug tot drie jaar vooruit."""
+    """Remove every event of this installation from one calendar, from five years back
+    to three years ahead.
+    """
     client = client or HaClient()
     marker = storage.read_ha()["marker"]
     today = datetime.now(AMSTERDAM).date()
@@ -496,4 +503,4 @@ def delete_own_events(storage, entity: str, client=None, progress=None) -> dict:
                 progress(number, total)
         return {"found": len(found), "deleted": deleted, "errors": errors}
     finally:
-        client.close_()
+        client.close()

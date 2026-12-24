@@ -1,7 +1,7 @@
-"""Schone database per test.
+"""A clean database for every test.
 
-DATA_DIR moet gezet zijn vóór het importeren: de app maakt bij het laden
-meteen de database aan, en de tests mogen niet in /data van een add-on schrijven.
+DATA_DIR must be set before importing: the app creates the database while loading, and
+the tests must not write to the /data of an add-on.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="rooster-tests-")
 os.environ["SECRET_KEY"] = "sleutel-voor-de-tests"
 os.environ["INGRESS_NETWORK"] = "127.0.0.0/8"
 os.environ["ROOSTER_NO_BACKGROUND"] = "1"
-# De bedrijfsnaam staat in de add-on-configuratie; de tests gebruiken een voorbeeldnaam.
+# The company name is in the add-on configuration; the tests use an example.
 pathlib.Path(os.environ["DATA_DIR"], "options.json").write_text('{"tenant": "intergamma"}', encoding="utf-8")
 
 import main  # noqa: E402

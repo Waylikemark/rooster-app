@@ -1,6 +1,6 @@
-"""iCloud-agenda tegen een nagebootste CalDAV-server.
+"""iCloud calendar against a simulated CalDAV server.
 
-Geen echte Apple-account, geen echt app-wachtwoord, geen echte namen.
+No real Apple account, no real app password, no real names.
 """
 import os
 from datetime import date
@@ -20,7 +20,6 @@ from icloud import (
     delete_previous_preview,
     preview_previous_calendar,
 )
-from manus import ManusError
 
 EMAIL = "voorbeeld@icloud.com"
 PASSWORD = "abcd-efgh-ijkl-mnop"
@@ -96,7 +95,7 @@ class FakeCalendar:
         self.stored.pop(href, None)
         self.extra = [event for event in self.extra if event["href"] != href]
 
-    def haal(self, href):
+    def fetch(self, href):
         if href in self.stored:
             value = self.stored[href]
             return {"href": href, "etag": value["etag"], "ics": value["ics"]}
@@ -159,7 +158,7 @@ def _ics_family():
     ])
 
 
-def test_uit_stuurt_niets():
+def test_disabled_sends_nothing():
     _set_icloud(enabled=False)
     fake = FakeCalendar()
     report = mirror_to_icloud(storage, TODAY, client=fake)
@@ -168,7 +167,7 @@ def test_uit_stuurt_niets():
     assert fake.deleted == []
 
 
-def test_spiegel_is_een_keer_genoeg_en_laat_anderen_staan():
+def test_mirroring_once_is_enough_and_leaves_others_alone():
     storage.meta_set("leave_to_calendar", "1")
     conf = _set_icloud()
     old = ics_for_icloud(_shift(date=date(2026, 7, 31), unique_key="dienst-2026-07-31-540-1080-3@rooster-app"), None, conf["marker"])
@@ -246,7 +245,7 @@ def test_spiegel_is_een_keer_genoeg_en_laat_anderen_staan():
     assert "Bouwmarkt Andere" in fake.written[-1][1]
 
 
-def test_verdwenen_dienst_in_het_venster_gaat_weg():
+def test_a_vanished_shift_inside_the_window_is_removed():
     conf = _set_icloud()
     storage.save_shifts([_shift()])
     fake = FakeCalendar()
@@ -258,7 +257,7 @@ def test_verdwenen_dienst_in_het_venster_gaat_weg():
     assert fake.deleted[0][2] == conf["marker"]
 
 
-def test_wachtwoord_blijft_uit_de_fout_en_het_bestand_is_afgeschermd():
+def test_the_password_stays_out_of_the_error_and_the_file_is_protected():
     class Opener:
         def __init__(self):
             self.calls = []
@@ -270,7 +269,7 @@ def test_wachtwoord_blijft_uit_de_fout_en_het_bestand_is_afgeschermd():
     opener = Opener()
     client = IcloudClient(EMAIL, PASSWORD, opener=opener)
     with pytest.raises(IcloudError) as found:
-        client.calendar_listing()
+        client.list_calendars()
     assert found.value.status == 401
     assert "weigerde" in str(found.value)
     assert PASSWORD not in str(found.value)
@@ -291,7 +290,7 @@ def test_wachtwoord_blijft_uit_de_fout_en_het_bestand_is_afgeschermd():
     assert again["calendar_url"] == ""
 
 
-def test_doorverwijzing_blijft_bij_icloud_en_leest_gedeelde_agendas():
+def test_a_redirect_stays_at_icloud_and_reads_shared_calendars():
     class Opener:
         def __init__(self):
             self.urls = []
@@ -364,14 +363,14 @@ def test_doorverwijzing_blijft_bij_icloud_en_leest_gedeelde_agendas():
             return 404, {}, b""
 
     opener = Opener()
-    listing = IcloudClient(EMAIL, PASSWORD, opener=opener).calendar_listing()
+    listing = IcloudClient(EMAIL, PASSWORD, opener=opener).list_calendars()
     assert [calendar["name"] for calendar in listing] == ["Gezin"]
     assert listing[0]["url"] == "https://p01-caldav.icloud.com/123/calendars/gezin/"
     assert opener.urls[0] == "https://caldav.icloud.com/"
     assert all(url.startswith("https://") and "icloud.com" in url for url in opener.urls)
 
 
-def test_doorverwijzing_naar_een_andere_site_stuurt_het_wachtwoord_niet():
+def test_a_redirect_to_another_site_does_not_send_the_password():
     class Opener:
         def __init__(self):
             self.urls = []
@@ -382,13 +381,13 @@ def test_doorverwijzing_naar_een_andere_site_stuurt_het_wachtwoord_niet():
 
     opener = Opener()
     with pytest.raises(IcloudError) as found:
-        IcloudClient(EMAIL, PASSWORD, opener=opener).calendar_listing()
+        IcloudClient(EMAIL, PASSWORD, opener=opener).list_calendars()
     assert "niet bij iCloud" in str(found.value)
     assert opener.urls == ["https://caldav.icloud.com/"]
     assert PASSWORD not in str(found.value)
 
 
-def test_put_met_verouderde_etag_zet_een_weggehaalde_afspraak_opnieuw():
+def test_put_with_an_outdated_etag_puts_a_removed_event_again():
     class Opener:
         def __init__(self):
             self.calls = []
@@ -413,7 +412,7 @@ def test_put_met_verouderde_etag_zet_een_weggehaalde_afspraak_opnieuw():
     ]
 
 
-def test_lege_agenda_zet_elke_dienst_een_keer_terug():
+def test_an_empty_calendar_gets_every_shift_back_once():
     conf = _set_icloud()
     rows = [
         _shift(unique_key="dienst-2026-10-10-540-1080-3@rooster-app"),
@@ -477,7 +476,7 @@ def test_lege_agenda_zet_elke_dienst_een_keer_terug():
     assert fake.deleted == []
 
 
-def test_put_gebruikt_if_match_en_raakt_een_vreemde_afspraak_niet():
+def test_put_uses_if_match_and_does_not_touch_an_event_of_someone_else():
     class Opener:
         def __init__(self):
             self.calls = []
@@ -509,7 +508,7 @@ END:VCALENDAR
 
 
 def _wait_for_task():
-    """De taak draait in een eigen thread. Zonder wachten lekt hij naar de volgende test."""
+    """The task runs in its own thread. Without waiting it leaks into the next test."""
     import time
 
     import icloud_admin
@@ -517,7 +516,7 @@ def _wait_for_task():
     for _ in range(200):
         state = icloud_admin.task_state()
         if not state or state["status"] != "running":
-            # Het slot gaat pas na de laatste statuswijziging open.
+            # The lock opens only after the last status change.
             if icloud_admin._sync_lock.acquire(timeout=5):
                 icloud_admin._sync_lock.release()
             return state
@@ -542,7 +541,7 @@ def _post(client, path, **fields):
     ).get_data(as_text=True)
 
 
-def test_inloggen_en_instellen_tonen_het_wachtwoord_nooit(client, monkeypatch, none_task):
+def test_signing_in_and_setting_up_never_show_the_password(client, monkeypatch, none_task):
     import icloud_admin
 
     html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
@@ -553,7 +552,7 @@ def test_inloggen_en_instellen_tonen_het_wachtwoord_nooit(client, monkeypatch, n
         def __init__(self, email, password, opener=None, timeout=20):
             assert (email, password) == (EMAIL, PASSWORD)
 
-        def calendar_listing(self):
+        def list_calendars(self):
             return [{"name": "Gezin", "label": "Gezin", "url": CALENDAR}]
 
     filled = []
@@ -584,14 +583,14 @@ def test_inloggen_en_instellen_tonen_het_wachtwoord_nooit(client, monkeypatch, n
     assert storage.reminder_hours() == 3
 
 
-def test_een_geweigerd_wachtwoord_wordt_niet_bewaard(client, monkeypatch, none_task):
+def test_a_refused_password_is_not_stored(client, monkeypatch, none_task):
     import icloud_admin
 
     class Refuses:
         def __init__(self, *args, **kwargs):
             pass
 
-        def calendar_listing(self):
+        def list_calendars(self):
             raise IcloudError("Apple weigerde het e-mailadres of het app-wachtwoord.", 401)
 
     monkeypatch.setattr(icloud_admin, "IcloudClient", Refuses)
@@ -601,7 +600,7 @@ def test_een_geweigerd_wachtwoord_wordt_niet_bewaard(client, monkeypatch, none_t
     assert storage.read_icloud()["password"] == ""
 
 
-def test_agendalink_en_scriptable_opruimen_zijn_weg(client):
+def test_the_calendar_link_and_scriptable_cleanup_are_gone(client):
     html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
     assert "Scriptable" not in html
     assert "Agendalink" not in html
@@ -609,7 +608,7 @@ def test_agendalink_en_scriptable_opruimen_zijn_weg(client):
         assert client.get(path, headers=INGRESS).status_code == 404
 
 
-def test_sync_schrijft_daarna_de_agenda(monkeypatch):
+def test_a_sync_writes_the_calendar_afterwards(monkeypatch):
     import main
 
     monkeypatch.setattr(
@@ -631,13 +630,13 @@ def test_sync_schrijft_daarna_de_agenda(monkeypatch):
     assert "al gelijk" not in text
 
 
-def test_herinnering_staat_standaard_op_twee_uur():
+def test_the_reminder_is_two_hours_by_default():
     assert storage.reminder_hours() == 2
 
 
-def test_oude_opruiminstelling_blijft_niet_bewaard():
-    """Een bestand van 1.3.0 kan de vlag nog hebben. De volgende keer
-    opslaan haalt hem weg, anders blijft een dode schakelaar in /data.
+def test_the_old_cleanup_setting_is_not_kept():
+    """A file from 1.3.0 can still have the flag. The next save removes it, otherwise a
+    dead switch stays in /data.
     """
     import json
 
@@ -665,7 +664,7 @@ def test_oude_opruiminstelling_blijft_niet_bewaard():
     assert raw["password"] == PASSWORD
 
 
-def test_herinnering_komt_in_de_afspraak():
+def test_the_reminder_ends_up_in_the_event():
     _uid, ics = ics_for_icloud(_shift(), None, "ab12", reminder_hours=3)
     core = core_of_ics(ics)
     assert core["summary"] == "18:00 - Bouwmarkt Voorbeeld"
@@ -676,7 +675,7 @@ def test_herinnering_komt_in_de_afspraak():
     assert "LOCATION" not in ics
 
 
-def test_andere_herinnering_werkt_de_afspraak_bij():
+def test_another_reminder_updates_the_event():
     conf = _set_icloud()
     storage.save_shifts([_shift()])
     fake = FakeCalendar()
@@ -689,7 +688,7 @@ def test_andere_herinnering_werkt_de_afspraak_bij():
     assert conf["marker"] in fake.written[-1][1]
 
 
-def test_kern_negeert_het_tijdstempel():
+def test_the_core_ignores_the_timestamp():
     _uid, ics = ics_for_icloud(_shift(), None, "ab12", now=__import__("datetime").datetime(2026, 10, 10, tzinfo=__import__("datetime").timezone.utc))
     others = ics.replace("DTSTAMP:20261010T000000Z", "DTSTAMP:20261011T010000Z")
     assert core_of_ics(ics)["summary"] == "18:00 - Bouwmarkt Voorbeeld"
@@ -698,7 +697,7 @@ def test_kern_negeert_het_tijdstempel():
     assert same_event(core_of_ics(ics), core_of_ics(others))
 
 
-def test_andere_tijdzone_schrijft_de_afspraak_niet_opnieuw():
+def test_another_timezone_does_not_write_the_event_again():
     _set_icloud()
     storage.save_shifts([_shift()])
     fake = FakeCalendar()
@@ -715,7 +714,7 @@ def test_andere_tijdzone_schrijft_de_afspraak_niet_opnieuw():
     assert fake.written == []
 
 
-def test_vorige_agenda_toont_hooguit_tweehonderd():
+def test_the_previous_calendar_shows_at_most_two_hundred():
     conf = _set_icloud()
     extra = []
     for number in range(201):
@@ -735,7 +734,7 @@ def test_vorige_agenda_toont_hooguit_tweehonderd():
         "ics": _ics_scriptable(),
     })
     fake = FakeCalendar(extra=extra)
-    storage.put_previous_calendar(OTHERS, "Werk")
+    storage.set_previous_calendar(OTHERS, "Werk")
     example = preview_previous_calendar(storage, TODAY, client=fake)
     assert example["total"] == 201
     assert len(example["events"]) == 200
@@ -745,7 +744,7 @@ def test_vorige_agenda_toont_hooguit_tweehonderd():
     assert all(not href.endswith("scriptable.ics") for href, _etag, _marker in fake.deleted)
 
 
-def test_verloren_bestand_neemt_het_kenmerk_uit_de_agenda_over():
+def test_a_lost_file_adopts_the_marker_from_the_calendar():
     conf = _set_icloud()
     original = conf["marker"]
     storage.save_shifts([_shift()])
@@ -769,7 +768,7 @@ def test_verloren_bestand_neemt_het_kenmerk_uit_de_agenda_over():
     assert storage.read_icloud()["marker"] == original
 
 
-def test_leeg_kenmerk_wordt_uit_de_agenda_gelezen():
+def test_an_empty_marker_is_read_from_the_calendar():
     conf = _set_icloud()
     original = conf["marker"]
     storage.save_shifts([_shift()])
@@ -787,7 +786,7 @@ def test_leeg_kenmerk_wordt_uit_de_agenda_gelezen():
     assert storage.read_icloud()["marker"] == original
 
 
-def test_meerdere_kenmerken_maken_geen_tweede_reeks():
+def test_several_markers_do_not_create_a_second_series():
     _set_icloud()
     storage.save_shifts([_shift()])
     _, one = ics_for_icloud(_shift(), None, "aaaa1111")
@@ -809,7 +808,7 @@ def test_meerdere_kenmerken_maken_geen_tweede_reeks():
     assert fake.written == []
 
 
-def test_dubbele_afspraak_van_ons_gaat_weg_een_familieafspraak_blijft():
+def test_a_duplicate_event_of_ours_is_removed_and_a_family_event_stays():
     conf = _set_icloud()
     new = _shift(unique_key=shift_uid(date(2026, 10, 10), "42"))
     old = _shift(unique_key="dienst-2026-10-10-540-1080-3@rooster-app")
@@ -857,7 +856,7 @@ def test_dubbele_afspraak_van_ons_gaat_weg_een_familieafspraak_blijft():
     assert all(href != family["href"] for href, _etag, _marker in fake.deleted)
 
 
-def test_verschoven_tijd_werkt_de_afspraak_bij():
+def test_a_moved_time_updates_the_event():
     _set_icloud()
     shift = _shift(unique_key=shift_uid(date(2026, 10, 10), "42"))
     storage.save_shifts([shift])
@@ -877,7 +876,7 @@ def test_verschoven_tijd_werkt_de_afspraak_bij():
     assert "20261010T100000" in fake.written[-1][1]
 
 
-def test_authorization_wordt_opnieuw_gezet_naar_een_andere_icloud_host():
+def test_authorization_is_set_again_for_another_icloud_host():
     import base64
 
     expected = "Basic " + base64.b64encode(f"{EMAIL}:{PASSWORD}".encode()).decode()
@@ -890,7 +889,7 @@ def test_authorization_wordt_opnieuw_gezet_naar_een_andere_icloud_host():
         return 204, {}, b""
 
     client = IcloudClient(EMAIL, PASSWORD, opener=opener)
-    status, _response_headers, _raw, _end = client._req(
+    status, _response_headers, _raw, _end = client._request(
         "PROPFIND",
         "https://caldav.icloud.com/x",
         {"Authorization": "Basic fout", "Depth": "0"},
@@ -903,7 +902,7 @@ def test_authorization_wordt_opnieuw_gezet_naar_een_andere_icloud_host():
     assert "Basic fout" not in [auth for _url, auth, _body in seen]
 
 
-def test_opener_volgt_een_redirect_niet_zelf():
+def test_the_opener_does_not_follow_a_redirect_itself():
     from http.server import BaseHTTPRequestHandler, HTTPServer
     import threading
 
@@ -936,7 +935,7 @@ def test_opener_volgt_een_redirect_niet_zelf():
     assert b"second" not in body
 
 
-def test_vorige_agenda_verwijdert_alleen_eigen_afspraken():
+def test_the_previous_calendar_only_loses_our_own_events():
     conf = _set_icloud()
     _uid, own = ics_for_icloud(_shift(), None, conf["marker"])
     fake = FakeCalendar(extra=[
@@ -944,7 +943,7 @@ def test_vorige_agenda_verwijdert_alleen_eigen_afspraken():
         {"href": OTHERS + "familie.ics", "etag": '"f"', "ics": _ics_family()},
         {"href": OTHERS + "scriptable.ics", "etag": '"s"', "ics": _ics_scriptable()},
     ])
-    storage.put_previous_calendar(OTHERS, "Werk")
+    storage.set_previous_calendar(OTHERS, "Werk")
     example = __import__("icloud").preview_previous_calendar(storage, TODAY, client=fake)
     assert [line["title"] for line in example["events"]] == ["18:00 - Bouwmarkt Voorbeeld"]
     assert fake.deleted == []
@@ -954,7 +953,7 @@ def test_vorige_agenda_verwijdert_alleen_eigen_afspraken():
     assert storage.read_previous_calendar() is None
 
 
-def test_wisselen_vult_de_nieuwe_agenda_en_ruimt_de_oude_op(client, monkeypatch, none_task):
+def test_switching_fills_the_new_calendar_and_cleans_up_the_old_one(client, monkeypatch, none_task):
     import icloud_admin
 
     _set_icloud()
@@ -967,7 +966,7 @@ def test_wisselen_vult_de_nieuwe_agenda_en_ruimt_de_oude_op(client, monkeypatch,
         def __init__(self, *args, **kwargs):
             pass
 
-        def calendar_listing(self):
+        def list_calendars(self):
             return calendars
 
     wiped = []
@@ -992,7 +991,7 @@ def test_wisselen_vult_de_nieuwe_agenda_en_ruimt_de_oude_op(client, monkeypatch,
     assert storage.read_icloud()["calendar_url"] == OTHERS
 
 
-def test_wisselen_valt_terug_als_de_nieuwe_agenda_niet_vult(client, monkeypatch, none_task):
+def test_switching_falls_back_when_the_new_calendar_is_not_filled(client, monkeypatch, none_task):
     import icloud_admin
 
     _set_icloud()
@@ -1007,7 +1006,7 @@ def test_wisselen_valt_terug_als_de_nieuwe_agenda_niet_vult(client, monkeypatch,
     assert storage.read_icloud()["calendar_url"] == CALENDAR
 
 
-def test_ontkoppelen_wist_de_afspraken_en_haalt_het_wachtwoord_weg(client, monkeypatch, none_task):
+def test_disconnecting_clears_the_events_and_removes_the_password(client, monkeypatch, none_task):
     import icloud_admin
 
     conf = _set_icloud()
@@ -1034,7 +1033,7 @@ def test_ontkoppelen_wist_de_afspraken_en_haalt_het_wachtwoord_weg(client, monke
     assert saved["marker"] == conf["marker"]
 
 
-def test_dienst_en_deeldagverlof_blijven_twee_afspraken():
+def test_a_shift_and_partial_leave_stay_two_events():
     storage.meta_set("leave_to_calendar", "1")
     storage.save_shifts([_shift()])
     storage.replace_leave_of_years([2026], [{
@@ -1063,8 +1062,10 @@ def test_dienst_en_deeldagverlof_blijven_twee_afspraken():
     assert "DTSTART;TZID=Europe/Amsterdam:20261010T180000" in leave
 
 
-def test_geannuleerde_afspraak_wordt_opnieuw_gezet():
-    """STATUS:CANCELLED toont de agenda-app niet. Dezelfde titel is dan niet 'al gelijk'."""
+def test_a_cancelled_event_is_put_again():
+    """The Calendar app does not show STATUS:CANCELLED. The same title is not 'already
+    the same' then.
+    """
     from ics import same_event
 
     conf = _set_icloud()
@@ -1084,7 +1085,7 @@ def test_geannuleerde_afspraak_wordt_opnieuw_gezet():
     assert uid in fake.written[-1][1]
 
 
-def test_opnieuw_vullen_overschrijft_ook_een_gelijke_afspraak(client, monkeypatch, none_task):
+def test_refilling_also_overwrites_an_identical_event(client, monkeypatch, none_task):
     import icloud_admin
     import main
 
@@ -1106,7 +1107,7 @@ def test_opnieuw_vullen_overschrijft_ook_een_gelijke_afspraak(client, monkeypatc
     assert "2 bijgewerkt" in state["message"]
 
 
-def test_dode_agenda_url_schrijft_naar_de_agenda_met_dezelfde_naam():
+def test_a_dead_calendar_url_writes_to_the_calendar_with_the_same_name():
     old = "https://p01-caldav.icloud.com/123/calendars/oud/"
     new = "https://p01-caldav.icloud.com/123/calendars/werken/"
     _set_icloud(calendar_url=old, calendar_name="Diensten voorbeeld")
@@ -1123,7 +1124,7 @@ def test_dode_agenda_url_schrijft_naar_de_agenda_met_dezelfde_naam():
                 raise IcloudError("removed", 404)
             return {"name": "Diensten voorbeeld", "url": url}
 
-        def calendar_listing(self):
+        def list_calendars(self):
             return [
                 {"name": "Thuis", "label": "Thuis", "url": CALENDAR},
                 {"name": "Diensten voorbeeld", "label": "Diensten voorbeeld", "url": new},
@@ -1153,10 +1154,10 @@ def _xml_text(text: str) -> str:
 
 
 class FakeCalDav:
-    """CalDAV-opener. Leden zijn de waarheid; het rapport mag daar van afwijken.
+    """CalDAV opener. The members are the truth; the report may differ from them.
 
-    Zo blijft een weggegooide afspraak in een verouderd calendar-query staan
-    terwijl PROPFIND hem niet meer noemt.
+    That way a deleted event stays in an outdated calendar-query while PROPFIND no
+    longer mentions it.
     """
 
     def __init__(self):
@@ -1242,7 +1243,7 @@ class FakeCalDav:
 <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"""]
         for href, value in source.items():
             if value.get("removed"):
-                # Oude ICS én een 404. Alleen de 404 telt: de afspraak is weg.
+                # Old ICS and a 404. Only the 404 counts: the event is gone.
                 pieces.append(f"""
   <d:response>
     <d:href>{self._path(href)}</d:href>
@@ -1286,10 +1287,11 @@ class FakeCalDav:
         return 201, {"ETag": f'"e{self.counter}"'}, b""
 
 
-def test_verwijderde_afspraken_komen_terug_ook_als_lokaal_staat_dat_ze_er_zijn():
-    """De agenda-app gooide ze weg. Een oud rapport en een hash in /data zeggen van niet.
+def test_deleted_events_come_back_even_when_they_are_known_locally():
+    """The Calendar app threw them away. An old report and a hash in /data say
+    otherwise.
 
-    De ledenlijst is leeg, dus ze worden opnieuw gezet. De balk noemt de tellingen.
+    The member list is empty, so they are put again. The message gives the counts.
     """
     import json
     import re
@@ -1326,7 +1328,7 @@ def test_verwijderde_afspraken_komen_terug_ook_als_lokaal_staat_dat_ze_er_zijn()
         if method == "REPORT"
     )
 
-    # Weggegooid in de agenda-app: de ledenlijst is leeg, het rapport niet.
+    # Thrown away in the Calendar app: the member list is empty, the report is not.
     fixed = [
         {"href": href, "etag": value["etag"], "ics": value["ics"]}
         for href, value in server.members.items()
@@ -1368,14 +1370,14 @@ def test_verwijderde_afspraken_komen_terug_ook_als_lokaal_staat_dat_ze_er_zijn()
     assert "al gelijk" not in text
     assert text == "Agenda Diensten voorbeeld: 2 gewenst, 0 gevonden, 2 nieuw, 0 bijgewerkt, 0 verwijderd"
     assert storage.read_icloud()["marker"] == conf["marker"]
-    # De hash in het bestand is geen bron. Hij mag blijven staan; hij stuurt niets aan.
+    # The hash in the file is not a source. It may stay; it controls nothing.
     with open(storage.ICLOUD_PATH, encoding="utf-8") as file:
         still = json.load(file)
     assert still.get("last_hash") == "niet-gebruiken"
     assert "last_hash" not in storage.read_icloud()
 
 
-def test_leeg_rapport_leest_eigen_bestanden_en_maakt_geen_tweede_reeks():
+def test_an_empty_report_reads_our_own_files_and_creates_no_second_series():
     conf = _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
     storage.save_shifts([_shift()])
     server = FakeCalDav()
@@ -1392,7 +1394,7 @@ def test_leeg_rapport_leest_eigen_bestanden_en_maakt_geen_tweede_reeks():
     assert conf["marker"] in next(iter(server.members))
 
 
-def test_opnieuw_vullen_schrijft_ook_als_de_tekst_gelijk_is():
+def test_refilling_also_writes_when_the_text_is_the_same():
     _set_icloud(calendar_url=JOB, calendar_name="Diensten voorbeeld")
     storage.save_shifts([_shift()])
     server = FakeCalDav()
@@ -1409,8 +1411,8 @@ def test_opnieuw_vullen_schrijft_ook_als_de_tekst_gelijk_is():
     assert report["wanted"] == 1
 
 
-def test_tombstone_met_oude_ics_telt_niet_als_aanwezig():
-    """Een 404 met de oude tekst er nog in is geen afspraak die er staat."""
+def test_a_tombstone_with_old_ics_does_not_count_as_present():
+    """A 404 with the old text still in it is not an existing event."""
     _uid, ics = ics_for_icloud(_shift(), None, "ab12cd34")
     href = "/123/calendars/werken/rooster-app-dienst.ics"
     raw = f"""<?xml version="1.0"?>
@@ -1430,12 +1432,12 @@ def test_tombstone_met_oude_ics_telt_niet_als_aanwezig():
     assert _events_from(raw, JOB) == []
 
 
-def test_ontdubbelde_diensten_vullen_een_lege_agenda():
-    """Twee sleutels voor één kloktijd zijn één afspraak. Een lege agenda krijgt die.
+def test_deduplicated_shifts_fill_an_empty_calendar():
+    """Two keys for one clock time are one event. An empty calendar gets that one.
 
-    Het rapport heeft de tekst nog: een tombstone en een kopie in een andere
-    agenda. Lokaal staat een href. Geen van die drie is 'staat er al'.
-    Een dienst buiten het venster hoort niet in de telling.
+    The report still has the text: a tombstone and a copy in another calendar. Locally
+    there is an href. None of the three means 'already there'. A shift outside the
+    window does not belong in the count.
     """
     import json
 
