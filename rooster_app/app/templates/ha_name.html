@@ -1,0 +1,17 @@
+{% extends "_layout.html" %}
+{% block title %}Naam van de Home Assistant-agenda · Rooster{% endblock %}
+{% block content %}
+<section class="kaart">
+  <h2>Naam van de Home Assistant-agenda</h2>
+  <form method="post" action="{{ url_for('calendars.ha_name') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="veld">Naam
+      <input name="name" maxlength="50" value="{{ name }}" autocomplete="off">
+    </label>
+    <p class="zacht">{% if exists %}De afspraken blijven staan. Alleen de naam van de agenda verandert in Home Assistant.{% else %}De agenda is nog niet gemaakt. Hij krijgt deze naam zodra hij wordt gemaakt.{% endif %}</p>
+    <button type="submit">Naam opslaan</button>
+    <button type="submit" name="default" value="1" class="secundair">Standaard ({{ default }})</button>
+  </form>
+  <p style="margin-top:12px"><a href="{{ url_for('settings') }}">Annuleren</a></p>
+</section>
+{% endblock %}

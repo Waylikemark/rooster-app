@@ -1,0 +1,151 @@
+{% extends "_layout.html" %}
+{% block title %}{{ title|capitalize }} · Rooster{% endblock %}
+{% block content %}
+{#- Filiaal - Afdeling. Leeg of letterlijk "Afdeling" telt niet mee. -#}
+{%- macro place(d) -%}
+  {%- set branch = (d.store or "")|trim -%}
+  {%- set department = (d.department or "")|trim -%}
+  {%- if department.rstrip(": ")|lower in ["afdeling", branch|lower] -%}{%- set department = "" -%}{%- endif -%}
+  {{- [branch, department]|select|join(" - ") -}}
+{%- endmacro %}
+{% macro shift_content(shift, extra=false) %}
+  <div>
+    <div class="wanneer">{{ shift.weekday }} {{ shift.date.day }}</div>
+    {% set info = [place(shift)|string, "pauze %d min"|format(shift.break) if shift.break else "", ("★ feestdag" if extra else "feestdag") if shift.date in holidays else ""]|select|join(" · ") %}
+    {% if info %}<div class="zacht" style="margin:0">{{ info }}</div>{% endif %}
+    {% if mark and shift.hour_code_id in deviating_ids and shift.hour_code_id in hour_code_names %}<div class="code" style="font-size:.82rem">{{ hour_code_names[shift.hour_code_id] }}</div>{% endif %}
+  </div>
+  <div class="tijden {% if own_branch and shift.store and shift.store|trim|lower != own_branch %}elders{% endif %}">{{ shift.start }}–{{ shift.end }}<small style="display:block;color:var(--zacht)">{{ shift.hours|hours }} uur</small></div>
+{% endmacro %}
+<style>
+.volgende { display: block; color: var(--op-accent); background: var(--accent); }
+a.volgende:hover { text-decoration: none; }
+.volgende strong { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.kalender b { font-size: .75rem; color: var(--zacht); }
+.dag { min-height: 58px; border-radius: 10px; padding: 4px 0; font-size: .85rem; color: var(--zacht); font-variant-numeric: tabular-nums; }
+a.dag:hover { text-decoration: none; }
+.dag small { display: block; font-size: .68rem; line-height: 1.25; }
+.dag.werk { background: var(--accent-zacht); color: var(--accent-donker); font-weight: 700; }
+.dag.elders { background: var(--ok-zacht); color: var(--ok); }
+.dag.afwijkend { border-top: 4px solid var(--fout); }
+.lijst .code { color: var(--fout); }
+.dag.feest { background: var(--lijn); color: var(--zacht); }
+.dag .ster { color: var(--waarschuwing); font-size: .7rem; }
+.dag.deels { border-bottom: 4px solid var(--waarschuwing); }
+.dag.verlof { background: var(--waarschuwing-zacht); color: var(--waarschuwing); }
+.dag.aanvraag { border: 1px dashed currentColor; }
+.legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: .75rem; color: var(--zacht); }
+.legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.dag.nu { box-shadow: inset 0 0 0 2px var(--accent); }
+/* Tot aan de randen van de kaart, zodat de markering de hele breedte vult. */
+.lijst .dienst { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+.lijst .dagblok { scroll-margin-top: calc(120px + env(safe-area-inset-top, 0px)); }
+.lijst .dagblok:target .dienst { background: var(--accent-zacht); padding-top: 10px; }
+.lijst .dagblok + .dagblok > .dienst:first-of-type { border-top: 1px solid var(--lijn); padding-top: 10px; }
+/* Geweest: verborgen, tot je de dag in de kalender aantikt. */
+.lijst .geweest:not(:target) { display: none; }
+.weergaven { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--kaart); }
+.weergaven a { flex: 1; padding: 9px 4px; border-radius: 9px; text-align: center; color: var(--accent-donker); }
+.weergaven a[aria-current] { background: var(--accent); color: var(--op-accent); font-weight: 700; }
+.weergaven a:hover { text-decoration: none; }
+.dagkaart h2 { text-transform: capitalize; }
+.dagkaart.nu { box-shadow: inset 0 0 0 2px var(--accent); }
+.dagkaart .code { color: var(--fout); }
+.tijden.elders { color: var(--ok); }
+.dagkaart .verlof { color: var(--waarschuwing); }
+</style>
+
+{% set view_label = {"month": "maand", "week": "week", "day": "dag"}[view] %}
+<div class="maandkop">
+  <a class="rond" href="{{ url_for('schedule', month=previous) if view == 'month' else url_for('schedule', view=view, date=previous) }}" aria-label="Vorige {{ view_label }}">‹</a>
+  <div>
+    <h1>{{ title }}</h1>
+  </div>
+  <a class="rond" href="{{ url_for('schedule', month=next) if view == 'month' else url_for('schedule', view=view, date=next) }}" aria-label="Volgende {{ view_label }}">›</a>
+</div>
+
+<nav class="weergaven" aria-label="Kalenderweergave">
+  <a href="{{ url_for('schedule', month='%04d-%02d'|format(anchor.year, anchor.month), date=anchor.isoformat()) }}" {% if view == 'month' %}aria-current="page"{% endif %}>Maand</a>
+  <a href="{{ url_for('schedule', view='week', date=anchor.isoformat()) }}" {% if view == 'week' %}aria-current="page"{% endif %}>Week</a>
+  <a href="{{ url_for('schedule', view='day', date=anchor.isoformat()) }}" {% if view == 'day' %}aria-current="page"{% endif %}>Dag</a>
+</nav>
+
+{% if source == 'none' %}
+<div class="oproep"><strong>Nog geen MyManus-gegevens</strong>{% if standalone %}Vul ze in bij <a href="{{ url_for('settings') }}">Instellingen</a>.{% else %}Vul ze in bij de configuratie van de add-on en start hem opnieuw.{% endif %}</div>
+{% endif %}
+{% if last_error %}<p class="melding error">{{ last_error }}</p>{% endif %}
+{% if window_notice %}<p class="melding warning">{{ window_notice }}</p>{% endif %}
+
+{% if view == 'month' and o.upcoming %}
+{% set v = o.upcoming[0] %}
+<a class="kaart volgende" href="{{ url_for('schedule', month='%04d-%02d'|format(v.date.year, v.date.month), _anchor='dag-%d'|format(v.date.day)) }}">
+  {% if v.today %}Vandaag{% else %}Volgende dienst: {{ v.weekday }} {{ v.date.day }} {{ month_name(v.date.year, v.date.month).split()[0] }}{% endif %}
+  <strong>{{ v.start }}–{{ v.end }}</strong>
+  {{ place(v) }}
+</a>
+{% endif %}
+
+{% if view == 'month' %}
+<section class="kaart">
+  <div class="kalender">
+    {% for d in ['ma','di','wo','do','vr','za','zo'] %}<b>{{ d }}</b>{% endfor %}
+    {% for week in weeks %}{% for day in week %}
+      {% if not day.number %}<span></span>
+      {% elif day.shifts %}
+{% set flag = namespace(elsewhere=false) %}
+      {% if own_branch %}{% for d in day.shifts %}{% if d.store and d.store|trim|lower != own_branch %}{% set flag.elsewhere = true %}{% endif %}{% endfor %}{% endif %}
+      <a class="dag werk {% if day.leave %}deels{% endif %} {% if day.deviating %}afwijkend{% endif %} {% if flag.elsewhere %}elders{% endif %} {% if day.today %}nu{% endif %}" href="#dag-{{ day.number }}">{{ day.number }}{% if day.holiday %} <span class="ster" aria-label="feestdag">★</span>{% endif %}
+        <small>{{ day.shifts[0].start }}<br>{{ day.shifts[-1].end }}</small></a>
+      {% else %}
+      {% set request = day.leave and day.leave|selectattr("requested")|list|length == day.leave|length %}
+      <div class="dag {% if day.holiday %}feest{% elif day.leave %}verlof{% endif %} {% if request %}aanvraag{% endif %} {% if day.today %}nu{% endif %}">{{ day.number }}{% if day.holiday %}<small>feestdag</small>{% elif day.leave %}<small>{{ "verlof?" if request else "verlof" }}</small>{% endif %}</div>
+      {% endif %}
+    {% endfor %}{% endfor %}
+  </div>
+  <div class="legenda">
+    <span><i style="background:var(--accent)"></i>Eigen filiaal</span>
+    <span><i style="background:var(--ok)"></i>Ander filiaal</span>
+    <span><i style="background:var(--lijn)"></i>Feestdag (★ = gewerkt)</span>
+    {% if mark %}<span><i style="background:var(--fout)"></i>Andere uurcode</span>{% endif %}
+    <span><i style="background:var(--waarschuwing)"></i>Verlof (streep = deels, ? = aangevraagd)</span>
+  </div>
+</section>
+
+<section class="kaart lijst">
+  <h2>Diensten</h2>
+  {% set this_month = o.year == now_date.year and o.month == now_date.month %}
+  {% if this_month and o.shifts and not o.shifts|selectattr("date", "ge", now_date)|list %}
+  <p class="leeg">Geen diensten meer deze maand.</p>
+  {% endif %}
+  {% for date, day_shifts in o.shifts|groupby("date") %}
+  <div class="dagblok {% if this_month and date < now_date %}geweest{% endif %}" id="dag-{{ date.day }}">
+    {% for shift in day_shifts %}
+    <div class="dienst {% if shift.today %}vandaag{% endif %}">
+      {{ shift_content(shift) }}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="leeg">Deze maand staan er nog geen diensten in het rooster.</p>
+  {% endfor %}
+</section>
+{% else %}
+{% for day in days %}
+<section class="kaart dagkaart {% if day.today %}nu{% endif %}">
+  <h2><a href="{{ url_for('schedule', view='day', date=day.date.isoformat()) }}">{{ day.weekday }} {{ day.date.day }} {{ month_name(day.date.year, day.date.month) }}</a>{% if day.today %} · Vandaag{% endif %}</h2>
+  {% if day.holiday %}<p class="zacht">★ Feestdag</p>{% endif %}
+  {% for leave in day.leave %}
+    <p class="zacht verlof">{% if leave.partial and leave.first_day == leave.last_day %}{{ leave.title }}{% else %}{{ "Verlof aangevraagd" if leave.requested else "Verlof" }}{% endif %}</p>
+  {% endfor %}
+  {% for shift in day.shifts %}
+  <div class="dienst {% if shift.today %}vandaag{% endif %}">{{ shift_content(shift, true) }}</div>
+  {% else %}
+  <p class="leeg">Geen diensten op deze dag.</p>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endif %}
+
+<p class="zacht">Laatst gelukt: {{ last_sync }}.</p>
+{% endblock %}

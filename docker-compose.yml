@@ -1,4 +1,4 @@
-# Rooster als losse container, zonder Home Assistant. Uitleg: DOCKER.md.
+# Rooster as a standalone container, without Home Assistant. See DOCKER.md.
 #   cp .env.example .env
 #   docker compose up -d --build
 services:
@@ -6,17 +6,17 @@ services:
     build:
       context: ./rooster_app
       dockerfile: Dockerfile.standalone
-    image: rooster-app:zelfstandig
+    image: rooster-app:standalone
     container_name: rooster-app
     restart: unless-stopped
-    # Python negeert SIGTERM als PID 1; zonder init wacht stop 10 seconden.
+    # Python ignores SIGTERM as PID 1; without init a stop takes 10 seconds.
     init: true
     ports:
       - "${LUISTER_ADRES:+${LUISTER_ADRES}:}${POORT:-8100}:${POORT:-8100}"
     environment:
-      # Altijd de losse modus, nooit via .env: een tikfout mag het
-      # wachtwoord niet uitzetten.
-      ZELFSTANDIG: "1"
+      # Always the standalone mode, never through .env: a typo must not
+      # switch off the password.
+      STANDALONE: "1"
       PORT: ${POORT:-8100}
       TZ: ${TZ:-Europe/Amsterdam}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -24,10 +24,10 @@ services:
       PGID: ${PGID:-1000}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
     volumes:
-      # Database, options.json, de inlog voor MyManus en iCloud, de sessiesleutel.
+      # Database, options.json, the login for MyManus and iCloud, the session key.
       - ./data:/data
     mem_limit: 256m
-    # Logs niet onbeperkt laten groeien op de schijf.
+    # Do not let the logs grow without a limit.
     logging:
       driver: json-file
       options:

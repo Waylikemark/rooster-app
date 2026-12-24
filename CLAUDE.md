@@ -1,23 +1,27 @@
-# Rooster — werkafspraken
+# Rooster: working notes
 
-Home Assistant add-on: MyManus-rooster, uren, verlof en plus/min.
-Flask + SQLite + waitress. De rekenregels, de API en de pagina's zitten apart,
-omdat de sync en de weergave van verlof en plus/min zonder de webserver testbaar moeten zijn.
+Home Assistant add-on: MyManus schedule, hours, leave and plus/minus balance.
+Flask + SQLite + waitress. Calculation rules, API and pages are separate, because
+the sync and the display of leave and balance must be testable without a web server.
 
-- `rooster_app/app/datums.py` — dagnummers en ISO-weken
-- `rooster_app/app/plusmin.py` en `verlof.py` — saldo en verlof uit de cijfers van MyManus
-- `rooster_app/app/agenda.py` — ICS
-- `rooster_app/app/manus.py` — read-only client
-- `rooster_app/app/synchronisatie.py` — ophalen en bewaren
-- `rooster_app/app/opslag.py` — SQLite in `/data`
-- `rooster_app/app/overzicht.py` — dienstkaarten voor de kalender
-- `rooster_app/app/main.py` — pagina's
+- `rooster_app/app/dates.py`: day numbers and ISO weeks
+- `rooster_app/app/time_balance.py` and `leave.py`: balance and leave from the figures of MyManus
+- `rooster_app/app/ics.py`: calendar events as ICS
+- `rooster_app/app/alarm.py`: alarm rules
+- `rooster_app/app/manus.py`: read-only client
+- `rooster_app/app/sync.py`: fetching and storing
+- `rooster_app/app/storage.py`: SQLite in `/data`
+- `rooster_app/app/migrations.py`: moves an installation from before 1.19.0 to the English names
+- `rooster_app/app/overview.py` and `schedule_page.py`: what the schedule page needs
+- `rooster_app/app/icloud.py` and `ha_calendar.py`: writing to the calendars
+- `rooster_app/app/icloud_admin.py` and `calendar_admin.py`: the settings of the calendars
+- `rooster_app/app/main.py`: pages
 
-Geen build-stap en geen frontend-framework: server-side Jinja, CSS in de layout.
+There is no build step and no frontend framework: server-side Jinja, CSS in the layout.
 
-## Draaien en testen
+## Running and testing
 
-Er is geen venv in de repo. Zelf een maken:
+There is no venv in the repository. Create one:
 
 ```bash
 python3 -m venv .venv
@@ -25,67 +29,80 @@ python3 -m venv .venv
                      -r rooster_app/tests/requirements.txt
 ```
 
-Tests draaien vanaf de hoofdmap (`pytest.ini` wijst naar `rooster_app/tests`):
+Run the tests from the root (`pytest.ini` points to `rooster_app/tests`):
 
 ```bash
 .venv/bin/python -m pytest
 ```
 
-De app lokaal starten met een eigen datamap, zodat je niet in `/data` schrijft.
-De zijbalk-check sla je alleen over door het ingress-netwerk op je eigen machine
-te zetten én de header mee te sturen. De header alleen is niet genoeg.
+Start the app locally with its own data folder, so that you do not write to `/data`.
+The sidebar check is only skipped by setting the ingress network to your own
+machine and also sending the header. The header alone is not enough.
 
 ```bash
-INGRESS_NETWERK=127.0.0.0/8 DATA_DIR=/tmp/rooster-demo PORT=8099 \
+INGRESS_NETWORK=127.0.0.0/8 DATA_DIR=/tmp/rooster-demo PORT=8099 \
   .venv/bin/python rooster_app/app/main.py
 ```
 
-Zet `INGRESS_NETWERK` nooit in `config.yaml` of in een script dat meegaat naar
-Home Assistant: daar hoort alleen `172.30.32.2` te gelden, het adres van de
-ingress-proxy. Niet het netwerk `172.30.32.0/23`.
+Never put `INGRESS_NETWORK` in `config.yaml` or in a script that goes to Home
+Assistant: only `172.30.32.2`, the address of the ingress proxy, may apply there.
+Not the network `172.30.32.0/23`.
 
-`config.yaml` en de constante `VERSIE` in `main.py` horen hetzelfde versienummer
-te hebben.
+`config.yaml` and the constant `VERSION` in `main.py` must have the same version.
 
-### Losse container (Pi)
+### Standalone container
 
-`docker-compose.yml` + `rooster_app/Dockerfile.standalone` draaien de app zonder
-Home Assistant, met `ZELFSTANDIG=1`. Dan staat ingress helemaal uit en vraagt
-de poortwachter een eigen wachtwoord (hash in `data/toegang.json`). Op de Pi
-(`~/rooster-app`) is dat poort 8100; de facturen-app
-zit op 8099. Bijwerken daar: DOCKER.md hoofdstuk 3.
+`docker-compose.yml` + `rooster_app/Dockerfile.standalone` run the app without
+Home Assistant, with `STANDALONE=1`. Ingress is completely off then, and the
+gatekeeper asks for its own password (hash in `data/toegang.json`). The default
+port is 8100. Updating: see DOCKER.md, chapter 3.
 
-## Afspraken
+## Agreements
 
-- **Alles in het Nederlands**: variabelen, functienamen, commentaar, meldingen
-  aan de gebruiker en commitberichten. Ook de tests, inclusief de testnamen.
-- **Commentaar legt uit waaróm**, niet wat er staat.
-- **Meldingen aan de gebruiker zijn gewone taal.**
-- **Elke wijziging krijgt tests.**
-- **Geen persoonsgegevens in de repository.** Geen namen, personeelsnummers,
-  wachtwoorden, tokens of bedragen van een echte loonstrook. Tests rekenen
-  met verzonnen uren, en controleren de formule, niet een strook. Echte gegevens horen in de add-onopties of in `/data`.
-- **Alleen lezen.** `ManusClient` weigert elke POST behalve de token-aanvraag,
-  en elke andere methode. De sync mag dat niet omzeilen.
+- **Code is English**: names, comments, log lines, tests and commit messages.
+- **Text for the user is Dutch**, in plain language. So are DOCS.md, README.md and
+  CHANGELOG.md.
+- **Comments explain why**, not what the code says.
+- **Every change gets tests.**
+- **No personal data in the repository.** No names, employee numbers, passwords,
+  tokens or real schedules. Tests use made-up hours. Real data belongs in the
+  add-on options or in `/data`.
+- **Read-only.** `ManusClient` refuses every POST except the token request, and
+  every other method. The sync must not work around that.
+- **No calculations of our own** on the figures of MyManus.
 
-### Valkuil bij de tests
+### Dutch names that must stay
 
-`conftest.py` maakt de database schoon tussen tests via `TABELLEN`. Voeg je een
-tabel toe, zet hem daar dan meteen bij, anders lekt data van de ene test naar
-de andere.
+These look like leftovers but are contracts with something outside the code:
 
-### Valkuil bij de datums
+- `gebruikersnaam` and `wachtwoord` in the add-on options. Home Assistant drops
+  options that are not in the schema, so renaming them empties the login.
+- `geheim.json` and `toegang.json` in `/data`. A missing `toegang.json` makes the
+  app ask for a new password.
+- `dienst-…` and `verlof-…` in the UIDs. Another UID means a second event in the
+  calendar of the user.
+- `Wekker:`, `Locatie:` and `Uurcode:` in the note of an event, and the value
+  `onbekend`. The shortcut in `iphone/` reads them.
+- The fields in the title template, such as `{eindtijd}` and `{filiaal}`. The user
+  types them.
 
-MyManus-dagnummer 46303 is 10 oktober 2026. Dat is twee dagen later dan
-`30 december 1899 + n`. De app rekent vanaf 1 januari 1900. Niet "verbeteren"
-naar het Excel-nulpunt: dan schuift het hele rooster.
+### Pitfall in the tests
 
-ISO-weekjaar en kalenderjaar lopen uiteen. 1 januari 2021 hoort bij week 53
-van 2020. De API verwacht het weekjaar.
+`conftest.py` cleans the database between tests through `TABLES`. When you add a
+table, add it there too, otherwise data leaks from one test into the next.
 
-## Uitbrengen
+### Pitfall with dates
 
-Bij een push naar `main` bouwt de CI het image; Home Assistant biedt de update
-daarna zelf aan. De add-on heeft bewust geen `image` in `config.yaml`, zodat
-de Supervisor hem lokaal bouwt. Zet in `CHANGELOG.md` wat er voor de gebruiker
-verandert, in gewone taal.
+MyManus day number 46303 is 10 October 2026. That is two days later than
+`30 December 1899 + n`. The app counts from 1 January 1900. Do not "correct" this
+to the Excel epoch: the whole schedule would move.
+
+The ISO week year and the calendar year differ. 1 January 2021 belongs to week 53
+of 2020. The API expects the week year.
+
+## Releasing
+
+On a push to `main` the CI builds the image; Home Assistant then offers the
+update. The add-on has no `image` in `config.yaml` on purpose, so that the
+Supervisor builds it locally. Describe in `CHANGELOG.md` what changes for the
+user, in plain Dutch.

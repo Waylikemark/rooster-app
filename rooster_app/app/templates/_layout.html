@@ -130,8 +130,8 @@
     background: var(--ok-zacht);
     color: var(--ok);
   }
-  .melding.fout { background: var(--fout-zacht); color: var(--fout); }
-  .melding.waarschuwing { background: var(--waarschuwing-zacht); color: var(--waarschuwing); }
+  .melding.error { background: var(--fout-zacht); color: var(--fout); }
+  .melding.warning { background: var(--waarschuwing-zacht); color: var(--waarschuwing); }
   .kaart {
     background: var(--kaart);
     border-radius: 16px;
@@ -478,25 +478,25 @@
 <body{% if via_ingress %} class="in-ingress"{% endif %}>
 <header class="balk">
   <div class="balk-binnen">
-    <a class="merk" href="{{ url_for('rooster') }}">Rooster</a>
-    {% if request.endpoint != 'inloggen' %}
+    <a class="merk" href="{{ url_for('schedule') }}">Rooster</a>
+    {% if request.endpoint != 'login' %}
     <nav>
-      <a href="{{ url_for('rooster') }}" class="{% if request.endpoint == 'rooster' %}aan{% endif %}">Rooster</a>
-      <a href="{{ url_for('plusmin') }}" class="{% if request.endpoint == 'plusmin' %}aan{% endif %}">Plus/min</a>
-      <a href="{{ url_for('verlof') }}" class="{% if request.endpoint == 'verlof' %}aan{% endif %}">Verlof</a>
-      <a href="{{ url_for('instellingen') }}" class="{% if request.endpoint == 'instellingen' %}aan{% endif %}">Instellingen</a>
+      <a href="{{ url_for('schedule') }}" class="{% if request.endpoint == 'schedule' %}aan{% endif %}">Rooster</a>
+      <a href="{{ url_for('time_balance') }}" class="{% if request.endpoint == 'time_balance' %}aan{% endif %}">Plus/min</a>
+      <a href="{{ url_for('leave') }}" class="{% if request.endpoint == 'leave' %}aan{% endif %}">Verlof</a>
+      <a href="{{ url_for('settings') }}" class="{% if request.endpoint == 'settings' %}aan{% endif %}">Instellingen</a>
     </nav>
     {% endif %}
   </div>
 </header>
 <main>
-  {% with berichten = get_flashed_messages(with_categories=true) %}
-    {% for soort, tekst in berichten %}
-      <p class="melding {{ soort }}">{{ tekst }}</p>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for kind, text in messages %}
+      <p class="melding {{ kind }}">{{ text }}</p>
     {% endfor %}
   {% endwith %}
-  {% block inhoud %}{% endblock %}
-  <p class="voet">Rooster {{ versie }} · alleen lezen, er gaat niets terug naar MyManus.</p>
+  {% block content %}{% endblock %}
+  <p class="voet">Rooster {{ version }} · alleen lezen, er gaat niets terug naar MyManus.</p>
 </main>
 </body>
 </html>

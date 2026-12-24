@@ -22,10 +22,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # De add-on heeft bewust geen 'image' in config.yaml, zodat de Supervisor
-      # hem lokaal bouwt bij installatie. De builder wil wel een naam voor de
-      # test-tag; die geven we hier mee. Met --test wordt er niets gepusht.
-      - name: Test build voor ${{ matrix.arch }}
+      # The add-on has no 'image' in config.yaml on purpose, so that the
+      # Supervisor builds it locally. The builder does want a name for the test
+      # tag; it is given here. With --test nothing is pushed.
+      - name: Test build for ${{ matrix.arch }}
         uses: home-assistant/builder@master
         with:
           args: |
@@ -42,40 +42,40 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Bouw het amd64 image
+      - name: Build the amd64 image
         run: |
           docker build \
             --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.20 \
             --tag rooster-app:test \
             ./rooster_app
 
-      # Draait de container zoals de Supervisor dat doet: /data gemount met
-      # options.json erin, en controleert of de webinterface antwoordt.
-      - name: Start de add-on en controleer de webinterface
+      # Runs the container the way the Supervisor does: /data mounted with
+      # options.json in it, and checks that the web interface answers.
+      - name: Start the add-on and check the web interface
         run: |
           mkdir -p /tmp/addon-data
           echo '{"log_level":"info","gebruikersnaam":"","wachtwoord":"","sync_uren":4}' \
             > /tmp/addon-data/options.json
-          # De Ingress-header telt alleen mee vanaf 172.30.32.2, de proxy van de
-          # Supervisor. In deze test komt curl van de Docker-brug, dus dat
-          # netwerk geven we hier mee; in Home Assistant zelf blijft de standaard
-          # (alleen 172.30.32.2) gelden en is dit niet gezet.
-          # -p is alleen zodat deze test de zijbalk kan bereiken. De add-on
-          # publiceert die poort niet: er is geen agendalink meer.
+          # The ingress header only counts from 172.30.32.2, the proxy of the
+          # Supervisor. In this test curl comes from the Docker bridge, so that
+          # network is allowed here; in Home Assistant itself the default (only
+          # 172.30.32.2) applies and this is not set.
+          # -p only lets this test reach the sidebar page. The add-on does not
+          # publish that port.
           docker run -d --name rooster-test \
             -v /tmp/addon-data:/data \
             -p 8099:8099 \
-            -e INGRESS_NETWERK=172.16.0.0/12 \
+            -e INGRESS_NETWORK=172.16.0.0/12 \
             rooster-app:test
 
           for i in $(seq 1 30); do
             if curl -fsS -H "X-Ingress-Path: /api/hassio_ingress/xyz" \
                  http://localhost:8099/ > /tmp/ingress.html; then
-              echo "Webinterface antwoordt na ${i}s"
+              echo "Web interface answers after ${i}s"
               break
             fi
             if [ "$i" -eq 30 ]; then
-              echo "::error::Add-on antwoordde niet binnen 30 seconden"
+              echo "::error::Add-on did not answer within 30 seconds"
               docker logs rooster-test
               exit 1
             fi
@@ -83,14 +83,14 @@ jobs:
           done
 
           grep -q "Rooster" /tmp/ingress.html \
-            || { echo "::error::Onverwachte pagina-inhoud"; cat /tmp/ingress.html; exit 1; }
+            || { echo "::error::Unexpected page content"; cat /tmp/ingress.html; exit 1; }
 
-          grep -q 'href="/api/hassio_ingress/xyz/instellingen"' /tmp/ingress.html \
-            || { echo "::error::Ingress-prefix ontbreekt in de links"; exit 1; }
-          echo "Ingress-prefix correct toegepast"
+          grep -q 'href="/api/hassio_ingress/xyz/settings"' /tmp/ingress.html \
+            || { echo "::error::Ingress prefix missing from the links"; exit 1; }
+          echo "Ingress prefix applied"
 
           docker logs rooster-test
 
-      - name: Ruim op
+      - name: Clean up
         if: always()
         run: docker rm -f rooster-test || true

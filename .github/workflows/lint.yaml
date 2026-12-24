@@ -10,7 +10,7 @@ on:
 
 jobs:
   lint-addon:
-    name: Add-on configuratie
+    name: Add-on configuration
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -56,7 +56,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Pakketten installeren
+      - name: Install packages
         run: |
           pip install -r rooster_app/app/requirements.txt
           pip install -r rooster_app/tests/requirements.txt
