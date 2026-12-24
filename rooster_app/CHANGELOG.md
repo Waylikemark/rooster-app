@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.18.3
+
+- **Wekkerregels: de tijdvelden openen de tijdkiezer van je telefoon.** Het cijferklavier had geen dubbele punt. Begintijd en wekker zijn nu tijdvelden, die op iOS en Android de eigen tijdkiezer openen. De server leest een tijd ook zonder dubbele punt: `0945` wordt `09:45`.
+
 ## 1.18.2
 
 - **Wekkerregels: het filiaal kies je uit een lijst.** De typsuggesties uit 1.18.1 verschenen niet op de iPhone. Nu staat er een keuzelijst met de filialen uit je rooster, met naam en code, bijvoorbeeld `Sittard (3176)`. Staat je filiaal er niet bij, dan typ je het in het veld eronder. Een ingetypt filiaal gaat voor de lijst.

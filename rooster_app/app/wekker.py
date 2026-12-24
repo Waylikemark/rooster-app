@@ -15,11 +15,11 @@ import re
 from datetime import date
 
 ONBEKEND = "onbekend"
-_KLOK = re.compile(r"^\s*(\d{1,2})[:.](\d{2})\s*$")
+_KLOK = re.compile(r"^\s*(\d{1,2})[:.]?(\d{2})\s*$")
 
 
 def klok_naar_minuten(tekst) -> int | None:
-    """"9:45" of "09:45" wordt 585. Alles wat geen klokkentijd is geeft None."""
+    """"9:45", "09:45", "9.45" en "0945" worden 585. Alles wat geen klokkentijd is geeft None."""
     gevonden = _KLOK.match(str(tekst or ""))
     if not gevonden:
         return None

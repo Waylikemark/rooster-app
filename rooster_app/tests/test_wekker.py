@@ -195,3 +195,23 @@ def test_een_ingetypt_filiaal_gaat_voor_de_keuzelijst(client):
         headers=INGRESS,
     )
     assert opslag.lees_wekkerregels() == [{"filiaal": "Roermond", "uurcodes": ["99"], "begin": 585, "wekker": 525}]
+
+
+@pytest.mark.parametrize("tekst,minuten", [
+    ("09:45", 585), ("9:45", 585), ("9.45", 585), ("0945", 585), ("945", 585), ("00:00", 0), ("23:59", 1439),
+])
+def test_een_tijd_zonder_dubbele_punt_wordt_ook_gelezen(tekst, minuten):
+    assert wekker.klok_naar_minuten(tekst) == minuten
+
+
+@pytest.mark.parametrize("tekst", ["", "24:00", "09:60", "2460", "9", "negen", "09:455"])
+def test_een_ongeldige_tijd_geeft_niets(tekst):
+    assert wekker.klok_naar_minuten(tekst) is None
+
+
+def test_de_tijdvelden_openen_de_tijdkiezer_van_de_telefoon(client):
+    opslag.schrijf_wekkerregels([{"filiaal": "Sittard", "uurcodes": ["99"], "begin": 585, "wekker": 490}])
+    html = client.get("/instellingen", headers=INGRESS).get_data(as_text=True)
+    assert '<input type="time" name="begin" value="09:45" step="60">' in html
+    assert '<input type="time" name="wekker" value="08:10" step="60">' in html
+    assert 'inputmode="numeric"' not in html[html.index("Wekkerregels"):html.index("Home Assistant-agenda</summary>")]

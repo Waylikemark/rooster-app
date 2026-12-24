@@ -41,7 +41,7 @@ import plusmin as plusmin_module
 import wekker as wekker_module
 from verlof import weergave as verlof_weergave
 
-VERSIE = "1.18.2"
+VERSIE = "1.18.3"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 log = logging.getLogger("rooster")
 
