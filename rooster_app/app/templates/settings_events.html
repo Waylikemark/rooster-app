@@ -1,0 +1,19 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("settings.events") }}{% endblock %}
+{% block page %}
+<form method="post">{{ ui.csrf() }}
+  <div class="card pad">
+    <label class="field"><span>{{ t("events.title") }}</span><input id="title" name="title" value="{{ template }}" maxlength="{{ max_length }}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-preview="{{ url_for('calendars.preview') }}"></label>
+    <p class="preview"><span class="muted">{{ t("events.example_next" if example_is_real else "events.example") }}:</span> <b id="preview" aria-live="polite">{{ example }}</b></p>
+    <div class="chips">{% for field in fields %}<button type="button" class="chip" data-into="title" data-insert="{{ '{' ~ field ~ '}' }}">{{ t("field." ~ field) }}</button>{% endfor %}</div>
+  </div>
+  <div class="card">{{ ui.toggle("leave", t("events.leave"), leave_in_calendars) }}</div>
+  <div class="buttons">{% if not is_default %}<button class="button text first" name="reset" value="1">{{ t("events.reset") }}</button>{% endif %}<button class="button">{{ t("button.save") }}</button></div>
+</form>
+{% if any_active %}
+<h2>{{ t("events.refill") }}</h2>
+<p class="note">{{ t("events.refill_text") }}</p>
+<form method="post" action="{{ url_for('calendars.refill') }}">{{ ui.csrf() }}<button class="button quiet">{{ t("events.refill") }}</button></form>
+{% endif %}
+{% endblock %}

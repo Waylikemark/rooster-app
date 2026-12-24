@@ -1,188 +1,83 @@
 {% extends "_layout.html" %}
-{% block title %}Verlof · Rooster{% endblock %}
-{# Eén getal: groot in de eenheid van MyManus, de andere eenheid klein ernaast. #}
-{% macro amount(c, in_days) -%}
-{%- if c is none or (in_days and c.days is none) or (not in_days and c.hours is none) -%}
-<span class="sb-groot">—</span>
-{%- elif in_days -%}
-<span class="sb-groot">{{ c.days|number }}</span> <span class="sb-eenheid">dagen</span>{% if c.hours is not none %} <span class="sb-dagen">{{ c.hours|hours }} uur</span>{% endif %}
-{%- else -%}
-<span class="sb-groot{% if c.hours < 0 %} negatief{% endif %}">{{ c.hours|hours }}</span> <span class="sb-eenheid">uur</span>{% if c.days is not none %} <span class="sb-dagen">{{ c.days|number }} dagen</span>{% endif %}
-{%- endif -%}
-{%- endmacro %}
-{# Een cel in de tabel: het getal, daaronder de andere eenheid. #}
-{% macro cel(c, in_days) -%}
-{%- if c is none -%}—
-{%- elif in_days -%}{% if c.days is none %}—{% else %}{{ c.days|number }}{% endif %}{% if c.hours is not none %}<span class="vt-d">{{ c.hours|hours }} uur</span>{% endif %}
-{%- else -%}{% if c.hours is none %}—{% else %}{{ c.hours|hours }}{% endif %}{% if c.days is not none %}<span class="vt-d">{{ c.days|number }} dagen</span>{% endif %}
-{%- endif -%}
-{%- endmacro %}
-{% macro table(rows, in_days, poll, year_end) %}
-<table class="vt">
-  <thead>
-    <tr>
-      <th></th>
-      <th>{% if poll %}{{ poll.day }} {{ month_name(poll.year, poll.month).split()[0][:3] }}{% else %}Nu{% endif %}</th>
-      <th>{{ year_end.day }} {{ month_name(year_end.year, year_end.month).split()[0][:3] }}</th>
-    </tr>
-  </thead>
+{% import "_macros.html" as ui with context %}
+{% set section = "leave" %}
+{% block title %}{{ t("leave.title") }} – {{ t("app.name") }}{% endblock %}
+
+{# An amount in the unit of MyManus, with the other unit under it. #}
+{% macro main_amount(cell) %}{% if cell is none %}–{% elif state.in_days %}{{ cell.days|number if cell.days is not none else "–" }}{% else %}{{ cell.hours|hours }}{% endif %}{% endmacro %}
+{% macro other_amount(cell) %}{% if cell is not none %}{% if state.in_days %}{% if cell.hours is not none %}{{ t("hours", hours=cell.hours|hours) }}{% endif %}{% elif cell.days is not none %}{{ formats.days(cell.days) }}{% endif %}{% endif %}{% endmacro %}
+
+{% macro balance(label, cell) %}
+<div class="card pad"><div class="label">{{ label }}</div><div class="figure{% if cell and (cell.hours or cell.days or 0) < 0 %} bad{% endif %}">{{ main_amount(cell) }}{% if state.in_days %}<small>{{ t("days.unit") }}</small>{% endif %}</div><div class="label">{{ other_amount(cell) }}</div></div>
+{% endmacro %}
+
+{# MyManus gives what went off the balance as a plain number. #}
+{% macro minus(row, cell) %}{% if row.key in ("used", "expiry") and cell and (cell.hours or cell.days or 0) > 0 %}−{% endif %}{% endmacro %}
+
+{% macro table(rows) %}
+<table>
+  <thead><tr><td></td><th scope="col">{{ formats.day_short(state.boundary) }}</th><th scope="col">{{ formats.day_short(state.year_end) }}</th></tr></thead>
   <tbody>
     {% for row in rows %}
-    <tr{% if row.key == "end" %} class="totaal"{% endif %}>
-      <td>{{ row.label }}</td>
-      {% if row.same and row.key != "end" %}
-      <td colspan="2" class="vt-gelijk">{{ cel(row.now, in_days) }}<span class="vt-d">hele verlofjaar hetzelfde</span></td>
-      {% else %}
-      <td>{{ cel(row.now, in_days) }}</td>
-      <td>{{ cel(row.finish, in_days) }}</td>
-      {% endif %}
-    </tr>
+    <tr{% if row.key == "end" %} class="total"{% endif %}><th scope="row">{{ t("leave." ~ row.key) }}</th><td>{{ minus(row, row.now) }}{{ main_amount(row.now) }}</td><td>{{ minus(row, row.finish) }}{{ main_amount(row.finish) }}</td></tr>
     {% endfor %}
   </tbody>
 </table>
 {% endmacro %}
-{% macro days(line) -%}
-{%- if line.days and line.days|length > 1 -%}
-<details class="dagen"><summary>{{ line.days|length }} dagen</summary>
-<div class="dagrij">{% for d in line.days %}<span>{{ d.date|short }}</span><span class="dr">{{ d.hours|hours }}</span>{% endfor %}</div>
-</details>
-{%- endif -%}
-{%- endmacro %}
+
 {% macro lines(listing) %}
 {% for line in listing %}
-<div class="dienst">
-  <div>
-    <div class="wanneer">{{ line.title }}</div>
-    <div class="zacht" style="margin:0">{{ line.first_day|short }}{% if line.last_day != line.first_day %} – {{ line.last_day|short }}{% endif %}{% if line.requested %} · aangevraagd{% endif %}{% if line.kind %} · {{ line.kind }}{% endif %}</div>
-  </div>
-  {% if line.hours is not none %}<div class="tijden">{{ line.hours|hours }} uur</div>{% endif %}
-</div>
+<dt>{{ formats.day_range(line.first_day, line.last_day) }}{% if line.kind %}<small>{{ line.kind }}</small>{% endif %}</dt><dd>{% if line.hours is not none %}{{ line.hours|hours }}{% endif %}</dd>
+{% if line.days|length > 1 %}{% for day in line.days %}<dt class="deep">{{ formats.weekday_short(day.date) }} {{ formats.day_short(day.date) }}</dt><dd class="deep">{{ day.hours|hours }}</dd>{% endfor %}{% endif %}
 {% endfor %}
 {% endmacro %}
+
 {% block content %}
-<style>
-  .sb + .sb { margin-top: 18px; }
-  .sb-kop { color: var(--zacht); font-size: 0.85rem; font-weight: 650; }
-  .sb-reg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 2px; }
-  .sb-groot { font-size: clamp(1.8rem, 8vw, 2.15rem); font-weight: 750; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-  .sb-groot.negatief { color: var(--fout); }
-  .sb-eenheid { font-size: 1.05rem; font-weight: 650; }
-  .sb-dagen { color: var(--zacht); font-size: 0.95rem; }
-  .vt { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  .vt th { color: var(--zacht); font-size: 0.8rem; font-weight: 650; text-align: right; padding: 0 0 6px; }
-  .vt td { padding: 8px 0; border-top: 1px solid var(--lijn); text-align: right; vertical-align: top; }
-  .vt td:first-child { text-align: left; color: var(--zacht); }
-  .vt-d { display: block; color: var(--zacht); font-size: 0.78rem; }
-  .vt tr.totaal td { font-weight: 700; color: var(--tekst); }
-  .vt tr.totaal td:first-child { color: var(--tekst); }
-  details.kaart > summary { cursor: pointer; font-weight: 700; color: var(--zacht); list-style: none; display: flex; justify-content: space-between; gap: 12px; }
-  details.kaart > summary::-webkit-details-marker { display: none; }
-  details.kaart > summary::after { content: "▾"; }
-  details.kaart[open] > summary::after { content: "▴"; }
-  .per { padding: 10px 0; border-top: 1px solid var(--lijn); }
-  .per:first-of-type { border-top: 0; padding-top: 0; }
-  .per-kop { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-  .per-kop small { display: block; color: var(--zacht); font-size: 0.8rem; font-weight: 400; }
-  .per-kop b { font-weight: 700; }
-  .per-uren { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .per ul { list-style: none; margin: 6px 0 0; padding: 0; }
-  .per li { color: var(--zacht); font-size: 0.9rem; padding: 2px 0; }
-  .per li b { color: var(--tekst); font-weight: 600; }
-  .per li.vr { display: block; padding: 6px 0; }
-  .vr-kop { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-  .vr-kop .per-uren { font-weight: 600; color: var(--tekst); }
-  .vr-sub { color: var(--zacht); font-size: 0.82rem; }
-  details.dagen { margin-top: 2px; }
-  details.dagen > summary { cursor: pointer; color: var(--zacht); font-size: 0.82rem; list-style: none; }
-  details.dagen > summary::-webkit-details-marker { display: none; }
-  details.dagen > summary::before { content: "▸ "; }
-  details.dagen[open] > summary::before { content: "▾ "; }
-  .dagrij { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; max-width: 260px; margin: 4px 0 2px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-  .dagrij .dr { text-align: right; }
-  .vt-naam { margin: 16px 0 6px; font-weight: 700; }
-</style>
+{% call ui.top(t("leave.title")) %}{{ ui.sync_button() }}{% endcall %}
 {% if not state %}
-<section class="kaart">
-  <h2>Verlofsaldo</h2>
-  <p class="leeg">Er is geen verlofsaldo van MyManus opgehaald. Synchroniseer eerst. Blijft dit leeg, dan levert je werkgever het saldo niet via MyManus.</p>
-</section>
+{{ ui.empty(t("leave.none"), t("leave.none_text")) }}
 {% else %}
-{% set boundary = state.boundary %}
-{% set boundary_text = boundary.day ~ " " ~ month_name(boundary.year, boundary.month).split()[0] %}
-<section class="kaart">
-  <h2>Verlofsaldo</h2>
-  {% if state.not_calculated %}
-  <p class="zacht negatief">MyManus heeft het saldo nog niet berekend. De getallen hieronder kunnen leeg of niet kloppend zijn.</p>
-  {% endif %}
-  <div class="sb">
-    <div class="sb-kop">{% if state.reference_date %}Saldo per {{ boundary_text }}{% else %}Saldo nu{% endif %}</div>
-    <div class="sb-reg">{{ amount(state.now, state.in_days) }}</div>
-  </div>
-  <div class="sb">
-    <div class="sb-kop">Verwacht saldo einde verlofjaar ({{ state.year_end.day }} {{ month_name(state.year_end.year, state.year_end.month).split()[0] }})</div>
-    <div class="sb-reg">{{ amount(state.finish, state.in_days) }}</div>
-  </div>
-  <p class="zacht">Volgens MyManus{% if updated != "nog niet" %}, opgehaald {{ updated }}{% endif %}. De app rekent hier niets zelf.{% if state.reference_date %} MyManus heeft het saldo berekend tot en met {{ boundary_text }}.{% endif %}</p>
-  {% if state.later %}
-  <p class="zacht">Verlof na {{ boundary_text }} zit nog niet in het saldo. Je vindt het in de kaart "Verlof na {{ boundary_text }}" hieronder.</p>
-  {% endif %}
-</section>
+{% if state.not_calculated %}<div class="card warn">{{ icon("alert") }}<p>{{ t("leave.not_calculated") }}</p></div>{% endif %}
+<div class="two">
+  {{ balance(t("leave.on", day=formats.day_short(state.reference_date)) if state.reference_date else t("leave.now"), state.now) }}
+  {{ balance(t("leave.expected", day=formats.day_short(state.year_end)), state.finish) }}
+</div>
 
 {% if state.later %}
-<section class="kaart">
-  <h2>Verlof na {{ boundary_text }}</h2>
-  <p class="zacht">Opgenomen of ingepland, maar nog niet verwerkt in het saldo. De uren komen er pas bij als de week voorbij is.</p>
-  {{ lines(state.later) }}
-</section>
-{% endif %}
-
-<section class="kaart">
-  <h2>Opbouw en opname</h2>
-  <p class="zacht">In uur, met de dagen eronder.</p>
-  {{ table(state.rows, state.in_days, state.reference_date, state.year_end) }}
-</section>
-
-{% if state.accounts %}
-<details class="kaart">
-  <summary>Per soort verlof ({{ state.accounts|length }})</summary>
-  {% for account in state.accounts %}
-  <div class="vt-naam">{{ account.name }}</div>
-  {{ table(account.rows, state.in_days, state.reference_date, state.year_end) }}
+<h2>{{ t("leave.pending") }}</h2>
+<div class="card">
+  {% for line in state.later %}
+  <div class="row"><span class="edge {{ 'requested' if line.requested else 'leave' }}"></span><span class="grow"><b>{{ formats.day_range(line.first_day, line.last_day) }}</b><small>{{ line.kind or line.title }}{% if line.requested %}, {{ t("leave.requested") }}{% endif %}</small></span>{% if line.hours is not none %}<span class="value">{{ line.hours|hours }}</span>{% endif %}</div>
   {% endfor %}
-</details>
+</div>
 {% endif %}
 
-<details class="kaart">
-  <summary>Opgenomen verlof dit jaar{% if state.taken and state.in_days and state.taken.days is not none %} ({{ state.taken.days|number }} dagen){% elif state.taken and state.taken.hours is not none %} ({{ state.taken.hours|hours }} uur){% endif %}</summary>
-  {% if state.groups or state.without_period %}
-  <p class="zacht">Per periode van MyManus, met de uren die MyManus voor die periode heeft afgeschreven. De uren per verlofregel en per dag komen uit je rooster: op een verlofdag staan de uren die je die dag had moeten werken. Een regel die over twee periodes loopt, is verdeeld: elke periode toont alleen zijn eigen dagen. Tik op "dagen" voor de uren per dag.</p>
-  {% for group in state.groups %}
-  <div class="per">
-    <div class="per-kop">
-      <div><b>{{ group.name }}</b><small>{{ group.first_day|short }} – {{ group.last_day|short }}</small></div>
-      <div class="per-uren">{{ group.hours|hours }} uur</div>
+<h2>{{ t("leave.table") }}</h2>
+<div class="card">{{ table(state.rows) }}</div>
+
+<div class="card">
+  <details class="fold" id="taken">
+    <summary class="row"><span class="grow"><b>{{ t("leave.taken") }}</b></span><span class="value">{% if state.taken %}{{ formats.days(state.taken.days) if state.in_days and state.taken.days is not none else main_amount(state.taken) }}{% endif %}</span>{{ icon("chevron-down", 20) }}</summary>
+    {% for group in state.groups %}
+    <div class="fold-body">
+      <dl class="sum">
+        <dt class="group">{{ group.name }}</dt><dd class="group">{{ group.hours|hours }}</dd>
+        {{ lines(group.lines) }}
+      </dl>
+      {% if group.difference is not none %}<p class="label">{{ t("leave.less" if group.difference > 0 else "leave.more", hours=group.difference|abs|hours) }}</p>{% endif %}
     </div>
-    <ul>
-      {% for line in group.lines %}
-      <li class="vr"><div class="vr-kop"><b>{{ line.first_day|short }}{% if line.last_day != line.first_day %} – {{ line.last_day|short }}{% endif %}</b>{% if line.hours is not none %}<span class="per-uren">{{ line.hours|hours }} uur</span>{% endif %}</div><div class="vr-sub">{{ line.kind or "Verlof" }}{% if line.requested %} · aangevraagd{% endif %}</div>{{ days(line) }}</li>
-      {% endfor %}
-    </ul>
-    {% if group.difference is not none %}<p class="vr-sub" style="margin:6px 0 0">{% if group.difference > 0 %}De regels samen zijn {{ group.difference|hours }} uur meer dan MyManus afschrijft. Dat verschil gaat niet van je saldo af, bijvoorbeeld bijzonder verlof.{% else %}MyManus schrijft {{ (0 - group.difference)|hours }} uur meer af dan de regels laten zien.{% endif %}</p>{% endif %}
-  </div>
-  {% endfor %}
-  {% if state.without_period %}
-  <div class="per">
-    <div class="per-kop"><div><b>Zonder periodegegevens</b><small>MyManus heeft hier nog geen uren voor opgehaald</small></div></div>
-    <ul>
-      {% for line in state.without_period %}
-      <li class="vr"><div class="vr-kop"><b>{{ line.first_day|short }}{% if line.last_day != line.first_day %} – {{ line.last_day|short }}{% endif %}</b>{% if line.hours is not none %}<span class="per-uren">{{ line.hours|hours }} uur</span>{% endif %}</div><div class="vr-sub">{{ line.kind or "Verlof" }}{% if line.requested %} · aangevraagd{% endif %}</div>{{ days(line) }}</li>
-      {% endfor %}
-    </ul>
-  </div>
+    {% endfor %}
+    {% if state.without_period %}
+    <div class="fold-body"><dl class="sum"><dt class="group">{{ t("leave.without_period") }}</dt><dd></dd>{{ lines(state.without_period) }}</dl></div>
+    {% endif %}
+    {% if not state.groups and not state.without_period %}<p class="fold-body muted">{{ t("leave.no_taken") }}</p>{% endif %}
+  </details>
+  {% if state.accounts %}
+  <details class="fold" id="kinds">
+    <summary class="row"><span class="grow"><b>{{ t("leave.per_kind") }}</b></span><span class="value">{{ tn("leave.kinds", state.accounts|length) }}</span>{{ icon("chevron-down", 20) }}</summary>
+    {% for account in state.accounts %}<h2 class="in-fold">{{ account.name }}</h2>{{ table(account.rows) }}{% endfor %}
+  </details>
   {% endif %}
-  {% else %}
-  <p class="leeg">Er is geen verlof opgehaald in dit verlofjaar. Verlof buiten het ophaalvenster staat hier niet; zie Instellingen → Synchroniseren.</p>
-  {% endif %}
-</details>
+</div>
 {% endif %}
 {% endblock %}

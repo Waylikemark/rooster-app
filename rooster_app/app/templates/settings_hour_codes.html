@@ -1,0 +1,24 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("settings.hour_codes") }}{% endblock %}
+{% macro code_toggles(codes) %}
+{% for code in codes %}<input type="hidden" name="all" value="{{ code.id }}">{{ ui.toggle("show", code.code ~ " " ~ code.name, code.show, "" if code.default else t("codes.hidden_by_default"), value=code.id) }}{% endfor %}
+{% endmacro %}
+{% block page %}
+<form method="post" action="{{ url_for('settings.save_mark') }}" class="card">{{ ui.csrf() }}
+  {{ ui.toggle("mark", t("codes.mark"), mark, t("codes.mark_text"), autosave=true) }}
+</form>
+{% if not used and not unused %}
+<p class="note">{{ t("codes.none") }}</p>
+{% else %}
+<form method="post">{{ ui.csrf() }}
+  <h2>{{ t("codes.used") }}</h2>
+  <div class="card">
+    {{ code_toggles(used) }}
+    {% if unused %}<details class="fold" id="unused"><summary class="row"><span class="grow"><b>{{ t("codes.not_used") }}</b></span><span class="value">{{ unused|length }}</span>{{ icon("chevron-down", 20) }}</summary>{{ code_toggles(unused) }}</details>{% endif %}
+  </div>
+  <p class="note">{{ t("codes.intro") }}</p>
+  <div class="buttons">{% if not is_default %}<button class="button text first" name="reset" value="1">{{ t("codes.reset") }}</button>{% endif %}<button class="button">{{ t("button.save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{# A page outside the app: signing in, or an address that does not work. #}
+{% extends "_layout.html" %}
+{% block body %}
+<body>
+<main class="bare">
+{% for category, text in get_flashed_messages(with_categories=true) %}
+<div class="card warn {{ category }}">{{ icon("alert-circle" if category == "error" else "check-circle") }}<p role="status">{{ text }}</p></div>
+{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body>
+{% endblock %}

@@ -8,7 +8,7 @@ import pytest
 import storage
 import alarm
 from ics import shift_description
-from conftest import INGRESS, csrf_from
+from conftest import page, send, wait_for_task
 
 CODES = {1: ("99", "Gewerkt"), 2: ("77", "Teamoverleg")}
 RULES = [
@@ -68,27 +68,6 @@ def test_a_day_of_leave_gets_no_alarm():
     assert "alarm" not in out[0]
 
 
-@pytest.mark.parametrize("rows,part", [
-    ((["Sittard"], [["99"]], ["09:45"], [""]), "half ingevuld"),
-    ((["Sittard"], [[]], ["09:45"], ["08:10"]), "minstens één uurcode"),
-    ((["Sittard"], [["99"]], ["negen uur"], ["08:10"]), "uu:mm"),
-    ((["Sittard"], [["99"]], ["09:45"], ["09:45"]), "vóór het begin"),
-    ((["Sittard", "sittard"], [["99", "77"], ["77"]], ["09:45", "9:45"], ["08:10", "08:00"]), "uurcode 77 staat al"),
-])
-def test_the_form_refuses_wrong_rules(rows, part):
-    rules, error = alarm.rules_from_form(*rows)
-    assert rules == []
-    assert part in error
-
-
-def test_the_form_skips_empty_and_removed_rows():
-    rules, error = alarm.rules_from_form(
-        ["Sittard", "Roermond", ""], [["99"], ["99"], []], ["09:45", "09:45", ""], ["8:10", "08:45", ""], removed=["1"],
-    )
-    assert error == ""
-    assert rules == [{"branch": "Sittard", "hour_codes": ["99"], "begin": 585, "alarm": 490}]
-
-
 def test_a_rule_with_several_hour_codes_matches_each_of_them():
     rules = [{"branch": "Sittard", "hour_codes": ["99", "77"], "begin": 585, "alarm": 490}]
     assert alarm.alarm_time(_shift(hour_code=1), CODES, rules) == 490
@@ -96,41 +75,9 @@ def test_a_rule_with_several_hour_codes_matches_each_of_them():
     assert alarm.alarm_time(_shift(hour_code=3), {**CODES, 3: ("55", "Cursus")}, rules) is None
 
 
-def test_the_same_hour_code_with_another_start_time_in_a_second_rule_is_allowed():
-    rules, error = alarm.rules_from_form(
-        ["Sittard", "Sittard"], [["99"], ["99"]], ["09:45", "12:00"], ["08:10", "10:30"],
-    )
-    assert error == "" and len(rules) == 2
-
-
 def test_rules_from_version_1_18_0_with_a_single_hour_code_are_read(client):
     storage.meta_set("alarm_rules", '[{"branch": "Sittard", "hour_code": "99", "begin": 585, "alarm": 490}]')
     assert storage.read_alarm_rules() == [{"branch": "Sittard", "hour_codes": ["99"], "begin": 585, "alarm": 490}]
-
-
-def test_rules_are_saved_and_shown_on_the_settings_page(client):
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    token = csrf_from(html)
-    answer = client.post(
-        "/settings/alarms",
-        data={"csrf_token": token, "branch": ["Sittard", ""], "hour_code_0": ["99", "77"], "hour_code_1": [],
-              "begin": ["9:45", ""], "alarm": ["08:10", ""]},
-        headers=INGRESS, follow_redirects=True,
-    )
-    assert "Wekkerregels opgeslagen" in answer.get_data(as_text=True)
-    assert storage.read_alarm_rules() == [{"branch": "Sittard", "hour_codes": ["99", "77"], "begin": 585, "alarm": 490}]
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert 'value="Sittard"' in html and 'value="08:10"' in html
-
-
-def test_a_wrong_rule_is_not_saved(client):
-    token = csrf_from(client.get("/settings", headers=INGRESS).get_data(as_text=True))
-    client.post(
-        "/settings/alarms",
-        data={"csrf_token": token, "branch": ["Sittard"], "hour_code_0": ["99"], "begin": ["09:45"], "alarm": ["10:00"]},
-        headers=INGRESS,
-    )
-    assert storage.read_alarm_rules() == []
 
 
 def test_the_calendar_gets_the_alarm_line(client):
@@ -150,53 +97,6 @@ def test_the_calendar_gets_the_alarm_line(client):
     assert not any("Wekker" in a["core"]["description"] for a in wanted.values())
 
 
-def test_the_settings_page_offers_the_hour_codes_as_a_list(client):
-    storage.set_hour_codes([
-        {"id": 1, "code": "99", "name": "Gewerkt", "present": True},
-        {"id": 2, "code": "77", "name": "Overleg", "present": True},
-    ])
-    storage.write_alarm_rules([{"branch": "Sittard", "hour_codes": ["99"], "begin": 585, "alarm": 490}])
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert 'type="checkbox" name="uurcode_0" value="99" checked' in html
-    assert 'type="checkbox" name="uurcode_0" value="77" >' in html or 'name="uurcode_0" value="77" ' in html
-    assert 'name="uurcode_1" value="99"' in html  # the empty row at the bottom
-
-
-def _store_shift(store, code, day=date(2026, 12, 28)):
-    storage.set_hour_codes([{"id": 1, "code": "99", "name": "Gewerkt", "present": True}])
-    storage.save_shifts([dict(
-        _shift(day=day, store=store, code=code), break_minutes=30, total_minutes=450, department="",
-        department_code="", department_id=0, breaks=[], hour_code_id=1,
-    )])
-
-
-def test_the_branch_is_chosen_from_the_branches_in_the_schedule(client):
-    _store_shift("Sittard", "3176")
-    _store_shift("Roermond", "3137", day=date(2026, 12, 29))
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert '<select name="branch">' in html
-    assert '<option value="Sittard" >Sittard (3176)</option>' in html
-    assert '<option value="Roermond" >Roermond (3137)</option>' in html
-
-
-def test_a_saved_branch_is_selected_even_when_it_is_not_in_the_schedule(client):
-    storage.set_hour_codes([{"id": 1, "code": "99", "name": "Gewerkt", "present": True}])
-    storage.write_alarm_rules([{"branch": "Eindhoven", "hour_codes": ["99"], "begin": 585, "alarm": 490}])
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert '<option value="Eindhoven" selected>Eindhoven</option>' in html
-
-
-def test_a_typed_branch_wins_from_the_list(client):
-    token = csrf_from(client.get("/settings", headers=INGRESS).get_data(as_text=True))
-    client.post(
-        "/settings/alarms",
-        data={"csrf_token": token, "branch": ["", ""], "branch_other": ["Roermond", ""],
-              "hour_code_0": ["99"], "hour_code_1": [], "begin": ["09:45", ""], "alarm": ["08:45", ""]},
-        headers=INGRESS,
-    )
-    assert storage.read_alarm_rules() == [{"branch": "Roermond", "hour_codes": ["99"], "begin": 585, "alarm": 525}]
-
-
 @pytest.mark.parametrize("text,minutes", [
     ("09:45", 585), ("9:45", 585), ("9.45", 585), ("0945", 585), ("945", 585), ("00:00", 0), ("23:59", 1439),
 ])
@@ -209,9 +109,84 @@ def test_an_invalid_time_gives_nothing(text):
     assert alarm.clock_to_minutes(text) is None
 
 
-def test_the_time_fields_open_the_time_picker_of_the_phone(client):
-    storage.write_alarm_rules([{"branch": "Sittard", "hour_codes": ["99"], "begin": 585, "alarm": 490}])
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert '<input type="time" name="begin" value="09:45" step="60">' in html
-    assert '<input type="time" name="alarm" value="08:10" step="60">' in html
-    assert 'inputmode="numeric"' not in html[html.index("Wekkerregels"):html.index("Home Assistant-agenda</summary>")]
+# --- The form ------------------------------------------------------------------
+
+SITTARD = {"branch": "Sittard", "hour_codes": ["99"], "begin": 585, "alarm": 490}
+
+
+@pytest.mark.parametrize("branch,codes,begin,time,words", [
+    ("", ["99"], "09:45", "08:10", "Kies een filiaal"),
+    ("Sittard", [], "09:45", "08:10", "minstens één uurcode"),
+    ("Sittard", ["77"], "kwart", "08:10", "beide tijden"),
+    ("Sittard", ["77"], "09:45", "10:00", "voor het begin"),
+    ("sittard", ["77", "99"], "09:45", "08:00", "uurcode 99"),
+])
+def test_the_form_refuses_a_wrong_rule(branch, codes, begin, time, words):
+    rule, error = alarm.rule_from_form(branch, codes, begin, time, [SITTARD])
+    assert rule is None and words in error
+
+
+def test_the_same_hour_code_with_another_start_time_in_a_second_rule_is_allowed():
+    rule, error = alarm.rule_from_form("Sittard", ["99"], "12:00", "10:30", [SITTARD])
+    assert error == "" and rule == {"branch": "Sittard", "hour_codes": ["99"], "begin": 720, "alarm": 630}
+
+
+def test_a_rule_can_be_added_changed_and_deleted(client):
+    answer = send(client, "/settings/alarms", index="", branch="Sittard", hour_code=["99", "77"], begin="09:45", alarm="08:10")
+    assert answer["ok"] and storage.read_alarm_rules() == [{**SITTARD, "hour_codes": ["99", "77"]}]
+    send(client, "/settings/alarms", index="", branch="other", branch_other=" Roermond ", hour_code="99", begin="09:45", alarm="08:45")
+    assert [rule["branch"] for rule in storage.read_alarm_rules()] == ["Sittard", "Roermond"]
+    # The rule itself does not count as a double.
+    send(client, "/settings/alarms", index="0", branch="Sittard", hour_code="99", begin="09:45", alarm="08:00")
+    assert storage.read_alarm_rules()[0] == {**SITTARD, "alarm": 480}
+    send(client, "/settings/alarms/delete", index="0")
+    assert [rule["branch"] for rule in storage.read_alarm_rules()] == ["Roermond"]
+    send(client, "/settings/alarms/delete", index="7")
+    assert len(storage.read_alarm_rules()) == 1
+
+
+def test_a_wrong_rule_is_not_saved_and_the_answer_says_why(client):
+    answer = send(client, "/settings/alarms", index="", branch="Sittard", hour_code="99", begin="09:45", alarm="10:00")
+    assert not answer["ok"] and "voor het begin" in answer["message"]
+    assert storage.read_alarm_rules() == []
+
+
+def _store_shift(store, code, day=date(2026, 12, 28)):
+    storage.set_hour_codes([
+        {"id": 1, "code": "99", "name": "Gewerkt", "present": True},
+        {"id": 2, "code": "77", "name": "Overleg", "present": True},
+    ])
+    storage.save_shifts([dict(
+        _shift(day=day, store=store, code=code), break_minutes=30, total_minutes=450, department="",
+        department_code="", department_id=0, breaks=[], hour_code_id=1,
+    )])
+
+
+def test_the_form_offers_the_branches_and_hour_codes_of_the_schedule(client):
+    _store_shift("Sittard", "3176")
+    _store_shift("Roermond", "3137", day=date(2026, 12, 29))
+    storage.write_alarm_rules([SITTARD])
+    html = page(client, "/settings/alarms")
+    assert '<option value="Sittard" selected>Sittard (3176)</option>' in html
+    assert '<option value="Roermond">Roermond (3137)</option>' in html
+    assert 'name="hour_code" value="99" checked' in html
+    assert 'value="77"' not in html  # not in the schedule
+    # iPhones only open their time picker for this type.
+    assert '<input type="time" name="alarm" value="08:10" required>' in html
+
+
+def test_a_branch_or_hour_code_that_is_no_longer_in_the_schedule_stays_chosen(client):
+    _store_shift("Sittard", "3176")
+    storage.write_alarm_rules([{"branch": "Eindhoven", "hour_codes": ["55"], "begin": 585, "alarm": 490}])
+    html = page(client, "/settings/alarms")
+    assert '<option value="Eindhoven" selected>Eindhoven</option>' in html
+    assert 'name="hour_code" value="55" checked' in html
+
+
+def test_a_new_rule_updates_the_calendars(client, monkeypatch):
+    import calendar_admin
+
+    monkeypatch.setattr(calendar_admin, "any_active", lambda: True)
+    monkeypatch.setattr(calendar_admin, "fill_all", lambda **kwargs: (1, []))
+    answer = send(client, "/settings/alarms", index="", branch="Sittard", hour_code="99", begin="09:45", alarm="08:10")
+    assert answer["task"] and wait_for_task()["status"] == "success"

@@ -1,0 +1,21 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("ha.title") }}{% endblock %}
+{% block page %}
+{% if not available %}
+<p class="note">{{ t("ha.unavailable") }}</p>
+{% elif not enabled %}
+<p class="note">{{ t("ha.off_text") }}</p>
+<form method="post" action="{{ url_for('calendars.enable_ha') }}">{{ ui.csrf() }}<button class="button">{{ t("ha.enable") }}</button></form>
+{% else %}
+<div class="card">
+  <div class="row">{{ icon("calendar-check") }}<span class="grow"><b>{{ name }}</b>{{ ui.status(latest, report, error) }}</span></div>
+</div>
+<form method="post" action="{{ url_for('calendars.rename_ha') }}" class="card pad">{{ ui.csrf() }}
+  <label class="field"><span>{{ t("ha.name") }}</span><input name="name" value="{{ name }}" maxlength="50" autocomplete="off" required></label>
+  <div class="buttons"><button class="button">{{ t("button.save") }}</button></div>
+</form>
+<button type="button" class="button danger" data-sheet="disable">{{ t("ha.disable") }}</button>
+{{ ui.confirm("disable", t("ha.disable_title"), t("ha.disable_text", name=name), url_for("calendars.disable_ha"), t("ha.disable")) }}
+{% endif %}
+{% endblock %}

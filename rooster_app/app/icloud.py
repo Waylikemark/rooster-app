@@ -25,13 +25,14 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from ics import ics_for_icloud, core_of_ics, same_event
-from alarm import with_alarms
+from alarm import days_off, with_alarms
+from formats import report_text
+from i18n import t
 
 log = logging.getLogger("rooster")
 
 BASE = "https://caldav.icloud.com/"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
-_MAX_CLEANUP = 200
 
 
 class IcloudError(Exception):
@@ -58,7 +59,7 @@ def default_opener(method: str, url: str, headers: dict, body: bytes | None, tim
     except urllib.error.HTTPError as error:
         return error.code, _response_headers(error.headers), error.read()
     except urllib.error.URLError as error:
-        raise IcloudError("De iCloud-agenda is niet bereikbaar. Probeer het later opnieuw.") from error
+        raise IcloudError(t("icloud.error.unreachable")) from error
 
 
 def _response_headers(headers) -> dict:
@@ -111,10 +112,10 @@ class IcloudClient:
     def _calendar_home(self) -> str:
         principal = self._attribute(BASE, "current-user-principal", depth="0", caldav=False)
         if not principal:
-            raise IcloudError("Apple gaf geen account terug.")
+            raise IcloudError(t("icloud.error.unreadable"))
         home = self._attribute(principal, "calendar-home-set", depth="0", caldav=True)
         if not home:
-            raise IcloudError("Apple gaf geen agenda's terug.")
+            raise IcloudError(t("icloud.error.unreadable"))
         return home
 
     def list_calendars(self) -> list[dict]:
@@ -133,9 +134,9 @@ class IcloudClient:
 
         name = (name or "").strip()
         if not name:
-            raise IcloudError("Geef de nieuwe agenda een naam.")
+            raise IcloudError(t("icloud.error.name"))
         if any(a["name"].lower() == name.lower() for a in self.list_calendars()):
-            raise IcloudError(f"Er is al een agenda met de naam {name}.")
+            raise IcloudError(t("icloud.error.exists", name=name))
         home = self._calendar_home()
         url = urllib.parse.urljoin(home if home.endswith("/") else home + "/", secrets.token_hex(16).upper() + "/")
         question = (
@@ -154,15 +155,14 @@ class IcloudClient:
         )
         if status == 405 or status == 501:
             raise IcloudError(
-                "Apple laat het aanmaken van een agenda hier niet toe. "
-                "Maak de agenda in de Agenda-app en haal de lijst opnieuw op.",
+                t("icloud.error.create"),
                 status,
             )
         self._require_ok(status, (201, 200))
         for calendar in self.list_calendars():
             if _same_calendar(calendar["url"], url) or calendar["name"] == name:
                 return {"name": calendar["name"], "url": calendar["url"]}
-        raise IcloudError("De agenda is aangemaakt, maar staat nog niet in de lijst van Apple. Haal de lijst zo opnieuw op.")
+        raise IcloudError(t("icloud.error.created_not_listed"))
 
     def calendar_info(self, calendar_url: str) -> dict:
         """Name and address of this one calendar. 404: the choice no longer exists."""
@@ -176,7 +176,7 @@ class IcloudClient:
             if not url.endswith("/"):
                 url += "/"
             return {"name": answer["props"].get("displayname") or "", "url": url}
-        raise IcloudError("Die agenda is geen agenda meer.", 404)
+        raise IcloudError(t("icloud.error.gone"), 404)
 
     def events(self, calendar_url: str, first_day: date, last_day: date) -> list[dict]:
         """Events in the window that are really in this calendar.
@@ -243,7 +243,7 @@ class IcloudClient:
 
     def delete(self, href: str, etag: str | None, marker: str) -> None:
         if not etag:
-            raise IcloudError("Een afspraak zonder ETag wordt niet verwijderd.")
+            raise IcloudError(t("icloud.error.delete"))
         self._require_icloud(href)
         self._wipe(href, etag, marker, again=True)
 
@@ -273,9 +273,9 @@ class IcloudClient:
             if etag:
                 self._put(href, ics, None, marker, again=False)
                 return
-            raise IcloudError("De afspraak kon niet worden gezet.", 412)
+            raise IcloudError(t("icloud.error.write"), 412)
         if not ours(existing["ics"], marker):
-            raise IcloudError("Er staat al een andere afspraak op dit adres. Hij blijft staan.", 412)
+            raise IcloudError(t("icloud.error.write"), 412)
         self._put(href, ics, existing.get("etag"), marker, again=False)
 
     def _wipe(self, href: str, etag: str, marker: str, again: bool) -> None:
@@ -291,9 +291,9 @@ class IcloudClient:
         if existing is None:
             return
         if not ours(existing["ics"], marker):
-            raise IcloudError("Die afspraak is niet van deze app. Hij blijft staan.", 412)
+            raise IcloudError(t("icloud.error.delete"), 412)
         if not existing.get("etag"):
-            raise IcloudError("De afspraak kon niet worden verwijderd.", 412)
+            raise IcloudError(t("icloud.error.delete"), 412)
         self._wipe(href, existing["etag"], marker, again=False)
 
     def _attribute(self, url: str, name: str, depth: str, caldav: bool) -> str | None:
@@ -336,7 +336,7 @@ class IcloudClient:
 
     def _request(self, method: str, url: str, headers: dict, body: bytes | None, hops: int = 0):
         if hops > 5:
-            raise IcloudError("Apple stuurde te veel doorverwijzingen.")
+            raise IcloudError(t("error.redirect"))
         self._require_icloud(url)
         # Do not pass on the incoming Authorization. We set it here again, and only
         # because this host still belongs to Apple.
@@ -350,7 +350,7 @@ class IcloudClient:
         if status in (301, 302, 307, 308):
             target = _header(response_headers, "Location")
             if not target:
-                raise IcloudError("Apple stuurde een doorverwijzing zonder adres.", status)
+                raise IcloudError(t("error.redirect"), status)
             without = {
                 key: value
                 for key, value in headers.items()
@@ -361,7 +361,7 @@ class IcloudClient:
             )
         if status == 401:
             raise IcloudError(
-                "Apple weigerde het e-mailadres of het app-wachtwoord.",
+                t("icloud.error.credentials"),
                 401,
             )
         return status, response_headers, raw, url
@@ -370,19 +370,19 @@ class IcloudClient:
         if not _icloud_url(url):
             # The app password only goes to Apple, not elsewhere through a redirect
             # either.
-            raise IcloudError("Die agenda staat niet bij iCloud.")
+            raise IcloudError(t("error.redirect"))
 
     def _require_ok(self, status: int, expected: tuple[int, ...]) -> None:
         if status in expected:
             return
         if status == 401:
             raise IcloudError(
-                "Apple weigerde het e-mailadres of het app-wachtwoord.",
+                t("icloud.error.credentials"),
                 401,
             )
         if status == 403:
-            raise IcloudError("Apple geeft geen toegang tot deze agenda.", 403)
-        raise IcloudError(f"De iCloud-agenda antwoordde met een fout ({status}).", status)
+            raise IcloudError(t("icloud.error.access"), 403)
+        raise IcloudError(t("icloud.error.status", status=status), status)
 
 
 _PROPFIND = """<?xml version="1.0" encoding="utf-8"?>
@@ -452,11 +452,11 @@ def _range_utc(first_day: date, last_day: date) -> tuple[str, str]:
 
 def _parse(raw: bytes):
     if not raw:
-        raise IcloudError("Apple stuurde geen leesbaar antwoord.")
+        raise IcloudError(t("icloud.error.unreadable"))
     try:
         return ElementTree.fromstring(raw)
     except ElementTree.ParseError as error:
-        raise IcloudError("Apple stuurde geen leesbaar antwoord.") from error
+        raise IcloudError(t("icloud.error.unreadable")) from error
 
 
 def _multistatus(raw: bytes) -> list[dict]:
@@ -674,9 +674,9 @@ def mirror_to_icloud(storage, today: date, client=None, again: bool = False, pro
     if not conf["enabled"]:
         return {"completed": False}
     if not conf["email"] or not conf["password"]:
-        return _failed(storage, "Vul je Apple-id en een app-wachtwoord in.")
+        return _failed(storage, t("icloud.error.credentials_missing"))
     if not conf["calendar_url"]:
-        return _failed(storage, "Kies eerst welke agenda je wilt gebruiken.")
+        return _failed(storage, t("icloud.error.choose"))
     if client is None:
         client = IcloudClient(conf["email"], conf["password"])
     first_day, last_day = storage.sync_range(today)
@@ -706,15 +706,12 @@ def _pin_calendar(storage, client, conf: dict) -> dict:
             raise
         info = _calendar_by_name(client, conf.get("calendar_name") or "")
         if info is None:
-            raise IcloudError(
-                "De gekozen agenda staat niet meer bij iCloud. "
-                "Haal de agenda's opnieuw op en kies opnieuw."
-            ) from error
+            raise IcloudError(t("icloud.error.gone")) from error
     new_url = info.get("url") or url
     new_name = info.get("name") or conf.get("calendar_name") or ""
     if not _same_calendar(new_url, url) or (new_name and new_name != conf.get("calendar_name")):
         storage.write_icloud({"calendar_url": new_url, "calendar_name": new_name})
-        log.info("iCloud calendar %s uses its current address", new_name or "zonder naam")
+        log.info("iCloud calendar %s uses its current address", new_name or "without a name")
     return {**conf, "calendar_url": new_url, "calendar_name": new_name}
 
 
@@ -827,13 +824,11 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
         "updated": updated,
         "deleted": deleted,
     })
-    if errors:
-        report += " " + errors[0]
     now = datetime.now(AMSTERDAM).replace(microsecond=0).isoformat()
     storage.set_icloud_status(report=report, error=errors[0] if errors else "", latest=now)
     log.info(
         "iCloud calendar %s: %s wanted, %s found, %s new, %s updated, %s deleted",
-        name or "zonder naam",
+        name or "without a name",
         wanted_count,
         found_count,
         created,
@@ -850,26 +845,6 @@ def _mirror(storage, client, conf: dict, first_day: date, last_day: date, calend
         "deleted": deleted,
         "error": errors[0] if errors else "",
     }
-
-
-def report_text(report: dict) -> str:
-    """Counts for the message and for Settings, without an 'already the same'.
-
-    Wanted is the schedule in the window. Found is what is in the chosen calendar from
-    us right now. That tells an empty wanted list apart from a calendar that already had
-    the shifts.
-    """
-    name = report.get("calendar_name") or ""
-    header = f"Agenda {name}" if name else "Agenda"
-    # Without a full stop. The message and Settings add it themselves, otherwise it
-    # becomes '..'.
-    return (
-        f"{header}: {report.get('wanted', 0)} gewenst, "
-        f"{report.get('found', 0)} gevonden, "
-        f"{report.get('created', 0)} nieuw, "
-        f"{report.get('updated', 0)} bijgewerkt, "
-        f"{report.get('deleted', 0)} verwijderd"
-    )
 
 
 def _markers_in(events: list[dict]) -> set[str]:
@@ -902,24 +877,8 @@ def _choose_marker(storage, conf: dict, events: list[dict]) -> str:
         storage.write_icloud({"marker": new})
         return new
     raise IcloudError(
-        "In de agenda staan afspraken van meer dan één installatie. "
-        "Er is niets nieuws gezet, zodat er geen tweede reeks ontstaat."
+        t("icloud.error.markers")
     )
-
-
-def _days_with_leave(leave: list[dict]) -> set[date]:
-    """Days that are leave from start to end. Partial leave does not count: you do work
-    then.
-    """
-    out: set[date] = set()
-    for row in leave:
-        if row.get("partial") or row.get("requested"):
-            continue
-        day = row["first_day"]
-        while day <= row["last_day"]:
-            out.add(day)
-            day += timedelta(days=1)
-    return out
 
 
 def _wanted_events(storage, marker: str, calendar_url: str, first_day: date, last_day: date) -> dict:
@@ -936,7 +895,7 @@ def _wanted_events(storage, marker: str, calendar_url: str, first_day: date, las
     shifts = storage.visible_shifts(storage.shifts_between(first_day, last_day))
     lines = storage.read_alarm_rules()
     if lines:
-        shifts = with_alarms(shifts, codes, lines, _days_with_leave(storage.all_leave()))
+        shifts = with_alarms(shifts, codes, lines, days_off(storage.all_leave()))
     for shift in shifts:
         uid, ics = ics_for_icloud(
             shift, None, marker, reminder_hours=storage.reminder_hours(),
@@ -986,99 +945,3 @@ def delete_own_events(storage, calendar_url: str, marker: str, client=None, prog
         if progress:
             progress(i + 1, total)
     return {"found": total, "deleted": deleted, "errors": errors}
-
-
-def preview_previous_calendar(storage, today: date | None = None, client=None) -> dict:
-    """Our own events in the calendar that was just let go. Nothing is removed yet."""
-    conf = storage.read_icloud()
-    previous = storage.read_previous_calendar()
-    if not previous:
-        raise IcloudError("Er is geen vorige agenda. Er is niets verwijderd.")
-    if not conf["email"] or not conf["password"]:
-        raise IcloudError("Vul eerst het e-mailadres en het app-wachtwoord in.")
-    if client is None:
-        client = IcloudClient(conf["email"], conf["password"])
-    day = today or date.today()
-    first_day = date(day.year - 2, 1, 1)
-    last_day = date(day.year + 1, 12, 31)
-    found = client.events(previous["url"], first_day, last_day)
-    lines = []
-    for event in found:
-        if not our_shape(event["ics"]):
-            continue
-        if not overlaps_window(event["ics"], first_day, last_day):
-            continue
-        lines.append(_line_from(event))
-    total, chosen = _limit(lines)
-    import secrets
-
-    token = secrets.token_urlsafe(16)
-    storage.set_previous_preview({
-        "token": token,
-        "calendar_url": previous["url"],
-        "total": total,
-        "events": chosen,
-    })
-    return {"token": token, "events": chosen, "total": total}
-
-
-def delete_previous_preview(storage, token: str, client=None) -> dict:
-    """Only events of this app, and only in the previous calendar."""
-    import secrets
-
-    saved = storage.read_previous_preview()
-    saved_token = str((saved or {}).get("token") or "")
-    if (
-        not saved
-        or not token
-        or len(token) != len(saved_token)
-        or not secrets.compare_digest(saved_token, token)
-    ):
-        raise IcloudError("Bekijk eerst het voorbeeld. Er is niets verwijderd.")
-    previous = storage.read_previous_calendar()
-    if not previous or previous["url"] != saved.get("calendar_url"):
-        raise IcloudError("De vorige agenda is veranderd. Bekijk het voorbeeld opnieuw.")
-    conf = storage.read_icloud()
-    if client is None:
-        client = IcloudClient(conf["email"], conf["password"])
-    deleted = skipped = 0
-    for line in (saved.get("events") or [])[:_MAX_CLEANUP]:
-        href = str(line.get("href") or "")
-        if not href.startswith(previous["url"]):
-            skipped += 1
-            continue
-        try:
-            existing = client.fetch(href)
-            if existing is None or not our_shape(existing["ics"]):
-                skipped += 1
-                continue
-            client.delete(href, existing.get("etag"), conf["marker"] or core_of_ics(existing["ics"])["marker"])
-            deleted += 1
-        except IcloudError as error:
-            if error.status == 401:
-                raise
-            skipped += 1
-    storage.set_previous_preview(None)
-    total = int(saved.get("total") or 0)
-    if total <= _MAX_CLEANUP and skipped == 0:
-        storage.set_previous_calendar("", "")
-    return {"deleted": deleted, "skipped": skipped, "total": total}
-
-
-def _line_from(event: dict) -> dict:
-    core = core_of_ics(event["ics"])
-    period = _period_from_core(core)
-    when = ""
-    if period:
-        begin, end = period
-        when = begin.isoformat() if begin == end else f"{begin.isoformat()} – {end.isoformat()}"
-    return {
-        "href": event["href"],
-        "title": core["summary"] or "Afspraak",
-        "when": when,
-    }
-
-
-def _limit(lines: list[dict]) -> tuple[int, list[dict]]:
-    lines.sort(key=lambda line: (line.get("when") or "", line.get("href") or ""))
-    return len(lines), lines[:_MAX_CLEANUP]

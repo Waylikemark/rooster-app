@@ -1,24 +1,29 @@
-"""What the schedule page needs: month, week and day view.
+"""What the schedule page shows: the month, the week and everything about one day.
 
 Separate from main.py. Everything here prepares data; the template schedule.html draws
-it.
+it. Hours and balances are not here: those come from MyManus, on the other pages.
 """
-
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
+import alarm
+import formats
 import storage
-from dates import WEEKDAYS, month_name, parse_month
-from overview import shift_card, month_overview
+from dates import minutes_to_clock, parse_month, shift_month
+from i18n import t
+from ics import END_OF_DAY
 
-VIEWS = {"month", "week", "day"}
+DAY = 24 * 60
+UPCOMING = 8  # shifts in the list under the calendar
 
 
 class InvalidRequest(ValueError):
     """An address with an unknown view or an invalid date."""
 
+
+# --- Shifts --------------------------------------------------------------------
 
 def without_leave(shifts: list[dict], leave: list[dict]) -> list[dict]:
     """Take approved leave off the shifts. Only for the schedule page."""
@@ -27,12 +32,12 @@ def without_leave(shifts: list[dict], leave: list[dict]) -> list[dict]:
         date_ = shift["date"]
         start, end = shift["start_minutes"], shift["end_minutes"]
         if end < start:
-            end += 24 * 60
+            end += DAY
         pieces = [(start, end)]
         for v in leave:
             if v.get("requested") or not v["first_day"] <= date_ <= v["last_day"]:
                 continue
-            gone_from, gone_to = 0, 48 * 60  # whole day
+            gone_from, gone_to = 0, 2 * DAY  # whole day
             if v.get("partial"):
                 if date_ == v["first_day"]:
                     gone_from = v["from_minutes"]
@@ -55,123 +60,286 @@ def without_leave(shifts: list[dict], leave: list[dict]) -> list[dict]:
                 continue
             out.append({
                 **shift,
-                "start_minutes": a % (24 * 60),
-                "end_minutes": b % (24 * 60),
+                "start_minutes": a % DAY,
+                "end_minutes": b % DAY,
                 "break_minutes": break_,
                 "total_minutes": b - a - break_,
             })
     return out
 
 
-def choose_period(args, day: date) -> tuple[str, date, int, int]:
-    """The view, the anchor day and the month that the overview is about."""
-    chosen = parse_month(args.get("month") or "")
-    view = args.get("view", "month")
-    if view not in VIEWS:
-        raise InvalidRequest("Onbekende kalenderweergave.")
-    date_text = args.get("date")
-    if date_text:
-        try:
-            anchor = date.fromisoformat(date_text)
-        except ValueError:
-            raise InvalidRequest("Ongeldige datum.") from None
-        if not 2 <= anchor.year <= 9998:
-            raise InvalidRequest("Datum buiten het bereik van de kalender.")
-        if view != "month" or chosen is None:
-            chosen = (anchor.year, anchor.month)
-        elif chosen != (anchor.year, anchor.month):
-            anchor = date(*chosen, 1)
-    else:
-        anchor = day if not chosen or chosen == (day.year, day.month) else date(*chosen, 1)
-    year, month = chosen or (day.year, day.month)
-    return view, anchor, year, month
+def partial_text(leave: dict, date_: date) -> str:
+    """'Vrij vanaf 12:00', for the first or last day of leave that is not a whole day."""
+    start = leave["from_minutes"] if date_ == leave["first_day"] else 0
+    end = leave["to_minutes"] if date_ == leave["last_day"] else END_OF_DAY
+    if start and end not in (None, END_OF_DAY):
+        return t("schedule.off_between", start=minutes_to_clock(start), end=minutes_to_clock(end))
+    if start:
+        return t("schedule.off_from", time=minutes_to_clock(start))
+    if end not in (None, END_OF_DAY):
+        return t("schedule.off_until", time=minutes_to_clock(end))
+    return t("schedule.leave")
 
 
-def _week_title(begin: date, end: date) -> str:
-    if (begin.year, begin.month) == (end.year, end.month):
-        return f"{begin.day} – {end.day} {month_name(end.year, end.month)}"
-    if begin.year == end.year:
-        return f"{begin.day} {month_name(begin.year, begin.month).split()[0]} – {end.day} {month_name(end.year, end.month)}"
-    return f"{begin.day} {month_name(begin.year, begin.month)} – {end.day} {month_name(end.year, end.month)}"
+class Schedule:
+    """The shifts, leave and holidays, ready for the screen."""
 
+    def __init__(self, moment: datetime):
+        self.moment = moment
+        self.today = moment.date()
+        self.leave = storage.all_leave()
+        self.holidays = storage.all_holidays()
+        self.mark = storage.mark_hour_codes()
+        self.deviating = storage.deviating_hour_codes()
+        self.codes = {c["id"]: (c["code"], c["name"]) for c in storage.read_hour_codes()}
+        self.own_branch = (storage.meta_get("store") or "").strip().casefold()
+        visible = storage.visible_shifts(storage.all_shifts())
+        rules = storage.read_alarm_rules()
+        # On the shifts as they are in the calendars, so that the screen shows the same
+        # alarm as the iPhone gets.
+        self.alarms = {
+            shift["date"]: shift["alarm"]
+            for shift in alarm.with_alarms(visible, self.codes, rules, alarm.days_off(self.leave))
+            if shift.get("alarm")
+        }
+        self.by_day: dict[date, list[dict]] = {}
+        for shift in sorted(without_leave(visible, self.leave), key=lambda d: (d["date"], d["start_minutes"])):
+            self.by_day.setdefault(shift["date"], []).append(self._card(shift))
 
-def _grid_weeks(year, month, day, cards, leave, holidays, mark, deviating_ids) -> list[list[dict]]:
-    return [
-        [
-            {
-                "number": d.day if d.month == month else 0,
-                "today": d == day,
-                "shifts": [x for x in cards if x["date"] == d],
-                "holiday": d in holidays,
-                "leave": [v for v in leave if v["first_day"] <= d <= v["last_day"]],
-                "deviating": mark and any(
-                    x["date"] == d and x.get("hour_code_id") in deviating_ids for x in cards
-                ),
-            }
-            for d in week
-        ]
-        for week in calendar.Calendar().monthdatescalendar(year, month)
-    ]
+    def _card(self, shift: dict) -> dict:
+        store = (shift.get("store") or "").strip()
+        department = (shift.get("department") or "").strip()
+        # "Afdeling" is what MyManus says when there is no real department.
+        if department.rstrip(": ").casefold() in ("afdeling", store.casefold()):
+            department = ""
+        code = " ".join(self.codes.get(shift.get("hour_code_id"), ())).strip()
+        start, end = shift["start_minutes"], shift["end_minutes"]
+        return {
+            "date": shift["date"],
+            "start": minutes_to_clock(start),
+            "end": minutes_to_clock(end),
+            "from": start,
+            "to": end if end > start else end + DAY,
+            "store": store,
+            "store_code": str(shift.get("store_code") or "").strip(),
+            "department": department,
+            "break": int(shift.get("break_minutes") or 0),
+            "hours": (shift.get("total_minutes") or 0) / 60,
+            "code": code,
+            "own": not self.own_branch or not store or store.casefold() == self.own_branch,
+            "marked": self.mark and shift.get("hour_code_id") in self.deviating,
+        }
 
-
-def _days(begin, count, day, shifts, leave, holidays) -> list[dict]:
-    cards = [shift_card(d, day) for d in sorted(shifts, key=lambda d: (d["date"], d["start_minutes"]))]
-    out = []
-    for i in range(count):
-        date_ = begin + timedelta(days=i)
-        out.append({
-            "date": date_,
-            "weekday": WEEKDAYS[date_.weekday()],
-            "today": date_ == day,
-            "shifts": [d for d in cards if d["date"] == date_],
-            "holiday": date_ in holidays,
-            "leave": [v for v in leave if v["first_day"] <= date_ <= v["last_day"]],
-        })
-    return out
-
-
-def build_context(args, day: date, moment: datetime, last_sync: str) -> dict:
-    """Everything schedule.html needs. Raises InvalidRequest for a wrong address."""
-    view, anchor, year, month = choose_period(args, day)
-    leave = storage.all_leave()
-    visible = storage.visible_shifts(storage.all_shifts())
-    shifts = without_leave(visible, leave)
-    mark = storage.mark_hour_codes()
-    deviating_ids = storage.deviating_hour_codes()
-    holidays = storage.all_holidays()
-    names = {c["id"]: f"{c['code']} {c['name']}".strip() for c in storage.read_hour_codes()}
-    overview = month_overview(year, month, shifts, moment.date())
-    weeks = _grid_weeks(year, month, day, overview["shifts"], leave, holidays, mark, deviating_ids)
-    days = []
-    title, previous, next_ = overview["title"], overview["previous"], overview["next"]
-    if view != "month":
-        begin = anchor - timedelta(days=anchor.weekday()) if view == "week" else anchor
-        count = 7 if view == "week" else 1
-        end = begin + timedelta(days=count - 1)
-        previous = (anchor - timedelta(days=count)).isoformat()
-        next_ = (anchor + timedelta(days=count)).isoformat()
-        if view == "week":
-            title = _week_title(begin, end)
+    def day(self, date_: date) -> dict:
+        """Everything about one day. `kind` is what the calendar draws."""
+        shifts = self.by_day.get(date_, [])
+        leave = [v for v in self.leave if v["first_day"] <= date_ <= v["last_day"]]
+        approved = [v for v in leave if not v.get("requested")]
+        holiday = date_ in self.holidays
+        if shifts:
+            kind = "shift"
+        elif holiday:
+            kind = "holiday"
+        elif leave:
+            kind = "leave" if approved else "requested"
         else:
-            title = f"{WEEKDAYS[anchor.weekday()]} {anchor.day} {month_name(anchor.year, anchor.month)}"
-        days = _days(begin, count, day, shifts, leave, holidays)
+            kind = ""
+        if not leave:
+            leave_text = ""
+        elif not approved:
+            leave_text = t("schedule.requested")
+        else:
+            leave_text = partial_text(approved[0], date_) if all(v.get("partial") for v in approved) else t("schedule.leave")
+        found = self.alarms.get(date_) if date_ >= self.today else None
+        return {
+            "date": date_,
+            "today": date_ == self.today,
+            "past": date_ < self.today,
+            "kind": kind,
+            "shifts": shifts,
+            "own": all(card["own"] for card in shifts),
+            "marked": any(card["marked"] for card in shifts),
+            "holiday": holiday,
+            "partial": bool(shifts and approved),
+            "leave": leave_text,
+            "alarm": t("shift.alarm_choose") if found == alarm.UNKNOWN else found,
+        }
+
+    def shifts_from(self, first: date, last: date | None = None) -> list[dict]:
+        """The days with a shift in this period."""
+        return [
+            self.day(date_) for date_ in sorted(self.by_day) if date_ >= first and (last is None or date_ <= last)
+        ]
+
+    def next_shift(self) -> dict | None:
+        """The shift that is going on or comes next, with how long that takes."""
+        coming = []
+        for date_ in sorted(self.by_day):
+            midnight = datetime.combine(date_, time(), self.moment.tzinfo)
+            for card in self.by_day[date_]:
+                start, end = (midnight + timedelta(minutes=card[key]) for key in ("from", "to"))
+                if end > self.moment:
+                    coming.append((start, end, card))
+            if len(coming) > 1:
+                break
+        if not coming:
+            return None
+        start, end, card = coming[0]
+        days = (card["date"] - self.today).days
+        if start <= self.moment:
+            distance = t("next.left", time=formats.distance(end - self.moment))
+        elif days <= 0:
+            distance = t("next.in", time=formats.distance(start - self.moment))
+        elif days == 1:
+            distance = t("next.tomorrow")
+        else:
+            distance = t("next.days", count=days)
+        after = ""
+        if len(coming) > 1:
+            later = coming[1][2]
+            near = 0 < (later["date"] - card["date"]).days < 7
+            day = formats.weekday(later["date"]) if near else formats.day_short(later["date"])
+            after = t("next.after", day="" if later["date"] == card["date"] else day, time=later["start"])
+            after = " ".join(after.split())
+        return {"card": card, "today": days <= 0, "distance": distance, "after": after}
+
+
+# --- Month and week ----------------------------------------------------------------
+
+def choose_period(args, day: date) -> tuple[str, date]:
+    """The view and the day it is about."""
+    view = args.get("view", "month")
+    if view not in ("month", "week"):
+        raise InvalidRequest("unknown view")
+    if args.get("date"):
+        try:
+            anchor = date.fromisoformat(args["date"])
+        except ValueError:
+            raise InvalidRequest("invalid date") from None
+    else:
+        chosen = parse_month(args.get("month") or "")
+        if chosen is None or chosen == (day.year, day.month):
+            anchor = day
+        elif not 2 <= chosen[0] <= 9998:
+            raise InvalidRequest("date outside the calendar")
+        else:
+            anchor = date(*chosen, 1)
+    if not 2 <= anchor.year <= 9998:
+        raise InvalidRequest("date outside the calendar")
+    return view, anchor
+
+
+def month_weeks(schedule: Schedule, year: int, month: int) -> list[list[dict | None]]:
+    """The weeks of the month. Days of another month are None.
+
+    Leave of several days is drawn as one strip: `first` and `last` are its ends, also
+    where the strip runs on into the next row.
+    """
+    weeks = []
+    for dates in calendar.Calendar().monthdatescalendar(year, month):
+        week = [schedule.day(date_) if date_.month == month else None for date_ in dates]
+        for index, day in enumerate(week):
+            if day is None or day["kind"] not in ("leave", "requested"):
+                continue
+            before = week[index - 1] if index else None
+            after = week[index + 1] if index < 6 else None
+            day["first"] = before is None or before["kind"] != day["kind"]
+            day["last"] = after is None or after["kind"] != day["kind"]
+        weeks.append(week)
+    return weeks
+
+
+def week_axis(days: list[dict]) -> dict:
+    """The hours above the week, from two hours apart, wide enough for every shift."""
+    cards = [card for day in days for card in day["shifts"]]
+    first = min([8 * 60, *(card["from"] for card in cards)]) // 120 * 120
+    last = -(-max([22 * 60, *(card["to"] for card in cards)]) // 120) * 120
+    length = last - first
+    for card in cards:
+        card["left"] = round((card["from"] - first) / length * 100, 2)
+        card["width"] = round((card["to"] - card["from"]) / length * 100, 2)
+    return {"hours": [hour // 60 % 24 for hour in range(first, last + 1, 120)], "steps": length // 120}
+
+
+def _legend(days: list[dict]) -> list[str]:
+    """Only what is in this month."""
+    found = []
+    shifts = [day for day in days if day["shifts"]]
+    if any(not card["own"] for day in shifts for card in day["shifts"]):
+        found += ["own", "other"]
+    if any(day["kind"] == "leave" for day in days):
+        found.append("leave")
+    if any(day["kind"] == "requested" for day in days):
+        found.append("requested")
+    if any(day["partial"] for day in shifts):
+        found.append("partial")
+    if any(day["marked"] for day in shifts):
+        found.append("code")
+    if any(day["holiday"] for day in shifts):
+        found.append("holiday")
+    return found
+
+
+def range_text(today: date) -> str:
+    """The period the app fetches: '1 oktober 2026 tot en met 28 januari 2027'."""
+    first, last = storage.sync_range(today)
+    return t(
+        "fetch.range_dates",
+        first=f"{formats.day_month(first)} {first.year}", last=f"{formats.day_month(last)} {last.year}",
+    )
+
+
+def build_context(args, moment: datetime) -> dict:
+    """Everything schedule.html needs. Raises InvalidRequest for a wrong address."""
+    today = moment.date()
+    view, anchor = choose_period(args, today)
+    schedule = Schedule(moment)
+    context = {"view": view, "anchor": anchor, "next_shift": schedule.next_shift()}
+    if view == "month":
+        first = anchor.replace(day=1)
+        last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+        weeks = month_weeks(schedule, first.year, first.month)
+        days = [day for week in weeks for day in week if day]
+        current = first <= today <= last
+        before, after = shift_month(first.year, first.month, -1), shift_month(first.year, first.month, 1)
+        context.update(
+            title=formats.month(first).capitalize(), subtitle=str(first.year), weeks=weeks, legend=_legend(days),
+            previous={"month": "%04d-%02d" % before}, next={"month": "%04d-%02d" % after},
+            weekday_names=[formats.weekday_short(day["date"]) for week in weeks[1:2] for day in week],
+        )
+        if current:
+            context.update(list_title=t("schedule.upcoming"), list_empty=t("schedule.no_upcoming"),
+                           listing=schedule.shifts_from(today + timedelta(days=1))[:UPCOMING])
+        else:
+            context.update(list_title=t("schedule.in_month", month=formats.month(first)),
+                           list_empty=t("schedule.no_shifts"), listing=schedule.shifts_from(first, last))
+    else:
+        first = anchor - timedelta(days=anchor.weekday())
+        last = first + timedelta(days=6)
+        days = [schedule.day(first + timedelta(days=i)) for i in range(7)]
+        current = first <= today <= last
+        context.update(
+            title=t("schedule.week_number", number=first.isocalendar().week),
+            subtitle=formats.day_range(first, last), days=days, axis=week_axis(days),
+            previous={"view": "week", "date": (first - timedelta(days=7)).isoformat()},
+            next={"view": "week", "date": (first + timedelta(days=7)).isoformat()},
+            list_title=t("schedule.next_week"), list_empty=t("schedule.no_shifts"),
+            listing=schedule.shifts_from(first + timedelta(days=7), first + timedelta(days=13)),
+        )
+    # One sheet per day that can be tapped.
+    tappable = [*days, *context["listing"]]
+    if context["next_shift"]:
+        tappable.append(schedule.day(context["next_shift"]["card"]["date"]))
+    sheets = {day["date"]: day for day in tappable if day["kind"]}
+    fetched_from, fetched_to = storage.sync_range(today)
     _name, _password, source = storage.credentials()
-    return {
-        "o": overview,
-        "weeks": weeks,
-        "days": days,
-        "view": view,
-        "anchor": anchor,
-        "title": title,
-        "previous": previous,
-        "next": next_,
-        "now_date": day,
-        "mark": mark,
-        "deviating_ids": deviating_ids,
-        "holidays": holidays,
-        "hour_code_names": names,
-        "own_branch": (storage.meta_get("store") or "").strip().lower(),
-        "source": source,
-        "last_sync": last_sync,
-        "last_error": storage.meta_get("last_error") or "",
-    }
+    context.update(
+        current=current,
+        sheets=[sheets[date_] for date_ in sorted(sheets)],
+        # Nothing to draw yet: say what to do instead of an empty calendar.
+        waiting_for_login=source == "none" and not schedule.by_day,
+        outside="" if last >= fetched_from and first <= fetched_to else range_text(today),
+        last_error=storage.meta_get("last_error") or "",
+        last_success=storage.meta_get("last_success"),
+    )
+    return context

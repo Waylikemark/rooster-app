@@ -12,12 +12,32 @@ the sync and the display of leave and balance must be testable without a web ser
 - `rooster_app/app/sync.py`: fetching and storing
 - `rooster_app/app/storage.py`: SQLite in `/data`
 - `rooster_app/app/migrations.py`: moves an installation from before 1.19.0 to the English names
-- `rooster_app/app/overview.py` and `schedule_page.py`: what the schedule page needs
+- `rooster_app/app/schedule_page.py`: what the schedule page needs
 - `rooster_app/app/icloud.py` and `ha_calendar.py`: writing to the calendars
 - `rooster_app/app/icloud_admin.py` and `calendar_admin.py`: the settings of the calendars
-- `rooster_app/app/main.py`: pages
+- `rooster_app/app/settings_pages.py`: the other settings
+- `rooster_app/app/tasks.py`: one task in the background, with progress
+- `rooster_app/app/sync_job.py`: a sync from start to finish, by button or on schedule
+- `rooster_app/app/responses.py`: the answer to a form, as JSON or as a redirect
+- `rooster_app/app/i18n.py`, `formats.py` and `locales/*.json`: all text on the screen
+- `rooster_app/app/clock.py`: the current time; tests replace `clock.now`
+- `rooster_app/app/main.py`: ingress, login, CSRF and the pages
 
-There is no build step and no frontend framework: server-side Jinja, CSS in the layout.
+There is no build step and no frontend framework: server-side Jinja, with
+`static/app.css`, `static/app.js` and `static/theme.js`. The icons are Material
+Design Icons, as paths in `icons.py`.
+
+### How the screens work
+
+- Forms are sent with `fetch`. After the answer `app.js` fetches the page again and
+  replaces `<main>`, so the user stays where they were. Without JavaScript the same
+  routes answer with a redirect. `data-plain` leaves a form to the browser.
+- Anything slow runs in `tasks.py`. The message at the bottom asks `/task` how far
+  it is, on every page.
+- `theme.js` reads colors, dark mode, font and language from the Home Assistant page
+  around the frame. The colors of branches, leave and errors stay ours.
+- A text on the screen is a key in both `locales/nl.json` and `locales/en.json`.
+  `test_i18n.py` finds missing and unused keys.
 
 ## Running and testing
 
@@ -60,8 +80,8 @@ port is 8100. Updating: see DOCKER.md, chapter 3.
 ## Agreements
 
 - **Code is English**: names, comments, log lines, tests and commit messages.
-- **Text for the user is Dutch**, in plain language. So are DOCS.md, README.md and
-  CHANGELOG.md.
+- **Text for the user is Dutch and English**, short and in plain language, in
+  `locales/`. Notes in the calendars, DOCS.md, README.md and CHANGELOG.md are Dutch.
 - **Comments explain why**, not what the code says.
 - **Every change gets tests.**
 - **No personal data in the repository.** No names, employee numbers, passwords,

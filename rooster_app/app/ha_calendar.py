@@ -26,6 +26,8 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from formats import report_text
+from i18n import t
 from ics import ics_for_icloud, core_of_ics, MARKING
 
 log = logging.getLogger("rooster")
@@ -57,18 +59,18 @@ def default_opener(method: str, url: str, headers: dict, body: bytes | None, tim
     except urllib.error.HTTPError as error:
         return error.code, error.read()
     except urllib.error.URLError as error:
-        raise HaError("Home Assistant is niet bereikbaar. Probeer het later opnieuw.") from error
+        raise HaError(t("ha.error.unreachable")) from error
 
 
 def default_websocket(url: str, timeout: float):
     try:
         import websocket  # websocket-client
     except ImportError as error:
-        raise HaError("Het onderdeel websocket-client ontbreekt. Bouw de add-on opnieuw.") from error
+        raise HaError(t("ha.error.websocket")) from error
     try:
         return websocket.create_connection(url, timeout=timeout)
     except Exception as error:
-        raise HaError("Home Assistant is niet bereikbaar. Probeer het later opnieuw.") from error
+        raise HaError(t("ha.error.unreachable")) from error
 
 
 class HaClient:
@@ -84,22 +86,20 @@ class HaClient:
 
     def _rest(self, method: str, path: str, body=None):
         if not self._token:
-            raise HaError("Home Assistant geeft de add-on geen toegang. Werk de add-on bij en start hem opnieuw.")
+            raise HaError(t("ha.error.access"))
         response_headers = {"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"}
         data = json.dumps(body).encode("utf-8") if body is not None else None
         status, raw = self._opener(method, REST_BASE + path, response_headers, data, self._timeout)
         if status in (401, 403):
-            raise HaError(
-                "Home Assistant weigert de toegang. Werk de add-on bij, accepteer de extra toestemming "
-                "en start hem opnieuw.", status)
+            raise HaError(t("ha.error.access"), status)
         if status >= 400:
-            raise HaError(f"Home Assistant gaf een fout terug ({status}).", status)
+            raise HaError(t("ha.error.status", status=status), status)
         if not raw:
             return None
         try:
             return json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise HaError("Home Assistant gaf een antwoord dat niet te lezen is.") from error
+            raise HaError(t("ha.error.unreadable")) from error
 
     def calendars(self) -> list[dict]:
         """All calendars, and whether events can be created, changed and deleted in
@@ -139,7 +139,7 @@ class HaClient:
         """A new Local calendar. Returns {entity, name}."""
         name = (name or "").strip()
         if not name:
-            raise HaError("Geef de agenda een naam.")
+            raise HaError(t("ha.error.name"))
         for_ = {a["entity"] for a in self.calendars()}
         flow = self._rest("POST", "/config/config_entries/flow", {"handler": "local_calendar", "show_advanced_options": False})
         steps = 0
@@ -152,9 +152,7 @@ class HaClient:
             user_input = {"calendar_name": name} if "calendar_name" in fields else {}
             flow = self._rest("POST", f"/config/config_entries/flow/{flow.get('flow_id')}", user_input)
         if not isinstance(flow, dict) or flow.get("type") != "create_entry":
-            raise HaError(
-                "Home Assistant maakte de agenda niet aan. Maak zelf een Lokale agenda onder Instellingen, "
-                "Apparaten en diensten, en kies die hier.")
+            raise HaError(t("ha.error.create"))
         # The entity shows up a moment later.
         for _ in range(10):
             new = [a for a in self.calendars() if a["entity"] not in for_]
@@ -162,7 +160,7 @@ class HaClient:
                 same = [a for a in new if a["name"].strip().lower() == name.lower()]
                 return (same or new)[0]
             time.sleep(0.5)
-        raise HaError("De agenda is gemaakt, maar Home Assistant toont hem nog niet. Vernieuw de lijst en kies hem.")
+        raise HaError(t("ha.error.created_not_listed"))
 
     # --- Websocket ------------------------------------------------------
 
@@ -170,12 +168,12 @@ class HaClient:
         if self._ws is not None:
             return self._ws
         if not self._token:
-            raise HaError("Home Assistant geeft de add-on geen toegang. Werk de add-on bij en start hem opnieuw.")
+            raise HaError(t("ha.error.access"))
         ws = self._make_ws(WS_URL, self._timeout)
         try:
             first = json.loads(ws.recv())
             if first.get("type") != "auth_required":
-                raise HaError("Home Assistant begon de verbinding anders dan verwacht.")
+                raise HaError(t("ha.error.connection"))
             ws.send(json.dumps({"type": "auth", "access_token": self._token}))
             answer = json.loads(ws.recv())
         except HaError:
@@ -186,12 +184,11 @@ class HaClient:
                 ws.close()
             except Exception:
                 pass
-            raise HaError("De verbinding met Home Assistant is afgebroken.") from error
+            raise HaError(t("ha.error.connection")) from error
         if answer.get("type") != "auth_ok":
             ws.close()
             raise HaError(
-                "Home Assistant weigert de toegang. Werk de add-on bij, accepteer de extra toestemming "
-                "en start hem opnieuw.", 401)
+                t("ha.error.access"), 401)
         self._ws = ws
         return ws
 
@@ -207,10 +204,10 @@ class HaClient:
                     break
         except Exception as error:
             self.close()
-            raise HaError("De verbinding met Home Assistant is afgebroken.") from error
+            raise HaError(t("ha.error.connection")) from error
         if not answer.get("success"):
             error = answer.get("error") or {}
-            raise HaError(f"Home Assistant weigerde dit: {error.get('message') or 'onbekende fout'}.")
+            raise HaError(t("ha.error.refused", reason=error.get("message") or "?"))
         return answer
 
     def create_event(self, entity: str, event: dict) -> None:
@@ -345,7 +342,7 @@ def pin_calendar(storage, client) -> dict:
         known = next((a for a in calendars if a["entity"] == conf["entity"]), None)
         if known is not None:
             if not known["writable"]:
-                raise HaError(f"In de agenda {known['name']} kan Home Assistant geen afspraken zetten.")
+                raise HaError(t("ha.error.read_only", name=known["name"]))
             storage.write_ha({"calendar_name": known["name"]})
             return known
         # The calendar was removed in Home Assistant: create a new one.
@@ -449,8 +446,6 @@ def _mirror(storage, client, calendar: dict, marker: str, first_day: date, last_
         "calendar_name": calendar["name"], "wanted": len(wanted), "found": len(own),
         "created": created, "updated": updated, "deleted": deleted,
     })
-    if errors:
-        report += " " + errors[0]
     now = datetime.now(AMSTERDAM).replace(microsecond=0).isoformat()
     storage.set_ha_status(report=report, error=errors[0] if errors else "", latest=now)
     log.info(
@@ -461,16 +456,6 @@ def _mirror(storage, client, calendar: dict, marker: str, first_day: date, last_
         "created": created, "updated": updated, "deleted": deleted,
         "error": errors[0] if errors else "",
     }
-
-
-def report_text(report: dict) -> str:
-    name = report.get("calendar_name") or ""
-    header = f"Home Assistant-agenda {name}" if name else "Home Assistant-agenda"
-    return (
-        f"{header}: {report.get('wanted', 0)} gewenst, {report.get('found', 0)} gevonden, "
-        f"{report.get('created', 0)} nieuw, {report.get('updated', 0)} bijgewerkt, "
-        f"{report.get('deleted', 0)} verwijderd"
-    )
 
 
 def delete_own_events(storage, entity: str, client=None, progress=None) -> dict:

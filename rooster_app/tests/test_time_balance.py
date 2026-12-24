@@ -104,21 +104,20 @@ def test_page_and_setting(client):
     for row in _year():
         storage.save_summary(row)
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)
-    assert "Saldo per 29 november" in html and "+132:45" in html
-    assert "Verwacht per 27 december" in html and "+133:23" in html
-    assert "volgens je rooster tot en met week 52" in html
-    assert "opgenomen of uitbetaald −50:00" in html
+    assert "Saldo op 29 november" in html and "+132:45" in html
+    assert "Verwacht op 27 december" in html and "+133:23" in html
+    assert "<dt>Opgenomen of uitbetaald</dt><dd>−50:00</dd>" in html
     # setting: add compensation
     storage.meta_set("extra_balances", '["COMPENSATION"]')
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)
-    assert "Compensatie" in html and "−0:15 uur" in html
-    settings = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert "Plus/min-saldo" in settings and "REPORT_PERIOD.BALANCE_PLUS_MINUS" in settings
+    assert "Compensatie" in html and "−0:15" in html
+    settings = client.get("/settings/balances", headers=INGRESS).get_data(as_text=True)
+    assert "Automatisch (Plus/min)" in settings and 'value="COMPENSATION" checked' in settings
 
 
 def test_the_page_without_data_explains_why(client):
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)
-    assert "geeft voor jou geen plus/min-saldo" in html
+    assert "Geen plus/min-saldo" in html
 
 
 def test_coming_periods_without_a_flag_are_not_listed_as_closed():
@@ -145,3 +144,29 @@ def test_starting_marks_a_running_period_without_a_flag_as_a_forecast(client):
     storage.init_db()
     flags = {s["period_id"]: s["closed"] for s in storage.all_summaries()}
     assert flags == {1: None, 2: False}
+
+
+def test_the_chart_shows_the_closed_periods_and_the_expected_balance():
+    closed = view(_year(), date(2026, 12, 20))["chart"]
+    assert [p["expected"] for p in closed["points"]] == [False, False, False, True]
+    assert closed["points"][0]["x"] == 0 and closed["points"][-1]["x"] == 100
+    assert {0, 100} <= {p["y"] for p in closed["points"]}
+    assert closed["points"][-1]["month"]
+
+
+def test_two_points_are_not_a_chart():
+    from time_balance import chart
+
+    point = {"last_day": date(2026, 1, 1), "end": Decimal(1)}
+    assert chart([point], {**point, "last_day": date(2026, 2, 1)}) is None
+
+
+def test_a_nearly_flat_line_stays_flat_and_zero_is_drawn_when_it_is_crossed():
+    from time_balance import chart
+
+    def line(*values):
+        return chart([{"last_day": date(2026, n + 1, 1), "end": Decimal(str(v))} for n, v in enumerate(values)], None)
+
+    assert all(40 < p["y"] < 60 for p in line(10, "10.5", 10)["points"])
+    assert line(10, 20, 30)["zero"] is None
+    assert line(-10, 0, 10)["zero"] == 50

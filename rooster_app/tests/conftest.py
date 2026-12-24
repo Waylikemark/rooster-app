@@ -9,6 +9,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
 
 import pytest
 
@@ -24,6 +25,7 @@ pathlib.Path(os.environ["DATA_DIR"], "options.json").write_text('{"tenant": "int
 
 import main  # noqa: E402
 import storage  # noqa: E402
+import tasks  # noqa: E402
 
 TABLES = [
     "shifts",
@@ -52,6 +54,8 @@ def _empty():
     if access.exists():
         access.unlink()
     main.FAILED.clear()
+    wait_for_task()
+    tasks.dismiss()
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +69,32 @@ def clean():
 def client():
     main.app.config["TESTING"] = True
     return main.app.test_client()
+
+
+def wait_for_task() -> dict | None:
+    """The end of the task in the background. Without waiting it leaks into the next test."""
+    for _ in range(500):
+        if not tasks.running():
+            return tasks.state()
+        time.sleep(0.01)
+    raise AssertionError("the task did not finish")
+
+
+def page(client, path: str) -> str:
+    """The HTML of a page, opened from the sidebar."""
+    answer = client.get(path, headers=INGRESS)
+    assert answer.status_code == 200, path
+    return answer.get_data(as_text=True)
+
+
+def send(client, path: str, **fields) -> dict:
+    """Send a form the way static/app.js does. Returns the JSON answer."""
+    answer = client.post(
+        path, data={"csrf_token": csrf_from(page(client, "/settings")), **fields},
+        headers={**INGRESS, "X-Requested-With": "fetch"},
+    )
+    assert answer.status_code == 200, answer.get_data(as_text=True)
+    return answer.get_json()
 
 
 def csrf_from(html: str) -> str:

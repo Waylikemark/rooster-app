@@ -99,11 +99,11 @@ def test_a_single_account_is_not_shown_twice():
 
 def test_the_leave_page_with_and_without_a_balance(client):
     empty = client.get("/leave", headers=INGRESS).get_data(as_text=True)
-    assert "geen verlofsaldo van MyManus" in empty
+    assert "Geen verlofsaldo" in empty
     storage.save_leave_balance(balance_from(_answer()))
     html = client.get("/leave", headers=INGRESS).get_data(as_text=True)
-    assert "189:35" in html and "Saldo per 29 november" in html
-    assert "Bovenwettelijke vakantie" in html and "De app rekent hier niets zelf" in html
+    assert "189:35" in html and "Saldo op 29 nov" in html and "Verwacht op 31 dec" in html
+    assert "Bovenwettelijke vakantie" in html and "−179:45" in html
     assert "Achternaam" not in html and "verlofopbouw" not in html.lower()
 
 
@@ -115,14 +115,14 @@ def test_leave_after_the_reference_date_gets_its_own_card_with_the_date(client):
             "VALUES ('2026-12-28', '2026-12-29', '01', 'Kerst', 'k', 0, '', 'Verlof opname', 0)"
         )
     html = client.get("/leave", headers=INGRESS).get_data(as_text=True)
-    assert "<h2>Verlof na 29 november</h2>" in html
-    assert 'in de kaart "Verlof na 29 november"' in html
+    pending = html.split("Nog niet verwerkt")[1].split("Opbouw en opname")[0]
+    assert "28 – 29 dec" in pending and "Verlof opname" in pending
 
 
 def test_days_on_the_page(client):
     storage.save_leave_balance(balance_from(_answer(inDays=True)))
     html = client.get("/leave", headers=INGRESS).get_data(as_text=True)
-    assert "23,7" in html and "dagen" in html
+    assert "23,7<small>dagen</small>" in html and "189:35 uur" in html
 
 
 def test_a_404_during_the_sync_clears_the_old_balance(monkeypatch):
@@ -164,15 +164,7 @@ def test_leave_taken_is_listed_per_period_with_the_hours_of_mymanus():
     assert names == ["Periode 10-2026", "Periode 09-2026", "Periode 06-2026"]
     sept = next(g for g in out["groups"] if g["name"] == "Periode 09-2026")
     assert sept["hours"] == Decimal(89)
-    okt = next(g for g in out["groups"] if g["name"] == "Periode 10-2026")
     assert [r["title"] for r in out["without_period"]] == ["separate"]
-
-
-def test_equal_rows_are_shown_once():
-    out = view(balance_from(_answer()), [], date(2026, 12, 19))
-    row = {r["key"]: r for r in out["rows"]}
-    assert row["start"]["same"] and row["used"]["same"]
-    assert not row["entitlement"]["same"] and not row["end"]["same"]
 
 
 def test_the_page_shows_hours_per_period(client):
@@ -187,8 +179,7 @@ def test_the_page_shows_hours_per_period(client):
             "VALUES (492, 'Periode 09-2026', '2026-08-30', '2026-09-26', 2026, 8100, 5340)"
         )
     html = client.get("/leave", headers=INGRESS).get_data(as_text=True)
-    assert "Periode 09-2026" in html and "89:00 uur" in html
-    assert "hele verlofjaar hetzelfde" in html
+    assert "Periode 09-2026" in html and "89:00" in html
 
 
 def _day(date_, leave=False, part=False, minutes=()):
@@ -261,8 +252,8 @@ def test_the_page_shows_hours_per_line_of_leave_and_per_day(client):
             "VALUES (494, 'Periode 11-2026', '2026-10-26', '2026-11-29', 2026, 11445, 1035)"
         )
     html = client.get("/leave", headers=INGRESS).get_data(as_text=True)
-    assert "17:15 uur" in html          # 8 + 8 + 1:15
-    assert "<span class=\"dr\">1:15</span>" in html  # the day itself
+    assert "17:15" in html          # 8 + 8 + 1:15
+    assert '<dt class="deep">vr 13 nov</dt><dd class="deep">1:15</dd>' in html  # the day itself
 
 
 def test_a_line_over_two_periods_is_split_so_that_the_hours_add_up():

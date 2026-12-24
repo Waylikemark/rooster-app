@@ -1,30 +1,20 @@
-{% extends "_layout.html" %}
-{% block title %}{% if first_time %}Wachtwoord kiezen{% else %}Inloggen{% endif %}{% endblock %}
+{% extends "_bare.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ t("login.first_title" if first_time else "login.title") }} – {{ t("app.name") }}{% endblock %}
 {% block content %}
-<section class="kaart">
+{{ ui.top(t("login.first_title" if first_time else "app.name")) }}
+{% if first_time %}<p class="note">{{ t("login.first_text") }}</p>{% endif %}
+<form method="post" class="card pad">{{ ui.csrf() }}
+  {# There is no username, but a password manager needs one to store the password with. #}
+  <input type="hidden" name="name" autocomplete="username" value="rooster">
+  <label class="field"><span>{{ t("login.password") }}</span><input name="password" type="password" required autofocus{% if first_time %} minlength="{{ minimum }}" autocomplete="new-password"{% else %} autocomplete="current-password"{% endif %}></label>
   {% if first_time %}
-  <h2>Kies een wachtwoord</h2>
-  <p class="zacht">Hiermee open je het rooster voortaan. Doe dit meteen: zolang er geen wachtwoord is, kan iedereen op je netwerk er een kiezen.</p>
+  <label class="field"><span>{{ t("login.again") }}</span><input name="again" type="password" required minlength="{{ minimum }}" autocomplete="new-password"></label>
+  <div class="buttons"><button class="button">{{ t("button.save") }}</button></div>
   {% else %}
-  <h2>Inloggen</h2>
+  {{ ui.toggle("remember", t("login.remember"), true, value="yes") }}
+  <div class="buttons"><button class="button">{{ t("login.button") }}</button></div>
   {% endif %}
-  <form method="post" action="{{ url_for('login') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {# Een gebruikersnaam is er niet, maar een wachtwoordbeheerder heeft er een nodig om het wachtwoord bij te bewaren. #}
-    <input type="hidden" name="name" autocomplete="username" value="rooster">
-    <label class="veld">Wachtwoord
-      <input name="password" type="password" required autofocus
-             {% if first_time %}minlength="{{ minimum }}" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}>
-    </label>
-    {% if first_time %}
-    <label class="veld">Nog een keer
-      <input name="again" type="password" required minlength="{{ minimum }}" autocomplete="new-password">
-    </label>
-    <button type="submit">Wachtwoord opslaan</button>
-    {% else %}
-    <label class="vink"><input type="checkbox" name="remember" value="yes" checked> Ingelogd blijven</label>
-    <button type="submit">Inloggen</button>
-    {% endif %}
-  </form>
-</section>
+</form>
+{% if not first_time %}<p class="note">{{ t("login.forgot") }}</p>{% endif %}
 {% endblock %}

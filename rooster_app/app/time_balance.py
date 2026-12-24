@@ -15,11 +15,13 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+from i18n import t
+
 # The names MyManus uses, for the screen. Unknown names stay as they are.
 LABELS = {
-    "report_period.balance_plus_minus": "Plus/min",
-    "compensation": "Compensatie",
-    "allowances": "Toeslagen",
+    "report_period.balance_plus_minus": "balance.title",
+    "compensation": "balance.compensation",
+    "allowances": "balance.allowances",
 }
 
 
@@ -37,7 +39,8 @@ def is_leave(name: str) -> bool:
 
 
 def label(name: str) -> str:
-    return LABELS.get(name.lower(), name)
+    key = LABELS.get(name.lower())
+    return t(key) if key else name
 
 
 def choose_time_balance(names: list[str], chosen: str = "") -> str | None:
@@ -103,12 +106,53 @@ def _period(s: dict, name: str | None, today: date) -> dict:
         "end": _hours(end),
         "time_balance": _hours(winning),
         "other": _hours(other),
-        "other_label": None if other is None else ("Opgenomen of uitbetaald" if other < 0 else "Correctie"),
+        "other_label": None if other is None else t("balance.taken" if other < 0 else "balance.correction"),
         "worked": _hours(s.get("realized_minutes")),
         "leave": _hours(s.get("leave_minutes")) or None,
         "weeks": weeks,
         "schedule_until_week": next((w["week"] for w in reversed(s.get("weeks") or []) if (w.get("realized_minutes") or 0) > 0), None),
     }
+
+
+CHART_PERIODS = 13  # a year of periods of four weeks
+
+
+def chart(history: list[dict], expected: dict | None) -> dict | None:
+    """The closing balances as points of a line, in percent of the width and height.
+
+    `history` is oldest first. The expected balance is the last point, drawn dashed.
+    """
+    periods = [p for p in history if p["last_day"]][-CHART_PERIODS:]
+    if expected and expected["last_day"]:
+        periods = [*periods, expected]
+    if len(periods) < 3:
+        return None
+    values = [float(p["end"]) for p in periods]
+    low, high = min(values), max(values)
+    # A nearly flat line stays flat: less than eight hours of difference is not a mountain.
+    if high - low < 8:
+        low, high = (low + high) / 2 - 4, (low + high) / 2 + 4
+    first, length = periods[0]["last_day"], (periods[-1]["last_day"] - periods[0]["last_day"]).days or 1
+
+    def height(value: float) -> float:
+        return round((value - low) / (high - low) * 100, 2)
+
+    points, label_at = [], None
+    for period, value in zip(periods, values):
+        points.append({
+            "x": round((period["last_day"] - first).days / length * 100, 2),
+            "y": height(value),
+            "day": period["last_day"],
+            "end": period["end"],
+            "expected": period is expected,
+            "month": False,
+        })
+    # Months under the line, from the right so that the newest always has one.
+    for point in reversed(points):
+        if label_at is None or label_at - point["x"] >= 14:
+            point["month"], label_at = True, point["x"]
+    closed = [p for p in points if not p["expected"]]
+    return {"points": points, "closed": closed, "zero": height(0) if low < 0 < high else None}
 
 
 def view(
@@ -151,9 +195,10 @@ def view(
                 break
     return {
         "name": name,
-        "label": label(name) if name else "Plus/min",
+        "label": label(name) if name else t("balance.title"),
         "state": latest,
         "expected": expected,
         "others": others,
         "history": list(reversed(closed_state)),
+        "chart": chart(closed_state, expected),
     }

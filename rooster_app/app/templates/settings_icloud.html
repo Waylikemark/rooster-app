@@ -1,0 +1,56 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}iCloud{% endblock %}
+
+{% macro calendar_choice(chosen="") %}
+<div class="choices">
+  {% for calendar in calendars %}<label class="row radio"><input type="radio" name="calendar" value="{{ calendar.url }}" data-reveals required{% if calendar.url == chosen %} checked{% endif %}><span class="grow">{{ calendar.label }}</span></label>{% endfor %}
+  <label class="row radio"><input type="radio" name="calendar" value="new" data-reveals required><span class="grow">{{ t("icloud.new") }}</span></label>
+</div>
+<label class="field" data-field="calendar" data-shown-for="new" hidden><span>{{ t("icloud.new_name") }}</span><input name="new_calendar_name" maxlength="50" autocomplete="off"></label>
+{% endmacro %}
+
+{% block page %}
+{% if state == "out" %}
+<p class="note">{{ t("icloud.login_text") }}</p>
+<form method="post" action="{{ url_for('icloud.login') }}" class="card pad">{{ ui.csrf() }}
+  <label class="field"><span>{{ t("icloud.email") }}</span><input name="email" type="email" autocomplete="username" required></label>
+  <label class="field"><span>{{ t("icloud.password") }}</span><input name="password" type="password" autocomplete="off" required></label>
+  {% set link %}<a href="https://account.apple.com" target="_blank" rel="noopener">account.apple.com</a>{% endset %}
+  <p class="field-note">{{ t("icloud.password_text")|e|replace("{link}", link) }} {{ t("icloud.stored") }}</p>
+  <div class="buttons"><button class="button">{{ t("icloud.login") }}</button></div>
+</form>
+
+{% elif state == "setup" %}
+<h2>{{ t("icloud.choose") }}</h2>
+<p class="note">{{ t("icloud.choose_text") }}</p>
+<form method="post" action="{{ url_for('icloud.choose_calendar') }}" class="card pad">{{ ui.csrf() }}
+  {{ calendar_choice() }}
+  <div class="buttons"><button class="button">{{ t("icloud.use") }}</button></div>
+</form>
+<form method="post" action="{{ url_for('icloud.refresh_calendars') }}">{{ ui.csrf() }}<button class="button text">{{ icon("refresh", 20) }}{{ t("icloud.refresh_list") }}</button></form>
+<button type="button" class="button danger" data-sheet="disconnect">{{ t("icloud.disconnect") }}</button>
+
+{% else %}
+<div class="card">
+  <button type="button" class="row" data-sheet="switch">{{ icon("calendar-check") }}<span class="grow"><b>{{ calendar_name }}</b>{{ ui.status(latest, report, error) }}</span>{{ icon("chevron-right", 20) }}</button>
+</div>
+<form method="post" action="{{ url_for('icloud.reminder') }}" class="card pad">{{ ui.csrf() }}
+  {{ ui.select("reminder_hours", t("icloud.reminder"), reminders, reminder_hours, autosave=true) }}
+</form>
+<button type="button" class="button danger" data-sheet="disconnect">{{ t("icloud.disconnect") }}</button>
+
+<dialog id="switch" aria-labelledby="switch-title"><div class="sheet-body">
+  <h2 id="switch-title" tabindex="-1" autofocus>{{ t("icloud.switch") }}</h2>
+  <p>{{ t("icloud.switch_text", name=calendar_name) }}</p>
+  <form method="post" action="{{ url_for('icloud.choose_calendar') }}">{{ ui.csrf() }}
+    {{ calendar_choice(calendar_url) }}
+    <p class="form-error" role="alert" hidden></p>
+    <div class="buttons"><button class="button text first" formaction="{{ url_for('icloud.refresh_calendars') }}" formnovalidate>{{ t("icloud.refresh_list") }}</button><button type="button" class="button text" data-close>{{ t("button.cancel") }}</button><button class="button">{{ t("icloud.switch_button") }}</button></div>
+  </form>
+</div></dialog>
+{% endif %}
+{% if state != "out" %}
+{{ ui.confirm("disconnect", t("icloud.disconnect_title"), t("icloud.disconnect_text", name=calendar_name) if calendar_name else t("icloud.disconnect_setup_text"), url_for("icloud.disconnect"), t("icloud.disconnect")) }}
+{% endif %}
+{% endblock %}

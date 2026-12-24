@@ -10,15 +10,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-# (label, key in the balance block)
-ROWS = (
-    ("Meegenomen", "start"),
-    ("Opbouw", "entitlement"),
-    ("Opgenomen", "used"),
-    ("Correcties", "corrections"),
-    ("Vervalt", "expiry"),
-    ("Saldo", "end"),
-)
+from i18n import t
+
+# The keys in the balance block, in the order of the screen.
+ROWS = ("start", "entitlement", "used", "corrections", "expiry", "end")
 
 
 def week_key(day: date) -> str:
@@ -71,12 +66,11 @@ def _zero(cell: dict | None) -> bool:
 
 def _rows(current: dict | None, finish: dict | None) -> list[dict]:
     out = []
-    for label, key in ROWS:
+    for key in ROWS:
         now, soon = _cell(current, key), _cell(finish, key)
         if key != "end" and _zero(now) and _zero(soon):
             continue
-        same = now is not None and now == soon
-        out.append({"label": label, "key": key, "now": now, "finish": soon, "same": same})
+        out.append({"key": key, "now": now, "finish": soon})
     return out
 
 
@@ -112,7 +106,7 @@ def _line(leave: dict, days: dict | None = None, done: set | None = None, first_
     if minutes in (None, "") and days is not None:
         minutes, per_day = _hours_from_schedule(leave, days, done or set(), first_day, last_day)
     return {
-        "title": leave.get("title") or "Verlof",
+        "title": leave.get("title") or t("leave.kind"),
         "first_day": max(leave["first_day"], first_day) if first_day else leave["first_day"],
         "last_day": min(leave["last_day"], last_day) if last_day else leave["last_day"],
         "kind": leave.get("kind") or "",

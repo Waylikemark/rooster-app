@@ -10,9 +10,7 @@ from dates import (
     range_around,
     date_to_excel,
     excel_to_date,
-    holidays,
     iso_week_days,
-    easter,
     weeks_in_range,
 )
 
@@ -81,22 +79,3 @@ def test_10_october_2026_touches_week_46_which_is_not_complete_yet():
     monday, sunday = iso_week_days(2026, 46)
     assert (monday, sunday) == (date(2026, 11, 9), date(2026, 11, 15))
     assert monday <= last_day < sunday
-
-
-def test_holidays_follow_easter_kings_day_and_the_jubilee_year():
-    assert easter(2026) == date(2026, 4, 5)
-    assert easter(2024) == date(2024, 3, 31)
-    days_2026 = holidays(2026)
-    assert date(2026, 4, 6) in days_2026
-    assert date(2026, 5, 14) in days_2026
-    assert date(2026, 5, 24) in days_2026
-    assert date(2026, 5, 25) in days_2026
-    assert date(2026, 4, 27) in days_2026
-    assert date(2026, 4, 26) not in days_2026
-    assert date(2026, 5, 5) not in days_2026
-    # 27 April 2025 was a Sunday, so King's Day was the Saturday before.
-    assert date(2025, 4, 26) in holidays(2025)
-    assert date(2025, 4, 27) not in holidays(2025)
-    assert date(2025, 5, 5) in holidays(2025)
-    assert date(2030, 5, 5) in holidays(2030)
-    assert date(2024, 5, 5) not in holidays(2024)

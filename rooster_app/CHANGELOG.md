@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0
+
+De app heeft een nieuw uiterlijk. Je instellingen, wekkerregels en agenda's blijven zoals ze zijn.
+
+- **Past bij Home Assistant.** De app neemt je thema over: kleuren, licht of donker en lettertype. Op je telefoon staan de tabbladen onderaan, op een groot scherm staat je volgende dienst naast de kalender.
+- **Rooster.** Bovenaan zie je hoe lang je nog moet werken of wanneer je weer moet. Tik op een dag voor alle details. De week is nu een tijdlijn. De dagweergave is weg.
+- **Je wekker staat bij je dienst.** Past er geen regel, dan staat er "kies zelf".
+- **Plus/min heeft een grafiek** met de stand per periode en wat MyManus verwacht.
+- **Meldingen verschijnen onderin**, en je blijft op het scherm waar je was. Bij het bijwerken zie je hoe ver de app is. Gaat het mis, dan blijft de melding staan, met een knop om het opnieuw te proberen.
+- **Instellingen** is een korte lijst met een eigen pagina per onderwerp.
+- **Nederlands en Engels.** De app volgt de taal van Home Assistant. De tekst in je agenda's blijft Nederlands.
+- **Je agenda's worden meteen bijgewerkt** na een wijziging in wekkers, uurcodes of afspraken. Na een nieuwe periode bij Ophalen of nieuwe inloggegevens haalt de app je rooster meteen op.
+- Alle teksten zijn nagelopen en korter gemaakt.
+- Het exportbestand heet nu `rooster-export.txt`.
+
 ## 1.19.0
 
 - **De code is nu Engels.** Bestanden, functies, commentaar, tests en de namen in de database. Aan de schermen, je instellingen en je agenda's verandert niets.

@@ -150,6 +150,8 @@ def init_db() -> None:
             "UPDATE period_summary SET closed = 0 WHERE closed IS NULL AND last_day > ?",
             (date.today().isoformat(),),
         )
+        # Texts from before 2.0.0, written for the old screens.
+        conn.execute("DELETE FROM meta WHERE key IN ('icloud_report', 'ha_report')")
         # On every start, not once: a sync from before this version may have written the
         # duplicate rows, and a later start must remove them too if they come back.
         _clear_duplicate_times(conn)
@@ -258,16 +260,6 @@ def _adopt_codes(conn: sqlite3.Connection, shift: dict) -> dict:
     if updated.get("present") is None:
         updated["present"] = row["present"]
     return updated
-
-
-def remove_duplicate_shifts() -> int:
-    """Remove rows with the same day and the same clock time.
-
-    Called at the start. A database from before the fix has both the old and the new
-    key, and the month view added them up.
-    """
-    with connection() as conn:
-        return _clear_duplicate_times(conn)
 
 
 def _key_rank(unique_key: str, row_id: int) -> tuple:
@@ -575,16 +567,6 @@ def mark_upcoming_periods(closed_until: date) -> None:
         )
 
 
-def closed_summaries() -> list[dict]:
-    """Only periods that MyManus has closed.
-
-    A running or coming period is a forecast from the schedule and not a final overview.
-    A row from before 1.15.0 has no flag yet and counts as closed until the sync fetches
-    it again.
-    """
-    return [s for s in all_summaries() if s.get("closed") is not False]
-
-
 def save_leave_balance(balance: dict) -> None:
     """The MyManus balance as a whole, with the moment it was fetched."""
     meta_set("leave_balance", json.dumps(balance, ensure_ascii=False))
@@ -622,10 +604,6 @@ def read_leave_days() -> dict:
 
 def save_leave_days(days: dict, done: list[str]) -> None:
     meta_set("leave_days", json.dumps({"days": days, "done": sorted(set(done))}, ensure_ascii=False))
-
-
-def clear_leave_days() -> None:
-    meta_set("leave_days", None)
 
 
 def read_options() -> dict:
@@ -883,7 +861,6 @@ def write_icloud(change: dict) -> None:
     }
     if content["email"] != existing["email"]:
         meta_set("icloud_previous", None)
-        meta_set("icloud_previous_preview", None)
     write_file_0600(ICLOUD_PATH, json.dumps(content))
 
 
@@ -927,7 +904,7 @@ def set_icloud_status(report: str | None = None, error: str | None = None, lates
     if latest is not None:
         meta_set("icloud_last", latest)
     if report is not None:
-        meta_set("icloud_report", report)
+        meta_set("icloud_result", report)
     if error is not None:
         meta_set("icloud_error", error)
 
@@ -935,7 +912,7 @@ def set_icloud_status(report: str | None = None, error: str | None = None, lates
 def read_icloud_status() -> dict:
     return {
         "latest": meta_get("icloud_last") or "",
-        "report": meta_get("icloud_report") or "",
+        "report": meta_get("icloud_result") or "",
         "error": meta_get("icloud_error") or "",
     }
 
@@ -953,76 +930,21 @@ def disconnect_icloud() -> None:
         "calendar_name": "",
         "marker": existing["marker"],
     }
-    meta_set("icloud_previous_preview", None)
     meta_set("icloud_calendars", None)
     meta_set("icloud_previous", None)
-    meta_set("icloud_concept", None)
     # A new connection starts with the default iCloud settings. The hour codes stay:
     # they also apply to the schedule page. So do the title and the leave choice: they
     # apply to every calendar, including the one in Home Assistant.
-    for key in ("reminder_hours", "icloud_last", "icloud_report", "icloud_error"):
+    for key in ("reminder_hours", "icloud_last", "icloud_result", "icloud_error"):
         meta_set(key, None)
     write_file_0600(ICLOUD_PATH, json.dumps(content))
-
-
-def read_icloud_concept() -> dict | None:
-    """What was already chosen while setting up or switching calendars. Not in use yet."""
-    raw = meta_get("icloud_concept")
-    if not raw:
-        return None
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def set_icloud_concept(concept: dict | None) -> None:
-    meta_set("icloud_concept", json.dumps(concept) if concept else None)
 
 
 def set_previous_calendar(url: str, name: str) -> None:
     if not url:
         meta_set("icloud_previous", None)
-        meta_set("icloud_previous_preview", None)
         return
     meta_set("icloud_previous", json.dumps({"url": url, "name": name}))
-    meta_set("icloud_previous_preview", None)
-
-
-def read_previous_calendar() -> dict | None:
-    raw = meta_get("icloud_previous")
-    if not raw:
-        return None
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict) or not data.get("url"):
-        return None
-    return {"url": str(data["url"]), "name": str(data.get("name") or "")}
-
-
-def set_previous_preview(example: dict | None) -> None:
-    if example is None:
-        meta_set("icloud_previous_preview", None)
-        return
-    meta_set("icloud_previous_preview", json.dumps(example))
-
-
-def read_previous_preview() -> dict | None:
-    raw = meta_get("icloud_previous_preview")
-    if not raw:
-        return None
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def now_iso(now: datetime) -> str:
-    return now.replace(microsecond=0).isoformat()
 
 
 # --- Hour codes -----------------------------------------------------------
@@ -1124,7 +1046,7 @@ def write_ha(change: dict) -> None:
 
 
 def set_ha_status(report: str = "", error: str = "", latest: str | None = None) -> None:
-    meta_set("ha_report", report or None)
+    meta_set("ha_result", report or None)
     meta_set("ha_error", error or None)
     if latest:
         meta_set("ha_last", latest)
@@ -1133,7 +1055,7 @@ def set_ha_status(report: str = "", error: str = "", latest: str | None = None) 
 def read_ha_status() -> dict:
     return {
         "latest": meta_get("ha_last") or "",
-        "report": meta_get("ha_report") or "",
+        "report": meta_get("ha_result") or "",
         "error": meta_get("ha_error") or "",
     }
 

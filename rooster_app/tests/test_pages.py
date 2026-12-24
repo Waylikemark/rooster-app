@@ -1,128 +1,210 @@
 """Pages and ingress."""
 import pathlib
-import pytest
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
+import pytest
+
+import clock
+import schedule_page
 import storage
-from conftest import INGRESS, csrf_from
+from conftest import INGRESS, page, send, wait_for_task
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
-def _october_shift():
-    storage.save_shifts([{
-        "date": date(2026, 10, 11),
-        "start_minutes": 10 * 60,
-        "end_minutes": 16 * 60,
-        "break_minutes": 30,
-        "total_minutes": 330,
-        "store": "Bouwmarkt Voorbeeld",
-        "department": "Verkoop",
-        "department_id": 3,
-        "breaks": [(12 * 60, 12 * 60 + 30)],
-        "unique_key": "dienst-2026-10-11-600-960-3@rooster-app",
-    }])
+def _at(monkeypatch, *moment):
+    monkeypatch.setattr(clock, "now", lambda: datetime(*moment, tzinfo=clock.AMSTERDAM))
 
 
-def test_the_calendar_opens_on_the_month_and_switches_with_the_chosen_date(client, monkeypatch):
-    import main
+def _shift(day, start=9 * 60, end=17 * 60, store="Sittard", **changes):
+    return {
+        "date": day, "start_minutes": start, "end_minutes": end, "break_minutes": 30, "total_minutes": end - start - 30,
+        "store": store, "store_code": "3176", "department": "Afdeling", "department_id": 3, "breaks": [(720, 750)],
+        "unique_key": f"dienst-{day}-{start}", **changes,
+    }
 
-    monkeypatch.setattr(main, "today", lambda: date(2026, 10, 10))
-    html = client.get("/", headers=INGRESS).get_data(as_text=True)
-    assert 'aria-label="Vorige maand"' in html
-    assert 'class="kalender"' in html
+
+def _leave(first, last=None, **changes):
+    return {"first_day": first, "last_day": last or first, "unique_key": f"verlof-{first}", "kind": "Vakantie", **changes}
+
+
+def _context(monkeypatch, *moment, **args):
+    _at(monkeypatch, *moment)
+    return schedule_page.build_context(args, clock.now())
+
+
+def _cells(context) -> dict:
+    return {day["date"].day: day for week in context["weeks"] for day in week if day}
+
+
+# --- Month ----------------------------------------------------------------------
+
+def test_the_app_opens_on_this_month_and_goes_to_the_months_around_it(client, monkeypatch):
+    _at(monkeypatch, 2026, 12, 24, 10, 42)
+    storage.save_shifts([_shift(date(2026, 12, 1))])
+    html = page(client, "/")
+    assert ">December <span" in html.replace("\n", "")
+    assert 'href="/?month=2026-11" aria-label="Vorige maand"' in html
+    assert 'href="/?month=2027-01" aria-label="Volgende maand"' in html
     assert 'aria-current="page">Maand</a>' in html
-    assert 'view=week&amp;date=2026-10-10' in html
-    assert 'view=day&amp;date=2026-10-10' in html
-
-    html = client.get("/?month=2026-09", headers=INGRESS).get_data(as_text=True)
-    assert "view=week&amp;date=2026-09-01" in html
-    html = client.get("/?date=2026-09-21&month=2026-09", headers=INGRESS).get_data(as_text=True)
-    assert "view=day&amp;date=2026-09-21" in html
-    html = client.get("/?date=2026-10-10&month=2026-09", headers=INGRESS).get_data(as_text=True)
-    assert "view=day&amp;date=2026-09-01" in html
+    assert ">Vandaag</a>" not in html
+    # Another month: the way to its week, and back to today.
+    html = page(client, "/?month=2026-09")
+    assert "view=week&amp;date=2026-09-01" in html and ">Vandaag</a>" in html
 
 
-def test_week_and_day_show_shifts_across_new_year_and_navigate(client, monkeypatch):
-    import main
-
-    monkeypatch.setattr(main, "today", lambda: date(2027, 1, 1))
+def test_a_day_knows_its_branch_hour_code_and_holiday(monkeypatch):
+    storage.meta_set("store", "Sittard")
+    storage.set_hour_codes([
+        {"id": 1, "code": "99", "name": "Gewerkt", "present": True},
+        {"id": 2, "code": "77", "name": "Overleg", "present": False},
+    ])
+    storage.set_hour_code_choices({2: True})
     storage.save_shifts([
-        {
-            "date": date_, "start_minutes": start, "end_minutes": start + 120,
-            "break_minutes": 0, "total_minutes": 120,
-            "store": "Voorbeeld", "department": "Verkoop", "breaks": [],
-            "unique_key": f"dienst-{date_}",
-        }
-        for date_, start in [
-            (date(2026, 12, 31), 9 * 60),
-            (date(2027, 1, 1), 13 * 60),
-            (date(2027, 1, 4), 17 * 60),
-        ]
+        _shift(date(2026, 12, 1), hour_code_id=1),
+        _shift(date(2026, 12, 2), store="Roermond", hour_code_id=2),
+        _shift(date(2026, 12, 26), hour_code_id=1),
     ])
-    storage.replace_holidays(date(2027, 1, 1), date(2027, 1, 1), [date(2027, 1, 1)])
-    html = client.get("/?view=week&date=2027-01-01", headers=INGRESS).get_data(as_text=True)
-    assert "28 december 2026 – 3 januari 2027" in html
-    assert html.count('class="kaart dagkaart ') == 7
-    assert "09:00–11:00" in html and "13:00–15:00" in html
-    assert "17:00–19:00" not in html
-    assert "Feestdag" in html
-    assert 'aria-current="page">Week</a>' in html
-    assert 'view=week&amp;date=2026-12-25' in html
-    assert 'view=week&amp;date=2027-01-08' in html
-    assert 'view=day&amp;date=2026-12-31' in html
-
-    html = client.get("/?view=day&date=2026-12-31", headers=INGRESS).get_data(as_text=True)
-    assert "donderdag 31 december 2026" in html
-    assert "09:00–11:00" in html and "13:00–15:00" not in html
-    assert 'view=day&amp;date=2027-01-01' in html
-    assert 'month=2026-12&amp;date=2026-12-31' in html
-    assert 'aria-current="page">Dag</a>' in html
+    storage.replace_holidays(date(2026, 12, 25), date(2026, 12, 26), [date(2026, 12, 25), date(2026, 12, 26)])
+    context = _context(monkeypatch, 2026, 12, 24, 10, 42)
+    cells = _cells(context)
+    assert (cells[1]["own"], cells[1]["marked"], cells[1]["past"]) == (True, False, True)
+    assert (cells[2]["own"], cells[2]["marked"], cells[2]["shifts"][0]["code"]) == (False, True, "77 Overleg")
+    assert cells[24]["today"] and cells[24]["kind"] == ""
+    assert cells[25]["kind"] == "holiday" and cells[26]["kind"] == "shift" and cells[26]["holiday"]
+    # "Afdeling" is what MyManus says without a real department.
+    assert cells[1]["shifts"][0]["department"] == ""
+    assert context["legend"] == ["own", "other", "code", "holiday"]
+    storage.meta_set("mark_hour_codes", "0")
+    assert "code" not in _context(monkeypatch, 2026, 12, 24, 10, 42)["legend"]
 
 
-def test_the_day_view_shows_leave_and_hides_the_cancelled_shift(client):
-    _october_shift()
-    storage.replace_leave_of_years([2026], [{
-        "first_day": date(2026, 10, 11), "last_day": date(2026, 10, 11),
-        "code": "V", "description": "", "memo": "", "kind": "Vakantie",
-        "partial": False, "unique_key": "verlof-voorbeeld",
-    }])
-    html = client.get("/?view=day&date=2026-10-11", headers=INGRESS).get_data(as_text=True)
-    assert ">Verlof</p>" in html
-    assert "Geen diensten op deze dag." in html
-    assert "10:00–16:00" not in html
-
-
-def test_the_week_view_shows_requested_and_partial_leave(client):
-    _october_shift()
+def test_leave_of_several_days_is_one_strip_that_goes_on_in_the_next_week(monkeypatch):
     storage.replace_leave_of_years([2026], [
-        {
-            "first_day": date(2026, 10, 11), "last_day": date(2026, 10, 11),
-            "partial": True, "from_minutes": 12 * 60, "to_minutes": 23 * 60 + 59,
-            "unique_key": "verlof-deel",
-        },
-        {
-            "first_day": date(2026, 10, 10), "last_day": date(2026, 10, 10),
-            "requested": True, "unique_key": "verlof-aanvraag",
-        },
+        _leave(date(2026, 12, 11), date(2026, 12, 15)), _leave(date(2026, 12, 16), requested=True),
     ])
-    html = client.get("/?view=week&date=2026-10-11", headers=INGRESS).get_data(as_text=True)
-    assert "Vrij vanaf 12:00" in html
-    assert "10:00–12:00" in html
-    assert "Verlof aangevraagd" in html
+    cells = _cells(_context(monkeypatch, 2026, 12, 24, 10, 42))
+    ends = {n: (cells[n]["kind"], cells[n]["first"], cells[n]["last"]) for n in range(11, 17)}
+    assert ends == {
+        11: ("leave", True, False), 12: ("leave", False, False), 13: ("leave", False, True),
+        14: ("leave", True, False), 15: ("leave", False, True), 16: ("requested", True, True),
+    }
+
+
+def test_leave_hides_the_cancelled_shift_and_a_request_does_not(client, monkeypatch):
+    _at(monkeypatch, 2026, 10, 1, 8, 0)
+    storage.save_shifts([_shift(date(2026, 10, 11)), _shift(date(2026, 10, 12))])
+    storage.replace_leave_of_years([2026], [
+        _leave(date(2026, 10, 11)), _leave(date(2026, 10, 12), requested=True),
+    ])
+    cells = _cells(schedule_page.build_context({}, clock.now()))
+    assert cells[11]["kind"] == "leave" and cells[11]["shifts"] == []
+    assert cells[12]["kind"] == "shift" and cells[12]["leave"] == "Verlof aangevraagd"
+    assert "Verlof aangevraagd" in page(client, "/")
+
+
+@pytest.mark.parametrize("from_,to,shown,text", [
+    (12 * 60, 1439, ("09:00", "12:00"), "Vrij vanaf 12:00"),
+    (0, 12 * 60, ("12:00", "17:00"), "Vrij tot 12:00"),
+    (17 * 60, 1439, ("09:00", "17:00"), "Vrij vanaf 17:00"),
+])
+def test_partial_leave_shortens_the_shift_and_says_so(monkeypatch, from_, to, shown, text):
+    storage.save_shifts([_shift(date(2026, 10, 11))])
+    storage.replace_leave_of_years([2026], [_leave(date(2026, 10, 11), partial=True, from_minutes=from_, to_minutes=to)])
+    day = _cells(_context(monkeypatch, 2026, 10, 1, 8, 0))[11]
+    assert (day["shifts"][0]["start"], day["shifts"][0]["end"]) == shown
+    assert day["leave"] == text and day["partial"]
+
+
+# --- Week -------------------------------------------------------------------------
+
+def test_the_week_goes_across_new_year_and_lists_the_week_after(client, monkeypatch):
+    storage.save_shifts([_shift(date(2026, 12, 31)), _shift(date(2027, 1, 1), 780, 1260), _shift(date(2027, 1, 4))])
+    storage.replace_holidays(date(2027, 1, 1), date(2027, 1, 1), [date(2027, 1, 1)])
+    context = _context(monkeypatch, 2027, 1, 1, 10, 0, view="week")
+    assert (context["title"], context["subtitle"]) == ("Week 53", "28 dec – 3 jan")
+    assert [len(day["shifts"]) for day in context["days"]] == [0, 0, 0, 1, 1, 0, 0]
+    assert [day["date"] for day in context["listing"]] == [date(2027, 1, 4)]
+    html = page(client, "/?view=week")
+    assert 'aria-current="page">Week</a>' in html
+    assert "view=week&amp;date=2026-12-21" in html and "view=week&amp;date=2027-01-04" in html
+
+
+def test_the_hours_above_the_week_grow_with_an_early_or_night_shift(monkeypatch):
+    storage.save_shifts([_shift(date(2026, 12, 28))])
+    axis = _context(monkeypatch, 2026, 12, 28, 6, 0, view="week")["axis"]
+    assert axis["hours"] == [8, 10, 12, 14, 16, 18, 20, 22]
+    storage.save_shifts([_shift(date(2026, 12, 29), 5 * 60, 9 * 60), _shift(date(2026, 12, 30), 22 * 60, 6 * 60, total_minutes=450)])
+    context = _context(monkeypatch, 2026, 12, 28, 6, 0, view="week")
+    assert context["axis"]["hours"][0] == 4 and context["axis"]["hours"][-1] == 6
+    bars = [day["shifts"][0] for day in context["days"][:3]]
+    assert bars[1]["left"] < bars[0]["left"] < bars[2]["left"]
+    assert round(bars[2]["left"] + bars[2]["width"]) == 100
+
+
+# --- Next shift and lists -------------------------------------------------------------
+
+@pytest.mark.parametrize("moment,today,distance", [
+    ((2026, 12, 28, 7, 30), True, "over 1 uur"),
+    ((2026, 12, 28, 8, 20), True, "over 40 min"),
+    ((2026, 12, 28, 11, 0), True, "nog 6 uur"),
+    ((2026, 12, 27, 23, 0), False, "morgen"),
+    ((2026, 12, 24, 10, 42), False, "over 4 dagen"),
+])
+def test_the_next_shift_says_how_long_it_takes(monkeypatch, moment, today, distance):
+    storage.save_shifts([_shift(date(2026, 12, 28)), _shift(date(2026, 12, 30), 750, 1260)])
+    following = _context(monkeypatch, *moment)["next_shift"]
+    assert following["card"]["date"] == date(2026, 12, 28)
+    assert (following["today"], following["distance"], following["after"]) == (today, distance, "daarna woensdag 12:30")
+
+
+def test_after_the_shift_the_next_one_counts_and_a_night_shift_lasts_until_the_morning(monkeypatch):
+    storage.save_shifts([_shift(date(2026, 12, 28), 22 * 60, 6 * 60), _shift(date(2027, 1, 20))])
+    following = _context(monkeypatch, 2026, 12, 29, 4, 0)["next_shift"]
+    assert (following["distance"], following["after"]) == ("nog 2 uur", "daarna 20 jan 09:00")
+    following = _context(monkeypatch, 2026, 12, 29, 6, 0)["next_shift"]
+    assert following["card"]["date"] == date(2027, 1, 20) and following["after"] == ""
+
+
+def test_the_list_shows_the_alarm_and_asks_to_choose_without_a_rule(client, monkeypatch):
+    storage.set_hour_codes([{"id": 1, "code": "99", "name": "Gewerkt", "present": True}])
+    storage.save_shifts([_shift(date(2026, 12, 28), hour_code_id=1), _shift(date(2026, 12, 29), 600, hour_code_id=1)])
+    assert [day["alarm"] for day in _context(monkeypatch, 2026, 12, 24, 10, 42)["listing"]] == [None, None]
+    storage.write_alarm_rules([{"branch": "Sittard", "hour_codes": ["99"], "begin": 540, "alarm": 445}])
+    assert [day["alarm"] for day in _context(monkeypatch, 2026, 12, 24, 10, 42)["listing"]] == ["07:25", "kies zelf"]
+    html = page(client, "/")
+    assert "07:25" in html and "kies zelf" in html
+    # An alarm of yesterday helps nobody.
+    assert _cells(_context(monkeypatch, 2026, 12, 29, 10, 0))[28]["alarm"] is None
+
+
+def test_every_day_that_can_be_tapped_has_a_sheet(client, monkeypatch):
+    import re
+
+    _at(monkeypatch, 2026, 12, 24, 10, 42)
+    storage.save_shifts([_shift(date(2026, 12, 28)), _shift(date(2027, 1, 4)), _shift(date(2027, 2, 9))])
+    storage.replace_leave_of_years([2026], [_leave(date(2026, 12, 11))])
+    for path in ("/", "/?view=week", "/?month=2026-11", "/?month=2027-02"):
+        html = page(client, path)
+        wanted = set(re.findall(r'data-sheet="([^"]+)"', html))
+        assert wanted and wanted <= set(re.findall(r'<dialog id="([^"]+)"', html))
+
+
+def test_without_a_login_the_page_says_what_to_do(client):
+    assert "configuratie van de add-on" in page(client, "/")
 
 
 def test_the_calendar_refuses_an_invalid_view_or_date(client):
-    for query in ("view=jaar", "view=day&date=2026-02-30", "view=week&date=0001-01-01"):
+    for query in ("view=jaar", "view=day", "view=week&date=2026-02-30", "month=0001-01", "view=week&date=0001-01-01"):
         assert client.get("/?" + query, headers=INGRESS).status_code == 400
 
 
 def test_without_ingress_there_is_no_dashboard(client):
     answer = client.get("/")
     assert answer.status_code == 403
-    assert "sidebar" in answer.get_data(as_text=True)
+    assert "zijbalk" in answer.get_data(as_text=True)
 
 
 def test_a_forged_header_from_outside_the_network_does_not_get_in(client):
@@ -150,45 +232,9 @@ def test_the_calendar_feed_does_not_exist(client):
     assert b"BEGIN:VCALENDAR" not in answer.data
 
 
-def test_a_sync_without_credentials_does_not_go_outside(client):
-    page = client.get("/settings", headers=INGRESS)
-    token = csrf_from(page.get_data(as_text=True))
-    answer = client.post(
-        "/sync",
-        data={"csrf_token": token},
-        headers=INGRESS,
-        follow_redirects=True,
-    )
-    assert "gebruikersnaam" in answer.get_data(as_text=True)
-
-
 def test_a_post_without_csrf_is_refused(client):
     answer = client.post("/sync", data={}, headers=INGRESS)
     assert answer.status_code == 400
-
-
-def test_the_settings_fit_on_a_narrow_screen(client):
-    """iOS gives a date field a minimum width of its own. The stylesheet must break that
-    width, align the value left, and leave no extra strip above the bar in the
-    sidebar.
-    """
-    layout = (ROOT / "rooster_app" / "app" / "templates" / "_layout.html").read_text(encoding="utf-8")
-    assert "minmax(0, 1fr)" in layout
-    assert "::-webkit-date-and-time-value" in layout
-    assert "text-align: left" in layout
-    assert "body.in-ingress .balk" in layout
-    assert "-webkit-appearance: none" in layout
-    assert "appearance: none" in layout
-    assert '<html lang="nl">' in layout
-    assert "align-items: end" in layout
-    settings = (ROOT / "rooster_app" / "app" / "templates" / "settings.html").read_text(encoding="utf-8")
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert 'class="in-ingress"' in html
-    month = client.get("/", headers=INGRESS).get_data(as_text=True)
-    assert 'class="in-ingress"' in month
-    outside = client.get("/settings")
-    assert outside.status_code == 403
-    assert 'class="in-ingress"' not in outside.get_data(as_text=True)
 
 
 def test_the_version_in_config_and_code_is_the_same():
@@ -235,46 +281,6 @@ def test_ingress_only_from_the_proxy_address():
     assert 'ip_network("172.30.32.0/23")' not in source
 
 
-def test_the_week_shows_a_shift_and_partial_leave_separately(client):
-    from ics import shift_uid
-
-    storage.save_shifts([{
-        "date": date(2026, 12, 1),
-        "start_minutes": 9 * 60,
-        "end_minutes": 18 * 60,
-        "break_minutes": 0,
-        "total_minutes": 9 * 60,
-        "store": "Bouwmarkt Voorbeeld",
-        "store_code": "BV01",
-        "department": "Verkoop",
-        "department_code": "07",
-        "department_id": 3,
-        "breaks": [],
-        "unique_key": shift_uid(date(2026, 12, 1), "1"),
-    }])
-    storage.replace_leave_of_years([2026], [{
-        "first_day": date(2026, 12, 1),
-        "last_day": date(2026, 12, 1),
-        "code": "V",
-        "description": "",
-        "memo": "",
-        "kind": "Vakantie",
-        "partial": True,
-        "from_minutes": 18 * 60,
-        "to_minutes": 23 * 60 + 59,
-        "unique_key": "verlof-id-42@rooster-app",
-    }])
-    html = client.get("/?view=week&date=2026-12-01", headers=INGRESS).get_data(as_text=True)
-    assert "09:00–18:00" in html
-    assert "Vrij vanaf 18:00" in html
-
-
-def test_settings_shows_no_rate_from_the_schedule(client):
-    html = client.get("/settings", headers=INGRESS).get_data(as_text=True)
-    assert "Overnemen" not in html
-    assert "per uur vanaf" not in html
-
-
 def test_the_secret_file_is_0600_from_the_start():
     import os
 
@@ -287,25 +293,6 @@ def test_the_secret_file_is_0600_from_the_start():
     assert mode == 0o600
 
 
-def test_hh_mm_drops_half_minutes_like_mymanus():
-    from main import _hh_mm
-
-    assert _hh_mm(Decimal("9.375")) == "9:22"
-    assert _hh_mm(Decimal("18.75")) == "18:45"
-    assert _hh_mm(Decimal("0.5")) == "0:30"
-    assert _hh_mm(0) == "0:00"
-
-
-def test_the_clock_keeps_minutes_like_mymanus():
-    from main import _clock_minutes, _hours
-
-    assert _clock_minutes(7718) == "128:38"
-    assert _clock_minutes(38, symbol=True) == "+0:38"
-    assert _clock_minutes(-60, symbol=True) == "−1:00"
-    assert _hours(Decimal(7718) / Decimal(60)) == "128:38"
-    assert _hours(Decimal(-15) / Decimal(60), symbol=True) == "−0:15"
-
-
 def test_without_a_company_name_the_sync_asks_for_it_first(monkeypatch):
     import manus
     import sync
@@ -315,3 +302,80 @@ def test_without_a_company_name_the_sync_asks_for_it_first(monkeypatch):
     monkeypatch.setattr(storage, "credentials", lambda: ("example", "secret", "app"))
     with pytest.raises(ManusError, match="bedrijfsnaam"):
         sync.synchronize(object(), storage, date(2026, 12, 20))
+
+
+# --- Settings and tasks -----------------------------------------------------------------
+
+def test_every_page_opens_in_both_languages(client, monkeypatch):
+    _at(monkeypatch, 2026, 12, 24, 10, 42)
+    paths = ["/", "/?view=week", "/balance", "/leave", "/settings"] + [
+        f"/settings/{name}" for name in ("icloud", "ha", "events", "alarms", "fetch", "hour_codes", "balances", "export")]
+    for language, word in (("nl", "Instellingen"), ("en", "Settings")):
+        client.set_cookie("rooster_lang", language)
+        for path in paths:
+            html = page(client, path)
+            assert f'<html lang="{language}"' in html and word in html, path
+
+
+def test_a_sync_without_credentials_stops_with_a_message_and_stays_on_the_page(client):
+    assert send(client, "/sync")["task"]
+    assert wait_for_task()["status"] == "error"
+    shown = client.get("/task", headers=INGRESS).get_json()
+    assert shown["message"] == "Vul eerst je MyManus-gegevens in."
+    assert shown["actions"] == [{"name": "again", "label": "Opnieuw"}]
+    # It stays until the user closes it, also on another page.
+    assert "Vul eerst je MyManus-gegevens in." in page(client, "/leave")
+    send(client, "/task/dismiss")
+    assert client.get("/task", headers=INGRESS).get_json() == {"status": "none"}
+
+
+def test_without_javascript_a_form_goes_back_to_its_page(client):
+    from conftest import csrf_from
+
+    token = csrf_from(page(client, "/settings"))
+    answer = client.post("/settings/balances", data={"csrf_token": token}, headers=INGRESS)
+    assert answer.status_code == 302 and answer.headers["Location"].endswith("/settings/balances")
+    assert "Opgeslagen" in client.get("/settings/balances", headers=INGRESS).get_data(as_text=True)
+
+
+def test_hour_codes_can_be_hidden_and_put_back(client):
+    storage.set_hour_codes([
+        {"id": 1, "code": "99", "name": "Gewerkt", "present": True},
+        {"id": 2, "code": "12", "name": "Opname", "present": False},
+    ])
+    send(client, "/settings/hour_codes", all=["1", "2"], show=["2"])
+    assert storage.hour_code_choices() == {1: False, 2: True}
+    send(client, "/settings/hour_codes", reset="1")
+    assert storage.hour_code_choices() == {}
+    send(client, "/settings/hour_codes/mark")
+    assert storage.mark_hour_codes() is False
+
+
+def test_the_assets_have_the_version_in_their_address(client):
+    import main
+
+    html = page(client, "/")
+    for name in ("app.css", "app.js", "theme.js"):
+        assert f"/static/{name}?v={main.VERSION}" in html
+        assert client.get(f"/static/{name}", headers=INGRESS).status_code == 200
+
+
+def test_hours_look_like_mymanus():
+    import formats
+
+    assert formats.hours(Decimal(7718) / 60) == "128:38"
+    assert formats.hours(Decimal(-15) / 60, sign=True) == "−0:15"
+    assert formats.hours(Decimal(38) / 60, sign=True) == "+0:38"
+    assert formats.hours(0, sign=True) == "0:00" and formats.hours(None) == "–"
+    assert formats.number("50") == "50" and formats.number("23.70") == "23,7"
+
+
+@pytest.mark.parametrize("iso,text", [
+    (None, "nog niet"), ("kapot", "nog niet"), ("2026-12-24T09:05:00+01:00", "om 09:05"),
+    ("2026-12-23T23:59:00+01:00", "gisteren om 23:59"), ("2026-12-25T01:00:00+01:00", "morgen om 01:00"),
+    ("2026-12-01T09:05:00", "op 1 dec om 09:05"), ("2026-12-24T08:05:00+00:00", "om 09:05"),
+])
+def test_moments_are_short(iso, text):
+    import formats
+
+    assert formats.moment(iso, datetime(2026, 12, 24, 10, 42, tzinfo=clock.AMSTERDAM)) == text
