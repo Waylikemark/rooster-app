@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import access
 import calendar_admin
 import clock
 import formats
@@ -38,7 +39,7 @@ from i18n import t, tn
 from icons import icon
 from responses import refused, saved
 
-VERSION = "2.1.1"
+VERSION = "2.2.0"
 log = logging.getLogger("rooster")
 
 # Only the ingress proxy of the Supervisor, not the whole docker network 172.30.32.0/23.
@@ -152,11 +153,22 @@ def csrf_token() -> str:
     return session["csrf_token"]
 
 
+def _may_manage() -> bool:
+    return logged_in() if STANDALONE else via_ingress() and access.can_manage()
+
+
+def _task_state() -> dict:
+    """Progress and errors are for those who can do something about them."""
+    return tasks.public_state() if _may_manage() else {"status": "none"}
+
+
 @app.context_processor
 def template_globals() -> dict:
     return {
         "language": i18n.language(),
-        "task": tasks.public_state() if not STANDALONE or logged_in() else {"status": "none"},
+        "task": _task_state(),
+        "may_manage": _may_manage(),
+        "tabs": access.pages() if _may_manage() or via_ingress() else (),
         "ingress": via_ingress(),
         # A new version must not be drawn with the old style sheet from the cache.
         "asset": lambda name: url_for("static", filename=name, v=VERSION),
@@ -232,9 +244,13 @@ def gatekeeper():
         return redirect(url_for("login"))
     # Everything goes through the sidebar, where Home Assistant already asked for a
     # login. Without that proxy the request does not come from the user.
-    if via_ingress():
+    if not via_ingress():
+        abort(403)
+    if access.allowed(request.endpoint, request.method):
         return None
-    abort(403)
+    i18n.choose_language()
+    home = request.endpoint != "schedule" and "schedule" in access.pages()
+    return render_template("message.html", title=t("access.denied"), text=t("access.denied_text"), home=home), 403
 
 
 @app.before_request
@@ -359,7 +375,7 @@ def sync():
 
 @app.route("/task")
 def task():
-    answer = jsonify(tasks.public_state())
+    answer = jsonify(_task_state())
     answer.headers["Cache-Control"] = "no-store"
     return answer
 

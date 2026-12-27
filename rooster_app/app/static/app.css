@@ -68,7 +68,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* --- Frame: tabs and page --------------------------------------------------- */
 
 .tabs {
-  z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-top: 1px solid var(--line);
+  z-index: 3; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--card); border-top: 1px solid var(--line);
   padding: 0 calc(6px + var(--safe-right)) var(--safe-bottom) calc(6px + var(--safe-left));
   view-transition-name: tabs;
 }
@@ -416,6 +416,7 @@ dialog.settling { transition: transform .2s ease-out; }
   .framed { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
   .framed .page { flex: 1; min-height: 0; overflow-y: auto; }
   .framed .tabs { order: 1; flex: none; }
+  .framed:not(:has(.tabs)) main { padding-bottom: calc(20px + var(--safe-bottom)); }
   .desktop-only, .aside-gap { display: none; }
 }
 /* The times fit next to each other once the days are wide enough. */

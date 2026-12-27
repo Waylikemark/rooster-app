@@ -1,6 +1,6 @@
 ---
 name: Rooster
-version: "2.1.1"
+version: "2.2.0"
 slug: rooster_app
 description: >-
   Rooster, uren, verlofsaldo en plus/min uit MyManus, met
@@ -10,8 +10,8 @@ arch:
   - aarch64
   - amd64
 init: false
-# Needed to put shifts in a calendar of Home Assistant. The add-on only uses it
-# for the calendars; the permission itself gives access to the Home Assistant API.
+# Needed to put shifts in a calendar of Home Assistant. The add-on uses it
+# for the calendars and to know who is an administrator; the permission itself gives access to the Home Assistant API.
 homeassistant_api: true
 ingress: true
 # No ingress_port: 8099 is the default, and the linter rejects an explicit
@@ -19,6 +19,9 @@ ingress: true
 # else has to reach the add-on.
 panel_icon: mdi:calendar-clock
 panel_title: Rooster
+# In the sidebar of every user. What they see there is a setting in the app, and nothing
+# until an administrator chooses it; see app/access.py.
+panel_admin: false
 options:
   log_level: info
 schema:

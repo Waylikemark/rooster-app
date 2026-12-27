@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0
+
+- **Rooster is niet meer alleen voor beheerders.** Bij Instellingen → Andere gebruikers kies je wat gebruikers zien die geen beheerder zijn: niets, alleen het rooster, alles bekijken of alles. Tot je iets kiest, zien zij niets.
+- Staat Rooster na de update niet bij hen in de zijbalk? Zet bij de add-on "Weergeven in zijbalk" uit en weer aan.
+
 ## 2.1.1
 
 - **De opdracht voor je iPhone werkt nu ook als hij vergrendeld is.** Past er geen wekkerregel bij je dienst, dan gebeurde er op een vergrendelde iPhone niets. Nu krijg je een melding dat je zelf een wekker moet zetten. Importeer de opdracht opnieuw om dit te krijgen; zie DOCS.md.
