@@ -31,6 +31,25 @@ zit ook in back-ups van Home Assistant.
 Bij **Configuratie** staat alleen nog `log_level`: hoeveel er in het logboek
 komt. Standaard is dat `info`.
 
+## Andere gebruikers
+
+Rooster staat bij iedereen in de zijbalk. Beheerders van Home Assistant zien
+alles. Wat andere gebruikers zien, kiest een beheerder bij **Instellingen →
+Andere gebruikers**:
+
+| Keuze | Wat zij kunnen |
+| --- | --- |
+| Niets | Zij zien alleen een melding. Dit is de standaard. |
+| Alleen het rooster | Je diensten en verlofdagen bekijken |
+| Alles bekijken | Ook Plus/min en Verlof bekijken |
+| Alles | Ook bijwerken, instellingen wijzigen en je gegevens exporteren |
+
+De keuze geldt voor alle andere gebruikers samen. Om te weten wie beheerder is,
+vraagt de add-on de gebruikerslijst op bij Home Assistant. Hij bewaart die niet.
+
+Staat Rooster na de update nog niet bij een andere gebruiker in de zijbalk, zet
+dan bij de add-on **Weergeven in zijbalk** uit en weer aan.
+
 ## Uiterlijk en taal
 
 De app neemt het thema van Home Assistant over: de kleuren, licht of donker en
@@ -163,7 +182,8 @@ De app herkent zijn afspraken aan de regel `[rooster-app:…]` onderaan de notit
 Laat die staan, anders komt er een tweede afspraak bij.
 
 Hiervoor heeft de add-on toegang tot Home Assistant nodig
-(`homeassistant_api: true`). Hij gebruikt die alleen voor agenda's.
+(`homeassistant_api: true`). Hij gebruikt die voor agenda's en om te zien wie
+beheerder is.
 
 ## Wekkers op je iPhone
 

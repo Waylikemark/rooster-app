@@ -12,9 +12,11 @@
 {% endmacro %}
 
 {% macro sync_button() %}
+{% if may_manage %}
 <form method="post" action="{{ url_for('sync') }}">{{ csrf() }}
   <button class="icon-button soft busy-spin" aria-label="{{ t('button.sync') }}" title="{{ t('button.sync') }}">{{ icon("refresh", 23) }}</button>
 </form>
+{% endif %}
 {% endmacro %}
 
 {% macro empty(title, text, url="", button="") %}

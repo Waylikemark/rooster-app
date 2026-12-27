@@ -38,7 +38,7 @@
 {% block content %}
 {% call ui.top(t("balance.title")) %}{{ ui.sync_button() }}{% endcall %}
 {% if not state %}
-{{ ui.empty(t("balance.none"), t("balance.none_text"), url_for("settings.balances"), t("balance.none_button")) }}
+{{ ui.empty(t("balance.none"), t("balance.none_text") if may_manage else "", url_for("settings.balances") if may_manage else "", t("balance.none_button")) }}
 {% else %}
 {% if state.state %}
 <div class="card pad">

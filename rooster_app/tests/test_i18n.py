@@ -11,7 +11,7 @@ from conftest import INGRESS, page
 
 APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 # Keys that are put together in the code: t("legend." ~ name).
-BUILT = ("nav.", "legend.", "field.", "action.", "leave.", "schedule.previous.", "schedule.next.", "report.", "alarms.codes.")
+BUILT = ("access.", "nav.", "legend.", "field.", "action.", "leave.", "schedule.previous.", "schedule.next.", "report.", "alarms.codes.")
 
 
 def test_both_languages_have_the_same_keys_and_fields():

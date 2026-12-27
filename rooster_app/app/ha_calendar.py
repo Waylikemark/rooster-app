@@ -223,6 +223,14 @@ class HaClient:
         """Give the calendar another name in Home Assistant (the name of the entity)."""
         self._command("config/entity_registry/update", entity_id=entity, name=name)
 
+    def admins(self) -> set[str]:
+        """The ids of the users who are an administrator."""
+        users = self._command("config/auth/list").get("result") or []
+        return {
+            user["id"] for user in users
+            if user.get("is_owner") or (user.get("is_active") and "system-admin" in (user.get("group_ids") or []))
+        }
+
     def close(self) -> None:
         ws, self._ws = self._ws, None
         if ws is not None:

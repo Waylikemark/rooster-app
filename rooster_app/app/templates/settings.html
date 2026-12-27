@@ -27,6 +27,7 @@
 <h2>{{ t("settings.access") }}</h2>
 <div class="card">
   <a class="row" href="{{ url_for('settings.account') }}">{{ icon("account") }}<span class="grow"><b>{{ t("settings.account") }}</b><small>{{ username or t("settings.not_set") }}</small></span>{{ icon("chevron-right", 20) }}</a>
+  {% if others %}<a class="row" href="{{ url_for('settings.access') }}">{{ icon("account-group") }}<span class="grow"><b>{{ t("settings.others") }}</b><small>{{ others }}</small></span>{{ icon("chevron-right", 20) }}</a>{% endif %}
   {% if standalone %}<form method="post" action="{{ url_for('logout') }}" data-plain>{{ ui.csrf() }}<button class="row">{{ icon("logout") }}<span class="grow"><b>{{ t("settings.logout") }}</b></span></button></form>{% endif %}
 </div>
 <p class="version">{{ t("settings.version", version=version) }}</p>

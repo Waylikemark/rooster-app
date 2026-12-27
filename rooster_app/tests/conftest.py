@@ -21,6 +21,7 @@ os.environ["SECRET_KEY"] = "sleutel-voor-de-tests"
 os.environ["INGRESS_NETWORK"] = "127.0.0.0/8"
 os.environ["ROOSTER_NO_BACKGROUND"] = "1"
 
+import access  # noqa: E402
 import main  # noqa: E402
 import storage  # noqa: E402
 import tasks  # noqa: E402
@@ -32,7 +33,8 @@ TABLES = [
     "meta",
 ]
 
-INGRESS = {"X-Ingress-Path": "/"}
+# From the sidebar, by an administrator.
+INGRESS = {"X-Ingress-Path": "/", "X-Remote-User-Id": "admin"}
 
 
 def _empty():
@@ -58,6 +60,13 @@ def clean():
     _empty()
     yield
     _empty()
+
+
+@pytest.fixture(autouse=True)
+def administrators(request, monkeypatch):
+    """Without asking a Home Assistant that is not there."""
+    if "real_admins" not in request.keywords:
+        monkeypatch.setattr(access, "admins", lambda: {"admin"})
 
 
 @pytest.fixture

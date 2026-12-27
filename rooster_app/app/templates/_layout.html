@@ -11,11 +11,13 @@
 {% block body %}
 {% set section = section or "settings" %}
 <body class="framed" data-csrf="{{ csrf_token() }}" data-task="{{ url_for('task') }}" data-text-page="{{ t('error.page') }}" data-text-offline="{{ t('error.offline') }}">
+{% if tabs|length > 1 %}
 <nav class="tabs" aria-label="{{ t('nav.label') }}">
-  {% for name, endpoint, symbol in [("schedule", "schedule", "calendar-month"), ("balance", "balance", "plus-minus-variant"), ("leave", "leave", "beach"), ("settings", "settings.overview", "cog")] %}
+  {% for name, endpoint, symbol in [("schedule", "schedule", "calendar-month"), ("balance", "balance", "plus-minus-variant"), ("leave", "leave", "beach"), ("settings", "settings.overview", "cog")] if name in tabs %}
   <a href="{{ url_for(endpoint) }}"{% if section == name %} aria-current="page"{% endif %}>{{ icon(symbol, 24) }}{{ t("nav." ~ name) }}</a>
   {% endfor %}
 </nav>
+{% endif %}
 <div class="page">
 <main class="{% block width %}{% endblock %}">
 {% block content %}{% endblock %}

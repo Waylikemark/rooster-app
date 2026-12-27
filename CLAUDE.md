@@ -15,6 +15,7 @@ the sync and the display of leave and balance must be testable without a web ser
 - `rooster_app/app/schedule_page.py`: what the schedule page needs
 - `rooster_app/app/icloud.py` and `ha_calendar.py`: writing to the calendars
 - `rooster_app/app/icloud_admin.py` and `calendar_admin.py`: the settings of the calendars
+- `rooster_app/app/access.py`: what users who are not an administrator may see
 - `rooster_app/app/settings_pages.py`: the other settings
 - `rooster_app/app/tasks.py`: one task in the background, with progress
 - `rooster_app/app/sync_job.py`: a sync from start to finish, by button or on schedule

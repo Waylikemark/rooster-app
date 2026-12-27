@@ -60,8 +60,12 @@
 {% block content %}
 {% if waiting_for_login %}
 {% call ui.top(t("nav.schedule")) %}{% endcall %}
+{% if may_manage %}
 <p class="note">{{ t("schedule.no_login") }}</p>
 {{ ui.account_form(account) }}
+{% else %}
+<p class="note">{{ t("schedule.no_shifts") }}</p>
+{% endif %}
 {% else %}
 <div class="columns">
   {% call ui.top(title, subtitle) %}
@@ -78,9 +82,9 @@
   </div>
   <div class="aside-gap"></div>
   <div>
-    {% if login_missing %}<div class="card warn">{{ icon("information") }}<p>{{ t("schedule.login_missing") }} <a href="{{ url_for('settings.account') }}">{{ t("account.login") }}</a></p></div>{% endif %}
+    {% if login_missing and may_manage %}<div class="card warn">{{ icon("information") }}<p>{{ t("schedule.login_missing") }} <a href="{{ url_for('settings.account') }}">{{ t("account.login") }}</a></p></div>{% endif %}
     {% if last_error and not login_missing %}<div class="card warn error">{{ icon("alert-circle") }}<p>{{ last_error }}{% if last_success %} {{ t("sync.latest", moment=last_success|moment) }}{% endif %}</p></div>{% endif %}
-    {% if outside %}<div class="card warn">{{ icon("information") }}<p>{{ t("schedule.outside", range=outside) }} <a href="{{ url_for('settings.fetch') }}">{{ t("schedule.outside_link") }}</a></p></div>{% endif %}
+    {% if outside %}<div class="card warn">{{ icon("information") }}<p>{{ t("schedule.outside", range=outside) }}{% if may_manage %} <a href="{{ url_for('settings.fetch') }}">{{ t("schedule.outside_link") }}</a>{% endif %}</p></div>{% endif %}
     {% if next_shift and current %}<div class="phone-only">{{ next_card(next_shift) }}</div>{% endif %}
     {% if view == "month" %}
     <div class="card">

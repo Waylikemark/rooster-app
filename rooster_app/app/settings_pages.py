@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 
+import access as access_module
 import alarm
 import calendar_admin
 import clock
@@ -50,6 +51,7 @@ def overview():
         calendars=_calendar_rows(),
         schedule=_schedule_rows(),
         username=storage.read_secret().get("username") or "",
+        others=t(f"access.{access_module.level()}") if ha_calendar.available() and access_module.is_admin() else "",
     )
 
 
@@ -353,3 +355,20 @@ def save_account():
     storage.meta_set("token_valid_until", None)
     sync_job.start(queue=True)
     return saved(page, task=True)
+
+
+# --- Other users of Home Assistant ----------------------------------------------------
+
+@bp.route("/settings/access")
+def access():
+    return render_template("settings_access.html", levels=access_module.LEVELS, chosen=access_module.level())
+
+
+@bp.route("/settings/access", methods=["POST"])
+def save_access():
+    page = url_for("settings.access")
+    level = request.form.get("level")
+    if level not in access_module.LEVELS:
+        return refused(page, t("access.error"))
+    storage.meta_set("access", level)
+    return saved(page, t("saved"))
