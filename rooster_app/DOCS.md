@@ -44,6 +44,9 @@ Andere gebruikers**:
 | Alles bekijken | Ook Plus/min en Verlof bekijken |
 | Alles | Ook bijwerken, instellingen wijzigen en je gegevens exporteren |
 
+Collega's zien zij pas als je **Collega's tonen** aanzet, met foto, functie en
+tijden.
+
 De keuze geldt voor alle andere gebruikers samen. Om te weten wie beheerder is,
 vraagt de add-on de gebruikerslijst op bij Home Assistant. Hij bewaart die niet.
 
@@ -94,9 +97,9 @@ Van de functie stuurt MyManus alleen een code. Wat die betekent, verschilt per
 werkgever en vul je in bij Instellingen → Functies. Zonder naam zie je de code.
 
 De app bewaart naam, foto, functie en tijden, ook in back-ups van Home Assistant. Een
-collega die volgens MyManus niet aanwezig is, staat er niet bij. Alleen
-beheerders zien collega's, wat je ook kiest bij
-[Andere gebruikers](#andere-gebruikers). Ze komen niet in je agenda's en niet in
+collega die volgens MyManus niet aanwezig is, staat er niet bij. Standaard
+zien alleen beheerders ze; bij [Andere gebruikers](#andere-gebruikers) zet je ze
+ook voor anderen aan. Ze komen niet in je agenda's en niet in
 het exportbestand.
 
 ## Plus/min

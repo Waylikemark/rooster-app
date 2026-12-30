@@ -334,7 +334,7 @@ def wrong_address(error):
 def schedule():
     try:
         context = schedule_page.build_context(
-            request.args, clock.now(), with_colleagues=access.is_admin())
+            request.args, clock.now(), with_colleagues=access.sees_colleagues())
     except schedule_page.InvalidRequest:
         abort(400)
     return render_template("schedule.html", **context)

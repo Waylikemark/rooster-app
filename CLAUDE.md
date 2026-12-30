@@ -82,7 +82,7 @@ port is 8100. Updating: see DOCKER.md, chapter 3.
 
 - **Code is English**: names, comments, log lines, tests and commit messages.
 - **Colleagues are other people.** Keep only their name, photo, function and times, only on
-  the screen of an administrator. Not in calendars, the export or the log.
+  the screen of an administrator, or of others when the administrator turns that on. Not in calendars, the export or the log.
 - **Text for the user is Dutch and English**, short and in plain language, in
   `locales/`. Notes in the calendars, DOCS.md, README.md and CHANGELOG.md are Dutch.
 - **Comments explain why**, not what the code says.

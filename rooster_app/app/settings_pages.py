@@ -51,8 +51,14 @@ def overview():
         calendars=_calendar_rows(),
         schedule=_schedule_rows(),
         username=storage.read_secret().get("username") or "",
-        others=t(f"access.{access_module.level()}") if ha_calendar.available() and access_module.is_admin() else "",
+        others=_others_text() if ha_calendar.available() and access_module.is_admin() else "",
     )
+
+
+def _others_text() -> str:
+    level = access_module.level()
+    text = t(f"access.{level}")
+    return f"{text}, {t('access.with_colleagues')}" if level != "none" and access_module.colleagues_shared() else text
 
 
 def _row(endpoint: str, icon: str, title: str, value: str, error: str = "") -> dict:
@@ -245,7 +251,7 @@ def save_mark():
 
 def _function_row() -> list[dict]:
     codes = storage.function_codes()
-    if not codes or not access_module.is_admin():
+    if not codes or not access_module.sees_colleagues():
         return []
     named = sum(1 for code in codes if code in storage.function_names())
     value = t("settings.functions_value", count=named, total=len(codes))
@@ -394,7 +400,9 @@ def save_account():
 
 @bp.route("/settings/access")
 def access():
-    return render_template("settings_access.html", levels=access_module.LEVELS, chosen=access_module.level())
+    return render_template(
+        "settings_access.html", levels=access_module.LEVELS, chosen=access_module.level(),
+        colleagues=access_module.colleagues_shared())
 
 
 @bp.route("/settings/access", methods=["POST"])
@@ -405,3 +413,9 @@ def save_access():
         return refused(page, t("access.error"))
     storage.meta_set("access", level)
     return saved(page, t("saved"))
+
+
+@bp.route("/settings/access/colleagues", methods=["POST"])
+def save_access_colleagues():
+    storage.meta_set("access_colleagues", "1" if request.form.get("colleagues") else None)
+    return saved(url_for("settings.access"), t("saved"))

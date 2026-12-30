@@ -109,7 +109,7 @@ def test_a_failure_leaves_the_schedule_and_the_old_list_alone(status, warned):
     assert len(_asked(again)) == 2
 
 
-def test_only_an_administrator_sees_them_when_a_day_is_tapped(client, monkeypatch):
+def test_others_do_not_see_them_by_default(client, monkeypatch):
     monkeypatch.setattr(clock, "now", lambda: datetime(2026, 10, 7, 9, 0, tzinfo=clock.AMSTERDAM))
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
     storage.save_shifts([_shift(MONDAY)])
@@ -155,6 +155,33 @@ def test_a_photo_is_replaced_and_only_for_an_administrator(client, monkeypatch):
     storage.save_photos({first["person"]: None})
     assert client.get(address, headers=INGRESS).status_code == 404
     assert "<img" not in page(client, "/")
+
+
+def test_an_administrator_can_show_them_to_others(client, monkeypatch):
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 10, 7, 9, 0, tzinfo=clock.AMSTERDAM))
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
+    _sync(WithColleagues())
+    address = f"/photo/{storage.all_colleagues()[MONDAY][0]['person']}"
+    other = {**INGRESS, "X-Remote-User-Id": "other"}
+    assert "access/colleagues" not in page(client, "/settings/access")  # they see nothing at all
+    storage.meta_set("access", "all")
+    send(client, "/settings/access/colleagues", colleagues="on")
+    assert "met collega's" in page(client, "/settings").replace("&#39;", "'")
+    for level in access.LEVELS:
+        storage.meta_set("access", level)
+        sees = level != "none"
+        assert ("Jan van den Berg" in client.get("/", headers=other).get_data(as_text=True)) == sees, level
+        assert client.get(address, headers=other).status_code == (200 if sees else 403), level
+        # The names of the functions are a setting: only with everything.
+        status = client.get("/settings/functions", headers=other).status_code
+        assert status == (200 if level == "all" else 403), level
+    storage.meta_set("access", "all")
+    with client.session_transaction() as session:
+        token = session["csrf_token"]
+    answer = client.post("/settings/access/colleagues", data={"csrf_token": token}, headers=other)
+    assert answer.status_code == 403 and access.colleagues_shared()
+    send(client, "/settings/access/colleagues")
+    assert not access.colleagues_shared()
 
 
 def test_only_pictures_are_kept_as_a_photo():
