@@ -87,6 +87,7 @@
   "shift.break": "Break",
   "shift.hour_code": "Hour code",
   "shift.colleagues": "Colleagues",
+  "shift.photo": "Photo of {name}",
   "shift.department": "Department",
 
   "balance.title": "Plus/minus",
@@ -160,6 +161,8 @@
   "settings.hour_codes": "Hour codes",
   "settings.hour_codes_value": "{count} visible",
   "settings.hour_codes_marked": "{count} visible, others marked",
+  "settings.functions": "Functions",
+  "settings.functions_value": "{count} of {total} with a name",
   "settings.balances": "Balances",
   "settings.balances_auto": "Automatic: {name}",
   "settings.balances_none": "Nothing fetched yet",
@@ -191,6 +194,8 @@
   "codes.not_used": "All others",
   "codes.hidden_by_default": "Hidden by default",
   "codes.none": "No hour codes have been fetched yet.",
+  "functions.none": "No functions of colleagues have been fetched yet.",
+  "functions.intro": "MyManus only sends a function code for your colleagues. Fill in how you want to see the function. If you leave a field empty, you see the code.",
   "codes.reset": "Restore defaults",
 
   "balances.main": "Balance on Plus/minus",

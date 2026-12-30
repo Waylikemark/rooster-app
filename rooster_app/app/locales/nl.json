@@ -87,6 +87,7 @@
   "shift.break": "Pauze",
   "shift.hour_code": "Uurcode",
   "shift.colleagues": "Collega's",
+  "shift.photo": "Foto van {name}",
   "shift.department": "Afdeling",
 
   "balance.title": "Plus/min",
@@ -160,6 +161,8 @@
   "settings.hour_codes": "Uurcodes",
   "settings.hour_codes_value": "{count} zichtbaar",
   "settings.hour_codes_marked": "{count} zichtbaar, afwijkende gemarkeerd",
+  "settings.functions": "Functies",
+  "settings.functions_value": "{count} van {total} met een naam",
   "settings.balances": "Saldi",
   "settings.balances_auto": "Automatisch: {name}",
   "settings.balances_none": "Nog niets opgehaald",
@@ -191,6 +194,8 @@
   "codes.not_used": "Alle andere",
   "codes.hidden_by_default": "Standaard verborgen",
   "codes.none": "Er zijn nog geen uurcodes opgehaald.",
+  "functions.none": "Er zijn nog geen functies van collega's opgehaald.",
+  "functions.intro": "MyManus stuurt van je collega's alleen een functiecode. Vul in hoe je de functie wilt zien. Laat je een veld leeg, dan zie je de code.",
   "codes.reset": "Standaard herstellen",
 
   "balances.main": "Saldo bij Plus/min",

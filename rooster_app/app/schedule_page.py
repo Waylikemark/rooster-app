@@ -19,10 +19,6 @@ DAY = 24 * 60
 UPCOMING = 8  # shifts in the list under the calendar
 
 
-# MyManus only sends the code of the function of a colleague. Another code is shown as it is.
-FUNCTIONS = {"SM": "Shop Manager", "AS": "Assistent Shop Manager", "SA": "Advisor"}
-
-
 class InvalidRequest(ValueError):
     """An address with an unknown view or an invalid date."""
 
@@ -90,6 +86,8 @@ class Schedule:
 
     def __init__(self, moment: datetime, with_colleagues: bool = False):
         self.colleagues = storage.all_colleagues() if with_colleagues else {}
+        # MyManus only sends a code. Without a name of the user it is shown as it is.
+        self.functions = storage.function_names() if with_colleagues else {}
         self.moment = moment
         self.today = moment.date()
         self.leave = storage.all_leave()
@@ -169,7 +167,8 @@ class Schedule:
             "leave": leave_text,
             "colleagues": [
                 {
-                    "name": one["name"], "function": FUNCTIONS.get(one["function"], one["function"]),
+                    "name": one["name"], "person": one["person"], "photo": one["photo"],
+                    "function": self.functions.get(one["function"], one["function"]),
                     "start": minutes_to_clock(one["start_minutes"]), "end": minutes_to_clock(one["end_minutes"]),
                 }
                 for one in self.colleagues.get(date_, [])

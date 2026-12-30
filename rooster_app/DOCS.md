@@ -87,7 +87,13 @@ Tik op een dag om te zien wie er tegelijk met jou werkt, met functie en tijden.
 Dat werkt voor alle weken die de app ophaalt, als MyManus bij jouw werkgever de
 pagina Collega's heeft. Oudere weken blijven bewaard, net als je diensten.
 
-De app bewaart naam, functie en tijden, ook in back-ups van Home Assistant. Een
+Tik op een foto om hem groter te zien. Een nieuwe foto in MyManus komt bij de
+volgende synchronisatie vanzelf mee, ook bij eerdere diensten.
+
+Van de functie stuurt MyManus alleen een code. Wat die betekent, verschilt per
+werkgever en vul je in bij Instellingen → Functies. Zonder naam zie je de code.
+
+De app bewaart naam, foto, functie en tijden, ook in back-ups van Home Assistant. Een
 collega die volgens MyManus niet aanwezig is, staat er niet bij. Alleen
 beheerders zien collega's, wat je ook kiest bij
 [Andere gebruikers](#andere-gebruikers). Ze komen niet in je agenda's en niet in

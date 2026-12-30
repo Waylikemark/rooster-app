@@ -6,6 +6,8 @@ earlier and is now outside the window stays: that is what the local database is 
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
 import time
@@ -227,6 +229,7 @@ def _fetch_colleagues(client, storage, who, weeks, today, username, password, re
                 warned = True
             continue
         storage.replace_colleagues(monday, sunday, colleagues_from(payload))
+        storage.save_photos(photos_from(payload))
         if over:
             done.add(monday.isoformat())
         if break_:
@@ -234,30 +237,69 @@ def _fetch_colleagues(client, storage, who, weeks, today, username, password, re
     storage.meta_set("colleague_weeks", json.dumps(sorted(done)))
 
 
-def colleagues_from(payload) -> list[dict]:
-    """The name, function and times of everyone in the same schedule.
+def _coworkers(payload):
+    """The lines of colleagues who are there.
 
-    A line that is not presence is left out: that colleague is not there. The photo is
-    not kept, because it is the logo of the employer for everyone.
+    A line that is not presence is left out: that colleague is not at work.
     """
-    out = []
     for own in payload if isinstance(payload, list) else []:
         for one in (own.get("coworkers") or []) if isinstance(own, dict) else []:
-            if not isinstance(one, dict) or one.get("isPresence") is not True:
-                continue
-            date_ = excel_to_date(one.get("fromDate"))
-            last, _comma, first = str(one.get("name") or "").partition(",")
-            name = " ".join(f"{first} {last}".split())
-            if date_ is None or not name or one.get("startTime") is None or one.get("endTime") is None:
-                continue
-            row = {
-                "date": date_, "name": name, "function": str(one.get("functionCode") or "").strip(),
-                "start_minutes": int(one["startTime"]), "end_minutes": int(one["endTime"]),
-            }
-            # Two shifts of the user on one day can both name the same colleague.
-            if row not in out:
-                out.append(row)
+            if isinstance(one, dict) and one.get("isPresence") is True and str(one.get("name") or "").strip():
+                yield one
+
+
+def _person(one: dict) -> str:
+    """Tells two colleagues with the same name apart, without keeping the id of MyManus."""
+    return hashlib.sha256(str(one.get("employee") or one["name"]).encode()).hexdigest()[:20]
+
+
+def colleagues_from(payload) -> list[dict]:
+    """The name, function and times of everyone in the same schedule."""
+    out = []
+    for one in _coworkers(payload):
+        date_ = excel_to_date(one.get("fromDate"))
+        last, _comma, first = str(one["name"]).partition(",")
+        if date_ is None or one.get("startTime") is None or one.get("endTime") is None:
+            continue
+        row = {
+            "date": date_, "person": _person(one), "name": " ".join(f"{first} {last}".split()),
+            "function": str(one.get("functionCode") or "").strip(),
+            "start_minutes": int(one["startTime"]), "end_minutes": int(one["endTime"]),
+        }
+        # Two shifts of the user on one day can both name the same colleague.
+        if row not in out:
+            out.append(row)
     return out
+
+
+MAX_PHOTO = 2 * 1024 * 1024
+
+
+def photos_from(payload) -> dict[str, bytes | None]:
+    """The photo of every colleague. None when there is none, or nothing we can show."""
+    out: dict[str, bytes | None] = {}
+    for one in _coworkers(payload):
+        person = _person(one)
+        if out.get(person):
+            continue
+        text = str(one.get("photo") or "")
+        image = b""
+        if len(text) <= MAX_PHOTO * 4 // 3 + 4:
+            try:
+                image = base64.b64decode(text)
+            except ValueError:
+                pass
+        out[person] = image if photo_type(image) else None
+    return out
+
+
+def photo_type(image: bytes) -> str | None:
+    """Only real pictures: what comes from outside is never served as something else."""
+    if image.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    return None
 
 
 def _period_years(first_day: date, last_day: date, today: date) -> list[int]:

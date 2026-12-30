@@ -19,7 +19,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import access
@@ -32,6 +32,7 @@ import leave as leave_module
 import schedule_page
 import settings_pages
 import storage
+import sync as sync_module
 import sync_job
 import tasks
 import time_balance
@@ -337,6 +338,19 @@ def schedule():
     except schedule_page.InvalidRequest:
         abort(400)
     return render_template("schedule.html", **context)
+
+
+@app.route("/photo/<person>")
+def photo(person: str):
+    image = storage.read_photo(person)
+    kind = sync_module.photo_type(image or b"")
+    if kind is None:
+        abort(404)
+    answer = Response(image, mimetype=kind)
+    # The address has the version of the photo in it.
+    answer.headers["Cache-Control"] = "private, max-age=2592000"
+    answer.headers["X-Content-Type-Options"] = "nosniff"
+    return answer
 
 
 @app.route("/balance")

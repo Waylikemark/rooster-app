@@ -30,6 +30,7 @@ TABLES = [
     "shifts",
     "leave",
     "colleagues",
+    "photos",
     "period_summary",
     "meta",
 ]

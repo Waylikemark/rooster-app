@@ -92,6 +92,7 @@ def _schedule_rows() -> list[dict]:
     return [
         _row("settings.fetch", "update", t("settings.fetch"), fetched),
         _row("settings.hour_codes", "tag-multiple", t("settings.hour_codes"), t(marked, count=codes)),
+        *_function_row(),
         _row("settings.balances", "scale-balance", t("settings.balances"), _balance_text()),
         _row("settings.export", "download", t("settings.export"), t("settings.export_value")),
     ]
@@ -238,6 +239,38 @@ def save_hour_codes():
 def save_mark():
     storage.meta_set("mark_hour_codes", "1" if request.form.get("mark") else "0")
     return saved(url_for("settings.hour_codes"), t("saved"))
+
+
+# --- Functions of colleagues ----------------------------------------------------------
+
+def _function_row() -> list[dict]:
+    codes = storage.function_codes()
+    if not codes or not access_module.is_admin():
+        return []
+    named = sum(1 for code in codes if code in storage.function_names())
+    value = t("settings.functions_value", count=named, total=len(codes))
+    return [_row("settings.functions", "badge-account", t("settings.functions"), value)]
+
+
+@bp.route("/settings/functions")
+def functions():
+    names = storage.function_names()
+    return render_template(
+        "settings_functions.html", functions=[(code, names.get(code, "")) for code in storage.function_codes()])
+
+
+@bp.route("/settings/functions", methods=["POST"])
+def save_functions():
+    # A code that is not on the page (any more) keeps its name.
+    names = storage.function_names()
+    for code, name in zip(request.form.getlist("code"), request.form.getlist("name")):
+        name = " ".join(name.split())[:60]
+        if name and code:
+            names[code] = name
+        else:
+            names.pop(code, None)
+    storage.set_function_names(names)
+    return saved(url_for("settings.functions"), t("saved"))
 
 
 # --- Balances ---------------------------------------------------------------------

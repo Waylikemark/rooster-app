@@ -1,6 +1,7 @@
 """Who works at the same time. All names are invented."""
 from __future__ import annotations
 
+import base64
 from datetime import date, datetime
 
 import pytest
@@ -8,18 +9,20 @@ import pytest
 import access
 import clock
 import storage
-from conftest import INGRESS, page
+from conftest import INGRESS, page, send
 from dates import date_to_excel
 from manus import ManusError
-from sync import colleagues_from, synchronize
+from sync import MAX_PHOTO, colleagues_from, photos_from, synchronize
 from test_pages import _shift
 from test_sync import Fake
 
 MONDAY = date(2026, 10, 5)
+JPEG = b"\xff\xd8\xff\xe0 picture"
+PHOTO = base64.b64encode(JPEG).decode()
 
 
 def _one(name="Berg, Jan van den", day=MONDAY, start=585, end=1080, **changes):
-    return {"name": name, "functionCode": "AS", "photo": "/9j/geheim", "employee": "id-1",
+    return {"name": name, "functionCode": "AS", "photo": PHOTO, "employee": "id-1",
             "employeeFullName": f"{name} (12345)", "isPresence": True, "fromDate": date_to_excel(day),
             "startTime": start, "endTime": end, **changes}
 
@@ -29,7 +32,9 @@ def _answer(*colleagues):
 
 
 def test_the_name_function_and_times_are_kept():
-    assert colleagues_from(_answer(_one())) == [
+    row = colleagues_from(_answer(_one()))[0]
+    assert "id-1" not in row.pop("person")
+    assert [row] == [
         {"date": MONDAY, "name": "Jan van den Berg", "function": "AS", "start_minutes": 585, "end_minutes": 1080}]
     assert colleagues_from(_answer(_one("Cher")))[0]["name"] == "Cher"
 
@@ -80,7 +85,7 @@ def test_the_past_is_fetched_once_and_stays():
     _sync(fake, weeks=weeks)
     # Every week with a shift, not week 50.
     assert _asked(fake) == [date_to_excel(day) for day in (past, date(2026, 9, 28), MONDAY)]
-    old = {"date": past, "name": "Oud", "function": "", "start_minutes": 1, "end_minutes": 2}
+    old = {"date": past, "person": "x", "name": "Oud", "function": "", "start_minutes": 1, "end_minutes": 2}
     storage.replace_colleagues(past, past, [old])
     fake = WithColleagues()
     _sync(fake, weeks=weeks)
@@ -110,10 +115,11 @@ def test_only_an_administrator_sees_them_when_a_day_is_tapped(client, monkeypatc
     storage.save_shifts([_shift(MONDAY)])
     rows = colleagues_from(_answer(_one(), _one("Vrij, Dag", day=date(2026, 10, 6)), _one("Code, Andere", functionCode="XY")))
     storage.replace_colleagues(MONDAY, date(2026, 10, 11), rows)
+    storage.set_function_names({"AS": "Assistent"})
     for path in ("/", "/?view=week"):
         html = page(client, path)
         assert "Jan van den Berg" in html and "09:45 – 18:00" in html
-        assert "<small>Assistent Shop Manager</small>" in html and "<small>XY</small>" in html
+        assert "<small>Assistent</small>" in html and "<small>XY</small>" in html
         assert "Dag Vrij" not in html  # the user does not work that day
     for level in access.LEVELS:
         storage.meta_set("access", level)
@@ -128,3 +134,51 @@ def test_they_do_not_go_to_the_calendars():
     storage.replace_colleagues(MONDAY, MONDAY, colleagues_from(_answer(_one())))
     events = icloud._wanted_events(storage, "m", "https://a.test/", MONDAY, MONDAY)
     assert events and "Berg" not in str(events)
+
+
+def test_a_photo_is_replaced_and_only_for_an_administrator(client, monkeypatch):
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 10, 7, 9, 0, tzinfo=clock.AMSTERDAM))
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
+    _sync(WithColleagues())
+    first = storage.all_colleagues()[MONDAY][0]
+    address = f"/photo/{first['person']}"
+    assert f"{address}?v={first['photo']}" in page(client, "/")
+    answer = client.get(address, headers=INGRESS)
+    assert answer.data == JPEG and answer.mimetype == "image/jpeg"
+    assert answer.headers["X-Content-Type-Options"] == "nosniff"
+    assert "private" in answer.headers["Cache-Control"]
+    storage.meta_set("access", "all")
+    assert client.get(address, headers={**INGRESS, "X-Remote-User-Id": "other"}).status_code == 403
+    # Another photo gets another address, also at the shifts of before.
+    storage.save_photos({first["person"]: JPEG + b"new"})
+    assert storage.all_colleagues()[MONDAY][0]["photo"] not in (None, first["photo"])
+    storage.save_photos({first["person"]: None})
+    assert client.get(address, headers=INGRESS).status_code == 404
+    assert "<img" not in page(client, "/")
+
+
+def test_only_pictures_are_kept_as_a_photo():
+    def kept(photo):
+        return list(photos_from(_answer(_one(photo=photo))).values())
+
+    assert kept(PHOTO) == [JPEG]
+    html = base64.b64encode(b"<script>alert(1)</script>").decode()
+    for wrong in (None, "", "geen base64!", html, PHOTO + "A" * (MAX_PHOTO * 4 // 3 + 4)):
+        assert kept(wrong) == [None], str(wrong)[:20]
+
+
+def test_two_colleagues_with_the_same_name_are_two_persons():
+    rows = colleagues_from(_answer(_one(), _one(employee="id-2")))
+    assert len({row["person"] for row in rows}) == 2
+
+
+def test_the_name_of_a_function_is_a_setting(client):
+    assert "Functies" not in page(client, "/settings")
+    storage.replace_colleagues(MONDAY, MONDAY, colleagues_from(_answer(_one(), _one("B", functionCode="XY"))))
+    assert "0 van 2 met een naam" in page(client, "/settings")
+    storage.set_function_names({"OLD": "Oud"})
+    send(client, "/settings/functions", code=["AS", "XY"], name=["  Assistent  manager ", ""])
+    assert storage.function_names() == {"OLD": "Oud", "AS": "Assistent manager"}
+    assert 'value="Assistent manager"' in page(client, "/settings/functions")
+    send(client, "/settings/functions", code=["AS", "XY"], name=["", ""])
+    assert storage.function_names() == {"OLD": "Oud"}
