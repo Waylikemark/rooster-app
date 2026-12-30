@@ -19,6 +19,10 @@ DAY = 24 * 60
 UPCOMING = 8  # shifts in the list under the calendar
 
 
+# MyManus only sends the code of the function of a colleague. Another code is shown as it is.
+FUNCTIONS = {"SM": "Shop Manager", "AS": "Assistent Shop Manager", "SA": "Advisor"}
+
+
 class InvalidRequest(ValueError):
     """An address with an unknown view or an invalid date."""
 
@@ -164,7 +168,10 @@ class Schedule:
             "partial": bool(shifts and approved),
             "leave": leave_text,
             "colleagues": [
-                {"name": one["name"], "start": minutes_to_clock(one["start_minutes"]), "end": minutes_to_clock(one["end_minutes"])}
+                {
+                    "name": one["name"], "function": FUNCTIONS.get(one["function"], one["function"]),
+                    "start": minutes_to_clock(one["start_minutes"]), "end": minutes_to_clock(one["end_minutes"]),
+                }
                 for one in self.colleagues.get(date_, [])
             ] if shifts else [],
             "alarm": t("shift.alarm_choose") if found == alarm.UNKNOWN else found,

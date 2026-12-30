@@ -55,7 +55,7 @@
   {% if day.holiday %}<div class="row">{{ icon("star") }}<span class="grow">{{ t("schedule.holiday") }}</span></div>{% endif %}
   {% if day.colleagues %}
   <h3>{{ t("shift.colleagues") }}</h3>
-  {% for one in day.colleagues %}<div class="row">{{ icon("account") }}<span class="grow">{{ one.name }}</span><span class="value">{{ one.start }} – {{ one.end }}</span></div>{% endfor %}
+  {% for one in day.colleagues %}<div class="row">{{ icon("account") }}<span class="grow">{{ one.name }}{% if one.function %}<small>{{ one.function }}</small>{% endif %}</span><span class="value">{{ one.start }} – {{ one.end }}</span></div>{% endfor %}
   {% endif %}
   <div class="buttons"><button type="button" class="button quiet" data-close>{{ t("button.close") }}</button></div>
 </div></dialog>

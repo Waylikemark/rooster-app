@@ -2,7 +2,7 @@
 
 ## 2.3.0
 
-- **Zie met wie je werkt.** Tik op een dag: onder je dienst staan je collega's met hun tijden, van deze week en de weken erna. Na het bijwerken van de add-on verschijnen ze zodra de app je rooster heeft opgehaald.
+- **Zie met wie je werkt.** Tik op een dag: onder je dienst staan je collega's met hun functie en tijden, ook terug in de tijd. Na het bijwerken van de add-on verschijnen ze zodra de app je rooster heeft opgehaald.
 - Alleen beheerders van Home Assistant zien je collega's. Ze komen niet in je agenda's en niet in het exportbestand.
 
 ## 2.2.0

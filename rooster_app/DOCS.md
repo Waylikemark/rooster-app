@@ -83,13 +83,13 @@ regel past.
 
 ### Collega's
 
-Tik op een dag om te zien wie er tegelijk met jou werkt, en van hoe laat tot hoe
-laat. Dat zie je voor deze week en de weken erna, als MyManus bij jouw werkgever
-de pagina Collega's heeft.
+Tik op een dag om te zien wie er tegelijk met jou werkt, met functie en tijden.
+Dat werkt voor alle weken die de app ophaalt, als MyManus bij jouw werkgever de
+pagina Collega's heeft. Oudere weken blijven bewaard, net als je diensten.
 
-De app bewaart alleen de naam en de tijden, en wist ze als de week voorbij is.
-Tot die tijd kunnen ze in een back-up van Home Assistant zitten. Alleen
-beheerders zien ze, wat je ook kiest bij
+De app bewaart naam, functie en tijden, ook in back-ups van Home Assistant. Een
+collega die volgens MyManus niet aanwezig is, staat er niet bij. Alleen
+beheerders zien collega's, wat je ook kiest bij
 [Andere gebruikers](#andere-gebruikers). Ze komen niet in je agenda's en niet in
 het exportbestand.
 

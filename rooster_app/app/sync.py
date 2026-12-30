@@ -6,6 +6,7 @@ earlier and is now outside the window stays: that is what the local database is 
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -192,16 +193,21 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
 
 
 def _fetch_colleagues(client, storage, who, weeks, today, username, password, report, break_) -> None:
-    """Who works at the same time, for this week and the weeks after it.
+    """Who works at the same time, for every week that the schedule is fetched for.
 
-    One request covers a period; MyManus itself asks for a week. The answer has a photo
-    of everyone in it, so weeks without a shift are not fetched.
+    One request covers a period; MyManus itself asks for a week. A week that is long over
+    does not change any more, so it is fetched once. Weeks that fall out of the window
+    stay, like the shifts.
     """
-    this_monday = today - timedelta(days=today.weekday())
-    storage.forget_colleagues_before(this_monday)
-    first = True
+    last_monday = today - timedelta(days=today.weekday() + 7)
+    try:
+        done = set(json.loads(storage.meta_get("colleague_weeks") or "[]"))
+    except ValueError:
+        done = set()
+    warned = False
     for monday, sunday in (iso_week_days(year, week) for year, week in weeks):
-        if monday < this_monday:
+        over = monday < last_monday
+        if over and monday.isoformat() in done:
             continue
         if not storage.shifts_between(monday, sunday):
             storage.replace_colleagues(monday, sunday, [])
@@ -213,21 +219,26 @@ def _fetch_colleagues(client, storage, who, weeks, today, username, password, re
         try:
             payload = _get_retry(client, path, username, password, storage)
         except ManusError as error:
-            # Not every employer shows this page, and a later week may not be published.
-            if first and error.status not in (403, 404):
+            if error.status == 403:
+                break  # not every employer shows this page
+            # A 404 is an empty week, and a later week may not be published yet.
+            if error.status != 404 and monday <= today and not warned:
                 _warn(report, t("sync.missed.colleagues"))
-            return
-        first = False
+                warned = True
+            continue
         storage.replace_colleagues(monday, sunday, colleagues_from(payload))
+        if over:
+            done.add(monday.isoformat())
         if break_:
             time.sleep(break_)
+    storage.meta_set("colleague_weeks", json.dumps(sorted(done)))
 
 
 def colleagues_from(payload) -> list[dict]:
-    """The name and times of everyone in the same schedule.
+    """The name, function and times of everyone in the same schedule.
 
-    Photo, employee number and function are not kept. Neither is a line that is not
-    presence: that a colleague is ill or on leave is not our business.
+    A line that is not presence is left out: that colleague is not there. The photo is
+    not kept, because it is the logo of the employer for everyone.
     """
     out = []
     for own in payload if isinstance(payload, list) else []:
@@ -240,7 +251,7 @@ def colleagues_from(payload) -> list[dict]:
             if date_ is None or not name or one.get("startTime") is None or one.get("endTime") is None:
                 continue
             row = {
-                "date": date_, "name": name,
+                "date": date_, "name": name, "function": str(one.get("functionCode") or "").strip(),
                 "start_minutes": int(one["startTime"]), "end_minutes": int(one["endTime"]),
             }
             # Two shifts of the user on one day can both name the same colleague.
