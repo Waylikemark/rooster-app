@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.0
+
+- **Zie met wie je werkt.** Tik op een dag: onder je dienst staan je collega's met hun tijden, van deze week en de weken erna. Na het bijwerken van de add-on verschijnen ze zodra de app je rooster heeft opgehaald.
+- Alleen beheerders van Home Assistant zien je collega's. Ze komen niet in je agenda's en niet in het exportbestand.
+
 ## 2.2.0
 
 - **Rooster is niet meer alleen voor beheerders.** Bij Instellingen → Andere gebruikers kies je wat gebruikers zien die geen beheerder zijn: niets, alleen het rooster, alles bekijken of alles. Tot je iets kiest, zien zij niets.

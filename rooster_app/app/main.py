@@ -39,7 +39,7 @@ from i18n import t, tn
 from icons import icon
 from responses import refused, saved
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 log = logging.getLogger("rooster")
 
 # Only the ingress proxy of the Supervisor, not the whole docker network 172.30.32.0/23.
@@ -332,7 +332,8 @@ def wrong_address(error):
 @app.route("/")
 def schedule():
     try:
-        context = schedule_page.build_context(request.args, clock.now())
+        context = schedule_page.build_context(
+            request.args, clock.now(), with_colleagues=access.is_admin())
     except schedule_page.InvalidRequest:
         abort(400)
     return render_template("schedule.html", **context)

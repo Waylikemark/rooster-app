@@ -86,6 +86,7 @@
   "shift.alarm_choose": "choose",
   "shift.break": "Break",
   "shift.hour_code": "Hour code",
+  "shift.colleagues": "Colleagues",
   "shift.department": "Department",
 
   "balance.title": "Plus/minus",
@@ -266,6 +267,7 @@
   "sync.missed.week": "Week {week} of {year} was not fetched: {error}",
   "sync.missed.leave": "The leave of {year} was not fetched.",
   "sync.missed.requests": "The leave requests of {year} were not fetched.",
+  "sync.missed.colleagues": "Your colleagues were not fetched.",
   "sync.missed.upcoming": "The upcoming shifts were not fetched.",
   "sync.missed.leave_balance": "The leave balance was not fetched.",
   "sync.missed.periods": "The periods of {year} were not fetched.",

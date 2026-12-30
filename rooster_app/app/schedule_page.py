@@ -84,7 +84,8 @@ def partial_text(leave: dict, date_: date) -> str:
 class Schedule:
     """The shifts, leave and holidays, ready for the screen."""
 
-    def __init__(self, moment: datetime):
+    def __init__(self, moment: datetime, with_colleagues: bool = False):
+        self.colleagues = storage.all_colleagues() if with_colleagues else {}
         self.moment = moment
         self.today = moment.date()
         self.leave = storage.all_leave()
@@ -162,6 +163,10 @@ class Schedule:
             "holiday": holiday,
             "partial": bool(shifts and approved),
             "leave": leave_text,
+            "colleagues": [
+                {"name": one["name"], "start": minutes_to_clock(one["start_minutes"]), "end": minutes_to_clock(one["end_minutes"])}
+                for one in self.colleagues.get(date_, [])
+            ] if shifts else [],
             "alarm": t("shift.alarm_choose") if found == alarm.UNKNOWN else found,
         }
 
@@ -289,11 +294,11 @@ def range_text(today: date) -> str:
     )
 
 
-def build_context(args, moment: datetime) -> dict:
+def build_context(args, moment: datetime, with_colleagues: bool = False) -> dict:
     """Everything schedule.html needs. Raises InvalidRequest for a wrong address."""
     today = moment.date()
     view, anchor = choose_period(args, today)
-    schedule = Schedule(moment)
+    schedule = Schedule(moment, with_colleagues)
     context = {"view": view, "anchor": anchor, "next_shift": schedule.next_shift()}
     if view == "month":
         first = anchor.replace(day=1)

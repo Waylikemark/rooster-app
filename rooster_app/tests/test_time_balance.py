@@ -100,7 +100,10 @@ def test_a_row_from_before_the_new_version_works_with_the_separate_columns():
     assert out["state"]["end"] == Decimal(400) / 60
 
 
-def test_page_and_setting(client):
+def test_page_and_setting(client, monkeypatch):
+    import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 20))
     for row in _year():
         storage.save_summary(row)
     html = client.get("/balance", headers=INGRESS).get_data(as_text=True)

@@ -86,6 +86,7 @@
   "shift.alarm_choose": "kies zelf",
   "shift.break": "Pauze",
   "shift.hour_code": "Uurcode",
+  "shift.colleagues": "Collega's",
   "shift.department": "Afdeling",
 
   "balance.title": "Plus/min",
@@ -266,6 +267,7 @@
   "sync.missed.week": "Week {week} van {year} is niet opgehaald: {error}",
   "sync.missed.leave": "Het verlof van {year} is niet opgehaald.",
   "sync.missed.requests": "De verlofaanvragen van {year} zijn niet opgehaald.",
+  "sync.missed.colleagues": "Je collega's zijn niet opgehaald.",
   "sync.missed.upcoming": "De komende diensten zijn niet opgehaald.",
   "sync.missed.leave_balance": "Het verlofsaldo is niet opgehaald.",
   "sync.missed.periods": "De periodes van {year} zijn niet opgehaald.",

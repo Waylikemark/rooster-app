@@ -42,6 +42,12 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS holidays (
                 date TEXT PRIMARY KEY
             );
+            CREATE TABLE IF NOT EXISTS colleagues (
+                date TEXT,
+                name TEXT,
+                start_minutes INTEGER,
+                end_minutes INTEGER
+            );
             CREATE TABLE IF NOT EXISTS hour_codes (
                 id INTEGER PRIMARY KEY,
                 code TEXT,
@@ -1082,6 +1088,33 @@ def replace_holidays(first_day: date, last_day: date, dates: list[date]) -> None
         conn.execute("DELETE FROM holidays WHERE date >= ? AND date <= ?", (first_day.isoformat(), last_day.isoformat()))
         for d in dates:
             conn.execute("INSERT OR IGNORE INTO holidays (date) VALUES (?)", (d.isoformat(),))
+
+
+def replace_colleagues(first_day: date, last_day: date, rows: list[dict]) -> None:
+    """Who works with the user in this fetched week. See
+    forget_colleagues_before for the weeks that are over.
+    """
+    with connection() as conn:
+        conn.execute("DELETE FROM colleagues WHERE date >= ? AND date <= ?", (first_day.isoformat(), last_day.isoformat()))
+        conn.executemany(
+            "INSERT INTO colleagues (date, name, start_minutes, end_minutes) VALUES (?, ?, ?, ?)",
+            [(r["date"].isoformat(), r["name"], r["start_minutes"], r["end_minutes"]) for r in rows],
+        )
+
+
+def forget_colleagues_before(day: date) -> None:
+    """These are other people: nothing stays longer than it is useful."""
+    with connection() as conn:
+        conn.execute("DELETE FROM colleagues WHERE date < ?", (day.isoformat(),))
+
+
+def all_colleagues() -> dict[date, list[dict]]:
+    out: dict[date, list[dict]] = {}
+    with connection() as conn:
+        for r in conn.execute("SELECT * FROM colleagues ORDER BY date, start_minutes, end_minutes, name"):
+            out.setdefault(date.fromisoformat(r["date"]), []).append(
+                {"name": r["name"], "start_minutes": r["start_minutes"], "end_minutes": r["end_minutes"]})
+    return out
 
 
 def all_holidays() -> set[date]:

@@ -108,6 +108,8 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             t("sync.missed.week", week=week, year=year, error=error)
         )
 
+    _fetch_colleagues(client, storage, who, weeks, today, username, password, report, break_)
+
     progress("balances", 0, 4)
     try:
         coming = _get_retry(
@@ -187,6 +189,64 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     )
 
     return report
+
+
+def _fetch_colleagues(client, storage, who, weeks, today, username, password, report, break_) -> None:
+    """Who works at the same time, for this week and the weeks after it.
+
+    One request covers a period; MyManus itself asks for a week. The answer has a photo
+    of everyone in it, so weeks without a shift are not fetched.
+    """
+    this_monday = today - timedelta(days=today.weekday())
+    storage.forget_colleagues_before(this_monday)
+    first = True
+    for monday, sunday in (iso_week_days(year, week) for year, week in weeks):
+        if monday < this_monday:
+            continue
+        if not storage.shifts_between(monday, sunday):
+            storage.replace_colleagues(monday, sunday, [])
+            continue
+        path = (
+            f"node/{who['node_id']}/employee/{who['employee_id']}"
+            f"/coworkers/{date_to_excel(monday)}/{date_to_excel(sunday)}"
+        )
+        try:
+            payload = _get_retry(client, path, username, password, storage)
+        except ManusError as error:
+            # Not every employer shows this page, and a later week may not be published.
+            if first and error.status not in (403, 404):
+                _warn(report, t("sync.missed.colleagues"))
+            return
+        first = False
+        storage.replace_colleagues(monday, sunday, colleagues_from(payload))
+        if break_:
+            time.sleep(break_)
+
+
+def colleagues_from(payload) -> list[dict]:
+    """The name and times of everyone in the same schedule.
+
+    Photo, employee number and function are not kept. Neither is a line that is not
+    presence: that a colleague is ill or on leave is not our business.
+    """
+    out = []
+    for own in payload if isinstance(payload, list) else []:
+        for one in (own.get("coworkers") or []) if isinstance(own, dict) else []:
+            if not isinstance(one, dict) or one.get("isPresence") is not True:
+                continue
+            date_ = excel_to_date(one.get("fromDate"))
+            last, _comma, first = str(one.get("name") or "").partition(",")
+            name = " ".join(f"{first} {last}".split())
+            if date_ is None or not name or one.get("startTime") is None or one.get("endTime") is None:
+                continue
+            row = {
+                "date": date_, "name": name,
+                "start_minutes": int(one["startTime"]), "end_minutes": int(one["endTime"]),
+            }
+            # Two shifts of the user on one day can both name the same colleague.
+            if row not in out:
+                out.append(row)
+    return out
 
 
 def _period_years(first_day: date, last_day: date, today: date) -> list[int]:

@@ -81,6 +81,18 @@ Onder de kalender staan je komende diensten, met je wekker als je
 [wekkerregels](#wekkers-op-je-iphone) hebt. **Kies zelf** betekent dat er geen
 regel past.
 
+### Collega's
+
+Tik op een dag om te zien wie er tegelijk met jou werkt, en van hoe laat tot hoe
+laat. Dat zie je voor deze week en de weken erna, als MyManus bij jouw werkgever
+de pagina Collega's heeft.
+
+De app bewaart alleen de naam en de tijden, en wist ze als de week voorbij is.
+Tot die tijd kunnen ze in een back-up van Home Assistant zitten. Alleen
+beheerders zien ze, wat je ook kiest bij
+[Andere gebruikers](#andere-gebruikers). Ze komen niet in je agenda's en niet in
+het exportbestand.
+
 ## Plus/min
 
 Je saldo op het einde van de laatst afgesloten periode, met het verloop in een
