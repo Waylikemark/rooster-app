@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0
+
+- **Zie met wie je werkt.** Tik op een dag: onder je dienst staan je collega's met hun functie en tijden, ook terug in de tijd. Na het bijwerken van de add-on verschijnen ze zodra de app je rooster heeft opgehaald.
+- **Met foto.** Staat er in MyManus een foto van je collega, dan zie je die erbij. Tik erop om hem groter te zien.
+- **Functies geef je zelf een naam.** MyManus stuurt alleen een code, en die verschilt per werkgever. Bij Instellingen → Functies vul je in wat elke code betekent.
+- Standaard zien alleen beheerders van Home Assistant je collega's. Bij Instellingen → Andere gebruikers zet je ze ook voor anderen aan. Ze komen niet in je agenda's en niet in het exportbestand.
+
 ## 2.2.0
 
 - **Rooster is niet meer alleen voor beheerders.** Bij Instellingen → Andere gebruikers kies je wat gebruikers zien die geen beheerder zijn: niets, alleen het rooster, alles bekijken of alles. Tot je iets kiest, zien zij niets.

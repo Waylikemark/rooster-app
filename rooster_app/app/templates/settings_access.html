@@ -6,4 +6,9 @@
 <form method="post" class="card">{{ ui.csrf() }}
   {% for name in levels %}<label class="row radio"><input type="radio" name="level" value="{{ name }}" data-autosave{% if name == chosen %} checked{% endif %}><span class="grow"><b>{{ t("access." ~ name) }}</b><small>{{ t("access." ~ name ~ "_text") }}</small></span></label>{% endfor %}
 </form>
+{% if chosen != "none" %}
+<form method="post" action="{{ url_for('settings.save_access_colleagues') }}" class="card">{{ ui.csrf() }}
+  {{ ui.toggle("colleagues", t("access.colleagues"), colleagues, t("access.colleagues_text"), autosave=true) }}
+</form>
+{% endif %}
 {% endblock %}

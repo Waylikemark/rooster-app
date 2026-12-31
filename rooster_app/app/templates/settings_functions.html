@@ -1,0 +1,16 @@
+{% extends "_settings_page.html" %}
+{% import "_macros.html" as ui with context %}
+{% block heading %}{{ t("settings.functions") }}{% endblock %}
+{% block page %}
+{% if not functions %}
+<p class="note">{{ t("functions.none") }}</p>
+{% else %}
+<p class="note">{{ t("functions.intro") }}</p>
+<form method="post">{{ ui.csrf() }}
+  <div class="card pad">
+    {% for code, name in functions %}<input type="hidden" name="code" value="{{ code }}"><label class="field"><span>{{ code }}</span><input name="name" value="{{ name }}" maxlength="60" autocomplete="off"></label>{% endfor %}
+  </div>
+  <div class="buttons"><button class="button">{{ t("button.save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

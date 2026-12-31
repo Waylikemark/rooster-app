@@ -6,6 +6,9 @@ earlier and is now outside the window stays: that is what the local database is 
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -108,6 +111,8 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
             t("sync.missed.week", week=week, year=year, error=error)
         )
 
+    _fetch_colleagues(client, storage, who, weeks, today, username, password, report, break_)
+
     progress("balances", 0, 4)
     try:
         coming = _get_retry(
@@ -187,6 +192,114 @@ def synchronize(client, storage, today: date, *, break_: float = 0.15, weeks=Non
     )
 
     return report
+
+
+def _fetch_colleagues(client, storage, who, weeks, today, username, password, report, break_) -> None:
+    """Who works at the same time, for every week that the schedule is fetched for.
+
+    One request covers a period; MyManus itself asks for a week. A week that is long over
+    does not change any more, so it is fetched once. Weeks that fall out of the window
+    stay, like the shifts.
+    """
+    last_monday = today - timedelta(days=today.weekday() + 7)
+    try:
+        done = set(json.loads(storage.meta_get("colleague_weeks") or "[]"))
+    except ValueError:
+        done = set()
+    warned = False
+    for monday, sunday in (iso_week_days(year, week) for year, week in weeks):
+        over = monday < last_monday
+        if over and monday.isoformat() in done:
+            continue
+        if not storage.shifts_between(monday, sunday):
+            storage.replace_colleagues(monday, sunday, [])
+            continue
+        path = (
+            f"node/{who['node_id']}/employee/{who['employee_id']}"
+            f"/coworkers/{date_to_excel(monday)}/{date_to_excel(sunday)}"
+        )
+        try:
+            payload = _get_retry(client, path, username, password, storage)
+        except ManusError as error:
+            if error.status == 403:
+                break  # not every employer shows this page
+            # A 404 is an empty week, and a later week may not be published yet.
+            if error.status != 404 and monday <= today and not warned:
+                _warn(report, t("sync.missed.colleagues"))
+                warned = True
+            continue
+        storage.replace_colleagues(monday, sunday, colleagues_from(payload))
+        storage.save_photos(photos_from(payload))
+        if over:
+            done.add(monday.isoformat())
+        if break_:
+            time.sleep(break_)
+    storage.meta_set("colleague_weeks", json.dumps(sorted(done)))
+
+
+def _coworkers(payload):
+    """The lines of colleagues who are there.
+
+    A line that is not presence is left out: that colleague is not at work.
+    """
+    for own in payload if isinstance(payload, list) else []:
+        for one in (own.get("coworkers") or []) if isinstance(own, dict) else []:
+            if isinstance(one, dict) and one.get("isPresence") is True and str(one.get("name") or "").strip():
+                yield one
+
+
+def _person(one: dict) -> str:
+    """Tells two colleagues with the same name apart, without keeping the id of MyManus."""
+    return hashlib.sha256(str(one.get("employee") or one["name"]).encode()).hexdigest()[:20]
+
+
+def colleagues_from(payload) -> list[dict]:
+    """The name, function and times of everyone in the same schedule."""
+    out = []
+    for one in _coworkers(payload):
+        date_ = excel_to_date(one.get("fromDate"))
+        last, _comma, first = str(one["name"]).partition(",")
+        if date_ is None or one.get("startTime") is None or one.get("endTime") is None:
+            continue
+        row = {
+            "date": date_, "person": _person(one), "name": " ".join(f"{first} {last}".split()),
+            "function": str(one.get("functionCode") or "").strip(),
+            "start_minutes": int(one["startTime"]), "end_minutes": int(one["endTime"]),
+        }
+        # Two shifts of the user on one day can both name the same colleague.
+        if row not in out:
+            out.append(row)
+    return out
+
+
+MAX_PHOTO = 2 * 1024 * 1024
+
+
+def photos_from(payload) -> dict[str, bytes | None]:
+    """The photo of every colleague. None when there is none, or nothing we can show."""
+    out: dict[str, bytes | None] = {}
+    for one in _coworkers(payload):
+        person = _person(one)
+        if out.get(person):
+            continue
+        text = str(one.get("photo") or "")
+        image = b""
+        if len(text) <= MAX_PHOTO * 4 // 3 + 4:
+            try:
+                image = base64.b64decode(text)
+            except ValueError:
+                pass
+        out[person] = image if photo_type(image) else None
+    return out
+
+
+def photo_type(image: bytes) -> str | None:
+    """Only real pictures: what comes from outside is never served as something else."""
+    if image.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    return None
 
 
 def _period_years(first_day: date, last_day: date, today: date) -> list[int]:

@@ -28,6 +28,9 @@ ADMIN_GROUP = "system-admin"
 # What each level may open. Everything else, also a page that is added later, is only for
 # those who may change things.
 _PAGES = {"none": (), "schedule": ("schedule",), "view": ("schedule", "balance", "leave")}
+# Nobody gives themselves more.
+_ADMIN = ("settings.access", "settings.save_access", "settings.save_access_colleagues")
+_COLLEAGUES = ("photo", "settings.functions", "settings.save_functions")
 # Needed by every page. /task tells them nothing; see main.task.
 _ALWAYS = ("static", "task")
 
@@ -94,14 +97,27 @@ def can_manage() -> bool:
     return is_admin() or level() == "all"
 
 
+def colleagues_shared() -> bool:
+    """Whether others see the colleagues in the schedule. Off until an administrator says so."""
+    return storage.meta_get("access_colleagues") == "1"
+
+
+def sees_colleagues() -> bool:
+    return is_admin() or (level() != "none" and colleagues_shared())
+
+
 def pages() -> tuple[str, ...]:
     """The tabs for this user."""
     return (*_PAGES["view"], "settings") if can_manage() else _PAGES[level()]
 
 
 def allowed(endpoint: str | None, method: str) -> bool:
-    if endpoint in ("settings.access", "settings.save_access"):
-        return is_admin()  # nobody gives themselves more
+    if endpoint in _ADMIN:
+        return is_admin()
+    if endpoint in _COLLEAGUES and not sees_colleagues():
+        return False
+    if endpoint == "photo":
+        return True
     if endpoint is None or endpoint in _ALWAYS or can_manage():
         return True
     return method in ("GET", "HEAD") and endpoint in _PAGES[level()]

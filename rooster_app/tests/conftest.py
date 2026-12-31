@@ -29,6 +29,8 @@ import tasks  # noqa: E402
 TABLES = [
     "shifts",
     "leave",
+    "colleagues",
+    "photos",
     "period_summary",
     "meta",
 ]

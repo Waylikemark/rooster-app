@@ -6,6 +6,7 @@ changed shift should move, not become a second event.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -41,6 +42,19 @@ def init_db() -> None:
             );
             CREATE TABLE IF NOT EXISTS holidays (
                 date TEXT PRIMARY KEY
+            );
+            CREATE TABLE IF NOT EXISTS colleagues (
+                date TEXT,
+                person TEXT,
+                name TEXT,
+                function TEXT,
+                start_minutes INTEGER,
+                end_minutes INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS photos (
+                person TEXT PRIMARY KEY,
+                version TEXT,
+                image BLOB
             );
             CREATE TABLE IF NOT EXISTS hour_codes (
                 id INTEGER PRIMARY KEY,
@@ -1082,6 +1096,71 @@ def replace_holidays(first_day: date, last_day: date, dates: list[date]) -> None
         conn.execute("DELETE FROM holidays WHERE date >= ? AND date <= ?", (first_day.isoformat(), last_day.isoformat()))
         for d in dates:
             conn.execute("INSERT OR IGNORE INTO holidays (date) VALUES (?)", (d.isoformat(),))
+
+
+def replace_colleagues(first_day: date, last_day: date, rows: list[dict]) -> None:
+    """Who works with the user in this fetched week."""
+    with connection() as conn:
+        conn.execute("DELETE FROM colleagues WHERE date >= ? AND date <= ?", (first_day.isoformat(), last_day.isoformat()))
+        conn.executemany(
+            "INSERT INTO colleagues (date, person, name, function, start_minutes, end_minutes) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (r["date"].isoformat(), r["person"], r["name"], r["function"], r["start_minutes"], r["end_minutes"])
+                for r in rows
+            ],
+        )
+
+
+def all_colleagues() -> dict[date, list[dict]]:
+    out: dict[date, list[dict]] = {}
+    with connection() as conn:
+        for r in conn.execute(
+            "SELECT colleagues.*, photos.version AS photo FROM colleagues LEFT JOIN photos USING (person) "
+            "ORDER BY date, start_minutes, end_minutes, name"
+        ):
+            out.setdefault(date.fromisoformat(r["date"]), []).append({
+                key: r[key] for key in ("person", "photo", "name", "function", "start_minutes", "end_minutes")})
+    return out
+
+
+def save_photos(photos: dict[str, bytes | None]) -> None:
+    """The latest photo per colleague. None: MyManus has none (any more)."""
+    with connection() as conn:
+        for person, image in photos.items():
+            if image is None:
+                conn.execute("DELETE FROM photos WHERE person = ?", (person,))
+            else:
+                conn.execute(
+                    "INSERT OR REPLACE INTO photos (person, version, image) VALUES (?, ?, ?)",
+                    (person, hashlib.sha256(image).hexdigest()[:12], image),
+                )
+        conn.execute("DELETE FROM photos WHERE person NOT IN (SELECT person FROM colleagues)")
+
+
+def read_photo(person: str) -> bytes | None:
+    with connection() as conn:
+        row = conn.execute("SELECT image FROM photos WHERE person = ?", (person,)).fetchone()
+    return row["image"] if row else None
+
+
+def function_names() -> dict[str, str]:
+    """What the user calls the function codes of colleagues: {"XY": "Name"}."""
+    try:
+        names = json.loads(meta_get("function_names") or "{}")
+    except ValueError:
+        return {}
+    return names if isinstance(names, dict) else {}
+
+
+def function_codes() -> list[str]:
+    """Every function code in the stored schedules."""
+    with connection() as conn:
+        return [r[0] for r in conn.execute(
+            "SELECT DISTINCT function FROM colleagues WHERE function <> '' ORDER BY function")]
+
+
+def set_function_names(names: dict[str, str]) -> None:
+    meta_set("function_names", json.dumps(names, ensure_ascii=False) if names else None)
 
 
 def all_holidays() -> set[date]:

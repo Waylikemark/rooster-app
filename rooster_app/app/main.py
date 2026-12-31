@@ -19,7 +19,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import access
@@ -32,6 +32,7 @@ import leave as leave_module
 import schedule_page
 import settings_pages
 import storage
+import sync as sync_module
 import sync_job
 import tasks
 import time_balance
@@ -39,7 +40,7 @@ from i18n import t, tn
 from icons import icon
 from responses import refused, saved
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 log = logging.getLogger("rooster")
 
 # Only the ingress proxy of the Supervisor, not the whole docker network 172.30.32.0/23.
@@ -332,10 +333,24 @@ def wrong_address(error):
 @app.route("/")
 def schedule():
     try:
-        context = schedule_page.build_context(request.args, clock.now())
+        context = schedule_page.build_context(
+            request.args, clock.now(), with_colleagues=access.sees_colleagues())
     except schedule_page.InvalidRequest:
         abort(400)
     return render_template("schedule.html", **context)
+
+
+@app.route("/photo/<person>")
+def photo(person: str):
+    image = storage.read_photo(person)
+    kind = sync_module.photo_type(image or b"")
+    if kind is None:
+        abort(404)
+    answer = Response(image, mimetype=kind)
+    # The address has the version of the photo in it.
+    answer.headers["Cache-Control"] = "private, max-age=2592000"
+    answer.headers["X-Content-Type-Options"] = "nosniff"
+    return answer
 
 
 @app.route("/balance")

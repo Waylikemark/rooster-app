@@ -40,6 +40,16 @@
 {% if day.alarm %}<span class="value with-icon">{{ icon("alarm", 17) }}<span class="visually-hidden">{{ t("shift.alarm") }}</span>{{ day.alarm }}</span>{% endif %}
 {% endmacro %}
 
+{% macro colleague(one) %}
+{% set text %}<span class="grow">{{ one.name }}{% if one.function %}<small>{{ one.function }}</small>{% endif %}</span><span class="value">{{ one.start }} – {{ one.end }}</span>{% endset %}
+{% if one.photo %}
+{% set address = url_for("photo", person=one.person, v=one.photo) %}
+<details class="colleague"><summary class="row"><img class="face" src="{{ address }}" alt="" loading="lazy">{{ text }}</summary><img class="photo" src="{{ address }}" alt="{{ t("shift.photo", name=one.name) }}" loading="lazy"></details>
+{% else %}
+<div class="row"><span class="face">{{ icon("account", 26) }}</span>{{ text }}</div>
+{% endif %}
+{% endmacro %}
+
 {% macro sheet(day) %}
 <dialog id="day-{{ day.date }}" aria-labelledby="day-{{ day.date }}-title"><div class="sheet-body">
   <h2 id="day-{{ day.date }}-title" tabindex="-1" autofocus>{{ formats.day_long(day.date) }}</h2>
@@ -53,6 +63,10 @@
   {% endfor %}
   {% if day.leave %}<div class="row">{{ icon("beach") }}<span class="grow">{{ day.leave }}</span></div>{% endif %}
   {% if day.holiday %}<div class="row">{{ icon("star") }}<span class="grow">{{ t("schedule.holiday") }}</span></div>{% endif %}
+  {% if day.colleagues %}
+  <h3>{{ t("shift.colleagues") }}</h3>
+  {% for one in day.colleagues %}{{ colleague(one) }}{% endfor %}
+  {% endif %}
   <div class="buttons"><button type="button" class="button quiet" data-close>{{ t("button.close") }}</button></div>
 </div></dialog>
 {% endmacro %}
